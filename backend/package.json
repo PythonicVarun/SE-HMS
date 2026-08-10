@@ -13,6 +13,7 @@
         "db:studio": "prisma studio"
     },
     "dependencies": {
+        "@hms/shared": "workspace:*",
         "@prisma/adapter-pg": "^7.9.1",
         "@prisma/client": "^7.9.1",
         "express": "^5.1.0"

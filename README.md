@@ -20,9 +20,12 @@ this repository is the thing that needs fixing.
 
 ## Layout
 
+A Bun workspace with three packages.
+
 ```
 frontend/            React Router 8 app (SSR), Tailwind CSS 4
 backend/             Express 5 API, TypeScript
+shared/              @hms/shared, Zod contracts used by both tiers
 backend/prisma/      schema.prisma and migrations
 backend/prisma.config.ts   Prisma CLI config, holds the migrate connection URL
 biome.json           Formatter and linter config for the whole repository
@@ -32,7 +35,6 @@ Planned, not yet present:
 
 ```
 backend/prisma/seed.ts     Seed script for NFR-8
-shared/                    Zod schemas and types used by both tiers
 ```
 
 Section 7 of the report puts Prisma at the repository root. It lives under `backend/`
@@ -42,15 +44,19 @@ mean passing `--schema` on every command.
 
 ## Getting started
 
-Prerequisites: **Bun 1.3+** (both packages are locked with `bun.lock`). Node 24 also
-works if you prefer npm, but do not commit a second lockfile.
-
-The two packages are installed and run separately. There is no workspace root yet.
+Prerequisites: **Bun 1.3+**. One `bun.lock` at the root covers all three packages, so
+install once from the root and never inside a package directory.
 
 ```bash
-cd frontend && bun install && bun run dev   # http://localhost:5173
-cd backend  && bun install && bun run dev   # http://localhost:4000
+bun install                                 # installs all three, then builds shared
+cd frontend && bun run dev                  # http://localhost:5173
+cd backend  && bun run dev                  # http://localhost:4000
 ```
+
+`bun install` runs a `postinstall` that builds `shared/`, because `backend` and
+`frontend` resolve `@hms/shared` through its compiled `dist/`. If you edit `shared/`,
+rebuild it with `bun run build:shared` from the root, or leave `bun run dev` running
+inside `shared/` to rebuild on save.
 
 The API currently answers on two routes and nothing more:
 
@@ -64,16 +70,44 @@ silently falling back.
 
 ### Scripts
 
-Both packages expose the same four script names, run from their own directory.
+Every package uses the same script names, run from its own directory.
 
-| Script              | `frontend/`                             | `backend/`                    |
-| ------------------- | --------------------------------------- | ----------------------------- |
-| `bun run dev`       | Dev server with HMR                     | Dev server, reloads on change |
-| `bun run build`     | Production build into `frontend/build/` | `tsc` into `backend/dist/src/` |
-| `bun run start`     | Serve the production build              | Run the compiled server       |
-| `bun run typecheck` | Generate route types, then run `tsc`    | `tsc --noEmit`                |
+| Script              | `frontend/`                             | `backend/`                     | `shared/`      |
+| ------------------- | --------------------------------------- | ------------------------------ | -------------- |
+| `bun run dev`       | Dev server with HMR                     | Dev server, reloads on change  | `tsc --watch`  |
+| `bun run build`     | Production build into `frontend/build/` | `tsc` into `backend/dist/src/` | `tsc` to `dist/` |
+| `bun run start`     | Serve the production build              | Run the compiled server        | n/a            |
+| `bun run typecheck` | Generate route types, then run `tsc`    | `tsc --noEmit`                 | `tsc --noEmit` |
+
+From the root:
+
+| Script                 | What it does                              |
+| ---------------------- | ----------------------------------------- |
+| `bun run typecheck`    | Typecheck all three packages              |
+| `bun run build:shared` | Rebuild `shared/` after a contract change |
 
 Run `bun run typecheck` before pushing. CI will run it too, but the local loop is faster.
+
+### Shared contracts
+
+`shared/` is the single definition of anything that crosses the network. A Zod schema
+lives there, both tiers import it, and the inferred type keeps them in step.
+
+```ts
+// shared/src/index.ts
+export const healthResponseSchema = z.object({
+    status: z.literal("ok"),
+    uptime: z.number().nonnegative(),
+});
+export type HealthResponse = z.infer<typeof healthResponseSchema>;
+```
+
+The backend asserts its response bodies against those types with `satisfies`, so a
+payload that drifts from the contract fails to compile rather than failing in the
+browser. The frontend parses responses with the schema when it starts calling the API.
+
+Keep it free of runtime dependencies beyond Zod. It is imported by a browser bundle as
+well as by Node.
 
 ### Database
 
@@ -147,7 +181,8 @@ Current, as scaffolded:
 | Backend   | Express 5 on Node, ESM, compiled with `tsc`        |
 | ORM       | Prisma 7 with the `pg` driver adapter              |
 | Database  | PostgreSQL                                         |
-| Tooling   | Biome 2 for format and lint                        |
+| Contracts | Zod 4 in `@hms/shared`                             |
+| Tooling   | Biome 2 for format and lint, Bun workspaces        |
 | Runtime   | Bun (dev), Node 24 (container)                     |
 
 Planned for the backend, per Section 7 of the report:
@@ -155,7 +190,6 @@ Planned for the backend, per Section 7 of the report:
 | Layer      | Choice                                 |
 | ---------- | -------------------------------------- |
 | Auth       | JWT access + refresh, Argon2id hashing |
-| Validation | Zod                                    |
 | Testing    | Vitest + Supertest                     |
 | Test DB    | SQLite through a second Prisma adapter |
 

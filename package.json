@@ -2,7 +2,15 @@
     "name": "hms",
     "private": true,
     "type": "module",
+    "workspaces": [
+        "frontend",
+        "backend",
+        "shared"
+    ],
     "scripts": {
+        "build:shared": "bun run --filter '@hms/shared' build",
+        "postinstall": "bun run --filter '@hms/shared' build",
+        "typecheck": "bun run --filter '*' typecheck",
         "check": "biome check .",
         "check:fix": "biome check --write .",
         "format": "biome format --write .",
