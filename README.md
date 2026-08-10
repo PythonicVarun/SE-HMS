@@ -23,6 +23,7 @@ this repository is the thing that needs fixing.
 ```
 frontend/    React Router 8 app (SSR), Tailwind CSS 4
 backend/     Express 5 API, TypeScript
+biome.json   Formatter and linter config for the whole repository
 ```
 
 Planned, not yet present:
@@ -66,6 +67,28 @@ Both packages expose the same four script names, run from their own directory.
 | `bun run typecheck` | Generate route types, then run `tsc`    | `tsc --noEmit`                |
 
 Run `bun run typecheck` before pushing. CI will run it too, but the local loop is faster.
+
+### Formatting and linting
+
+[Biome](https://biomejs.dev/) handles both, for both packages, from one config at the
+repository root. Install it once at the root and run it from there.
+
+```bash
+bun install          # in the repo root, alongside the per-package installs
+bun run check        # format + lint, reports only
+bun run check:fix    # same, but writes the fixes
+```
+
+| Script              | What it does                          |
+| ------------------- | ------------------------------------- |
+| `bun run check`     | Format and lint the whole repo, no writes |
+| `bun run check:fix` | Apply every safe fix                  |
+| `bun run format`    | Formatting only                       |
+| `bun run lint`      | Linting only                          |
+
+House style is 4-space indent, 100-column lines, double quotes, semicolons, trailing
+commas. Imports are sorted automatically. Markdown is excluded, and so are `build/`,
+`dist/`, `.react-router/` and SVG assets.
 
 ### Docker
 
