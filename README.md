@@ -22,39 +22,48 @@ this repository is the thing that needs fixing.
 
 ```
 frontend/    React Router 8 app (SSR), Tailwind CSS 4
+backend/     Express 5 API, TypeScript
 ```
 
 Planned, not yet present:
 
 ```
-backend/     Express API, service layer, RBAC
 prisma/      schema.prisma, migrations, seed script
 shared/      Zod schemas and types used by both tiers
 ```
 
 ## Getting started
 
-Prerequisites: **Bun 1.3+** (the repository is locked with `bun.lock`). Node 24 also
+Prerequisites: **Bun 1.3+** (both packages are locked with `bun.lock`). Node 24 also
 works if you prefer npm, but do not commit a second lockfile.
 
+The two packages are installed and run separately. There is no workspace root yet.
+
 ```bash
-cd frontend
-bun install
-bun run dev
+cd frontend && bun install && bun run dev   # http://localhost:5173
+cd backend  && bun install && bun run dev   # http://localhost:4000
 ```
 
-The dev server starts on http://localhost:5173 with hot module reload.
+The API currently answers on two routes and nothing more:
+
+```bash
+curl localhost:4000/         # {"service":"hms-api","message":"Hello from the HMS API"}
+curl localhost:4000/health   # {"status":"ok","uptime":1.56}
+```
+
+Set `PORT` to move the API off 4000. An unparseable value fails at startup rather than
+silently falling back.
 
 ### Scripts
 
-Run these from `frontend/`.
+Both packages expose the same four script names, run from their own directory.
 
-| Script              | What it does                            |
-| ------------------- | --------------------------------------- |
-| `bun run dev`       | Dev server with HMR                     |
-| `bun run build`     | Production build into `frontend/build/` |
-| `bun run start`     | Serve the production build              |
-| `bun run typecheck` | Generate route types, then run `tsc`    |
+| Script              | `frontend/`                             | `backend/`                    |
+| ------------------- | --------------------------------------- | ----------------------------- |
+| `bun run dev`       | Dev server with HMR                     | Dev server, reloads on change |
+| `bun run build`     | Production build into `frontend/build/` | `tsc` into `backend/dist/`    |
+| `bun run start`     | Serve the production build              | Run the compiled server       |
+| `bun run typecheck` | Generate route types, then run `tsc`    | `tsc --noEmit`                |
 
 Run `bun run typecheck` before pushing. CI will run it too, but the local loop is faster.
 
@@ -74,13 +83,13 @@ Current, as scaffolded:
 | Frontend | React 19 + React Router 8 (framework mode, SSR on) |
 | Build    | Vite 8                                             |
 | Styling  | Tailwind CSS 4                                     |
+| Backend  | Express 5 on Node, ESM, compiled with `tsc`        |
 | Runtime  | Bun (dev), Node 24 (container)                     |
 
 Planned for the backend, per Section 7 of the report:
 
 | Layer      | Choice                                 |
 | ---------- | -------------------------------------- |
-| Backend    | Node.js + Express                      |
 | ORM        | Prisma                                 |
 | Database   | PostgreSQL, SQLite for the test run    |
 | Auth       | JWT access + refresh, Argon2id hashing |
