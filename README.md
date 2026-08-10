@@ -21,17 +21,24 @@ this repository is the thing that needs fixing.
 ## Layout
 
 ```
-frontend/    React Router 8 app (SSR), Tailwind CSS 4
-backend/     Express 5 API, TypeScript
-biome.json   Formatter and linter config for the whole repository
+frontend/            React Router 8 app (SSR), Tailwind CSS 4
+backend/             Express 5 API, TypeScript
+backend/prisma/      schema.prisma and migrations
+backend/prisma.config.ts   Prisma CLI config, holds the migrate connection URL
+biome.json           Formatter and linter config for the whole repository
 ```
 
 Planned, not yet present:
 
 ```
-prisma/      schema.prisma, migrations, seed script
-shared/      Zod schemas and types used by both tiers
+backend/prisma/seed.ts     Seed script for NFR-8
+shared/                    Zod schemas and types used by both tiers
 ```
+
+Section 7 of the report puts Prisma at the repository root. It lives under `backend/`
+instead, because the backend is the only consumer, the CLI is a backend dependency, and
+the generated client has to resolve from `backend/node_modules`. A root `prisma/` would
+mean passing `--schema` on every command.
 
 ## Getting started
 
@@ -62,11 +69,42 @@ Both packages expose the same four script names, run from their own directory.
 | Script              | `frontend/`                             | `backend/`                    |
 | ------------------- | --------------------------------------- | ----------------------------- |
 | `bun run dev`       | Dev server with HMR                     | Dev server, reloads on change |
-| `bun run build`     | Production build into `frontend/build/` | `tsc` into `backend/dist/`    |
+| `bun run build`     | Production build into `frontend/build/` | `tsc` into `backend/dist/src/` |
 | `bun run start`     | Serve the production build              | Run the compiled server       |
 | `bun run typecheck` | Generate route types, then run `tsc`    | `tsc --noEmit`                |
 
 Run `bun run typecheck` before pushing. CI will run it too, but the local loop is faster.
+
+### Database
+
+Prisma 7 with PostgreSQL. The schema is bare on purpose: a generator and a datasource,
+no entities. Models come from Section 8 of the report.
+
+Copy `backend/.env.example` to `backend/.env` and point `DATABASE_URL` at a Postgres
+instance. `.env` is gitignored and must stay that way.
+
+```bash
+cd backend
+bun run db:generate   # generate the client into src/generated/prisma
+bun run db:migrate    # create and apply a migration
+```
+
+| Script                | What it does                             |
+| --------------------- | ---------------------------------------- |
+| `bun run db:generate` | Regenerate the client from the schema    |
+| `bun run db:migrate`  | `prisma migrate dev`, for local work     |
+| `bun run db:deploy`   | `prisma migrate deploy`, for CI and prod |
+| `bun run db:studio`   | Browse the data in Prisma Studio         |
+
+The generated client is **not** committed. Run `db:generate` after cloning and after any
+schema change, or the backend will not typecheck.
+
+Two things differ from Prisma 6, which most tutorials still describe:
+
+- The connection URL is no longer in `schema.prisma`. Migrate reads it from
+  `prisma.config.ts`, and the runtime client receives it through a driver adapter.
+- `PrismaClient` is constructed with an adapter. See `backend/src/db.ts`. Swapping
+  Postgres for SQLite in the test run is a change of adapter there, nothing else.
 
 ### Formatting and linting
 
@@ -88,7 +126,7 @@ bun run check:fix    # same, but writes the fixes
 
 House style is 4-space indent, 100-column lines, double quotes, semicolons, trailing
 commas. Imports are sorted automatically. Markdown is excluded, and so are `build/`,
-`dist/`, `.react-router/` and SVG assets.
+`dist/`, `.react-router/`, `src/generated/` and SVG assets.
 
 ### Docker
 
@@ -100,24 +138,26 @@ reworked for Bun. Tracked separately; do not treat it as working.
 
 Current, as scaffolded:
 
-| Layer    | Choice                                             |
-| -------- | -------------------------------------------------- |
-| Language | TypeScript 5.9                                     |
-| Frontend | React 19 + React Router 8 (framework mode, SSR on) |
-| Build    | Vite 8                                             |
-| Styling  | Tailwind CSS 4                                     |
-| Backend  | Express 5 on Node, ESM, compiled with `tsc`        |
-| Runtime  | Bun (dev), Node 24 (container)                     |
+| Layer     | Choice                                             |
+| --------- | -------------------------------------------------- |
+| Language  | TypeScript 5.9                                     |
+| Frontend  | React 19 + React Router 8 (framework mode, SSR on) |
+| Build     | Vite 8                                             |
+| Styling   | Tailwind CSS 4                                     |
+| Backend   | Express 5 on Node, ESM, compiled with `tsc`        |
+| ORM       | Prisma 7 with the `pg` driver adapter              |
+| Database  | PostgreSQL                                         |
+| Tooling   | Biome 2 for format and lint                        |
+| Runtime   | Bun (dev), Node 24 (container)                     |
 
 Planned for the backend, per Section 7 of the report:
 
 | Layer      | Choice                                 |
 | ---------- | -------------------------------------- |
-| ORM        | Prisma                                 |
-| Database   | PostgreSQL, SQLite for the test run    |
 | Auth       | JWT access + refresh, Argon2id hashing |
 | Validation | Zod                                    |
 | Testing    | Vitest + Supertest                     |
+| Test DB    | SQLite through a second Prisma adapter |
 
 > The report specifies a React 18 SPA. The scaffold is React 19 with server-side
 > rendering enabled, which is a different architecture. Section 7 needs updating, or SSR

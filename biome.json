@@ -12,6 +12,7 @@
             "!**/build",
             "!**/dist",
             "!**/.react-router",
+            "!**/src/generated",
             "!**/bun.lock",
             "!**/*.md",
             "!**/*.svg"

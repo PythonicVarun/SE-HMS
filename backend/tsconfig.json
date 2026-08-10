@@ -4,7 +4,7 @@
         "lib": ["ES2023"],
         "module": "NodeNext",
         "moduleResolution": "NodeNext",
-        "rootDir": "src",
+        "rootDir": ".",
         "outDir": "dist",
         "strict": true,
         "noUncheckedIndexedAccess": true,
@@ -15,5 +15,6 @@
         "sourceMap": true,
         "declaration": false
     },
-    "include": ["src/**/*.ts"]
+    "include": ["src/**/*.ts", "prisma.config.ts"],
+    "exclude": ["dist", "node_modules"]
 }
