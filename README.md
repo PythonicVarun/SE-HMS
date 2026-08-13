@@ -12,6 +12,8 @@ admission, and billing.
 | **Project window** | 6 August 2026 → 31 October 2026                                                         |
 | **Jira board**     | https://hms-mrguys.atlassian.net                                                        |
 | **Documentation**  | [Project Charter](https://cdn.pythonicvarun.me/nitanp/projects/hms/project-charter.pdf) |
+| **Design system**  | [DESIGN.md](DESIGN.md), followed by every screen                                        |
+| **Agent rules**    | [AGENTS.md](AGENTS.md), read it before pointing a coding agent at this repo             |
 | **Status**         | Phase 2, frontend scaffolded                                                            |
 
 Requirements, architecture, timeline and process live in the documentation repository.
@@ -23,12 +25,14 @@ this repository is the thing that needs fixing.
 A Bun workspace with three packages.
 
 ```
-frontend/            React Router 8 app (SSR), Tailwind CSS 4
-backend/             Express 5 API, TypeScript
-shared/              @hms/shared, Zod contracts used by both tiers
-backend/prisma/      schema.prisma and migrations
-backend/prisma.config.ts   Prisma CLI config, holds the migrate connection URL
-biome.json           Formatter and linter config for the whole repository
+frontend/                   React Router 8 app (SSR), Tailwind CSS 4
+backend/                    Express 5 API, TypeScript
+shared/                     @hms/shared, Zod contracts used by both tiers
+backend/prisma/             schema.prisma and migrations
+backend/prisma.config.ts    Prisma CLI config, holds the migrate connection URL
+biome.json                  Formatter and linter config for the whole repository
+DESIGN.md                   Design system: tokens, component specs, accessibility rules
+AGENTS.md                   Working rules for coding agents, whichever tool a member uses
 ```
 
 Planned, not yet present:
@@ -200,6 +204,11 @@ Planned for the backend, per Section 7 of the report:
 ## Conventions
 
 Full detail is in Section 9 of the report. The short version:
+
+**UI** follows [DESIGN.md](DESIGN.md). Tokens live in `frontend/app/app.css`, Tailwind's stock
+palette is switched off, and no component hardcodes a colour. Light is the default theme and
+dark is opt-in through the toggle, set on `<html>` before first paint. Every semantic token
+covers both, so `dark:` variants are never needed.
 
 **Commits** follow [Conventional Commits](https://pythonicvarun.me/blog/master-git-commit-messages-guide)
 with the Jira key appended to the subject:
