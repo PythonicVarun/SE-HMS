@@ -7,12 +7,12 @@ A role-based hospital management web application covering the clinical path from
 registration through appointments, consultation and prescriptions, lab orders, in-patient
 admission, and billing.
 
-|                    |                                  |
-| ------------------ | -------------------------------- |
-| **Project window** | 6 August 2026 → 31 October 2026  |
-| **Jira board**     | https://hms-mrguys.atlassian.net |
-| **Documentation**  | <TODO>                           |
-| **Status**         | Phase 2, frontend scaffolded     |
+|                    |                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| **Project window** | 6 August 2026 → 31 October 2026                                                         |
+| **Jira board**     | https://hms-mrguys.atlassian.net                                                        |
+| **Documentation**  | [Project Charter](https://cdn.pythonicvarun.me/nitanp/projects/hms/project-charter.pdf) |
+| **Status**         | Phase 2, frontend scaffolded                                                            |
 
 Requirements, architecture, timeline and process live in the documentation repository.
 This repository holds only code. When the two disagree, the report is the baseline and
@@ -72,12 +72,12 @@ silently falling back.
 
 Every package uses the same script names, run from its own directory.
 
-| Script              | `frontend/`                             | `backend/`                     | `shared/`      |
-| ------------------- | --------------------------------------- | ------------------------------ | -------------- |
-| `bun run dev`       | Dev server with HMR                     | Dev server, reloads on change  | `tsc --watch`  |
+| Script              | `frontend/`                             | `backend/`                     | `shared/`        |
+| ------------------- | --------------------------------------- | ------------------------------ | ---------------- |
+| `bun run dev`       | Dev server with HMR                     | Dev server, reloads on change  | `tsc --watch`    |
 | `bun run build`     | Production build into `frontend/build/` | `tsc` into `backend/dist/src/` | `tsc` to `dist/` |
-| `bun run start`     | Serve the production build              | Run the compiled server        | n/a            |
-| `bun run typecheck` | Generate route types, then run `tsc`    | `tsc --noEmit`                 | `tsc --noEmit` |
+| `bun run start`     | Serve the production build              | Run the compiled server        | n/a              |
+| `bun run typecheck` | Generate route types, then run `tsc`    | `tsc --noEmit`                 | `tsc --noEmit`   |
 
 From the root:
 
@@ -151,12 +151,12 @@ bun run check        # format + lint, reports only
 bun run check:fix    # same, but writes the fixes
 ```
 
-| Script              | What it does                          |
-| ------------------- | ------------------------------------- |
+| Script              | What it does                              |
+| ------------------- | ----------------------------------------- |
 | `bun run check`     | Format and lint the whole repo, no writes |
-| `bun run check:fix` | Apply every safe fix                  |
-| `bun run format`    | Formatting only                       |
-| `bun run lint`      | Linting only                          |
+| `bun run check:fix` | Apply every safe fix                      |
+| `bun run format`    | Formatting only                           |
+| `bun run lint`      | Linting only                              |
 
 House style is 4-space indent, 100-column lines, double quotes, semicolons, trailing
 commas. Imports are sorted automatically. Markdown is excluded, and so are `build/`,
@@ -187,11 +187,11 @@ Current, as scaffolded:
 
 Planned for the backend, per Section 7 of the report:
 
-| Layer      | Choice                                 |
-| ---------- | -------------------------------------- |
-| Auth       | JWT access + refresh, Argon2id hashing |
-| Testing    | Vitest + Supertest                     |
-| Test DB    | SQLite through a second Prisma adapter |
+| Layer   | Choice                                 |
+| ------- | -------------------------------------- |
+| Auth    | JWT access + refresh, Argon2id hashing |
+| Testing | Vitest + Supertest                     |
+| Test DB | SQLite through a second Prisma adapter |
 
 > The report specifies a React 18 SPA. The scaffold is React 19 with server-side
 > rendering enabled, which is a different architecture. Section 7 needs updating, or SSR
