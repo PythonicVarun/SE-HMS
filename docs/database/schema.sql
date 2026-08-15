@@ -55,10 +55,8 @@ CREATE TYPE user_status AS ENUM (
 
 CREATE TYPE gender AS ENUM (
     'MALE',
-    'FEMALE',
-    'NON_BINARY',
-    'OTHER',
-    'PREFER_NOT_TO_SAY'
+    'FEMALE', 
+    'OTHER'
 );
 
 CREATE TYPE blood_group AS ENUM (
