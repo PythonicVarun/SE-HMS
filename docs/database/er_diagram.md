@@ -1,6 +1,4 @@
 
-# Hospital Management System — ER Diagram
-
 ```mermaid
 erDiagram
 
@@ -11,6 +9,7 @@ erDiagram
         Role role
         String status
         DateTime createdAt
+        DateTime updatedAt
     }
 
     PATIENT {
@@ -27,6 +26,8 @@ erDiagram
         String allergies
         String chronicConditions
         DateTime deletedAt
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     DOCTOR {
@@ -39,12 +40,16 @@ erDiagram
         BigInt consultationFee
         String bio
         String status
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     SPECIALISATION {
         Int id PK
         String name UK
         String department
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     DOCTOR_AVAILABILITY {
@@ -56,6 +61,8 @@ erDiagram
         Int slotDurationMin
         DateTime validFrom
         DateTime validTo
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     DOCTOR_LEAVE {
@@ -64,6 +71,8 @@ erDiagram
         DateTime startDate
         DateTime endDate
         String reason
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     APPOINTMENT {
@@ -78,6 +87,8 @@ erDiagram
         DateTime cancelledAt
         String cancellationReason
         Int rescheduledFromId FK
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     CONSULTATION {
@@ -89,6 +100,8 @@ erDiagram
         String advice
         DateTime followUpDate
         DateTime completedAt
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     CONSULTATION_AMENDMENT {
@@ -97,12 +110,15 @@ erDiagram
         Int authorUserId FK
         String text
         DateTime createdAt
+        DateTime updatedAt
     }
 
     PRESCRIPTION {
         Int id PK
         Int consultationId FK
         DateTime issuedAt
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     PRESCRIPTION_ITEM {
@@ -114,6 +130,8 @@ erDiagram
         String frequency
         Int durationDays
         String instructions
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     LAB_TEST {
@@ -123,6 +141,8 @@ erDiagram
         String sampleType
         BigInt priceMinor
         String referenceRange
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     LAB_ORDER {
@@ -132,6 +152,8 @@ erDiagram
         Int orderedByDoctorId FK
         LabOrderStatus status
         DateTime orderedAt
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     LAB_ORDER_ITEM {
@@ -144,6 +166,8 @@ erDiagram
         String reportFileUrl
         Int verifiedByUserId FK
         DateTime verifiedAt
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     WARD {
@@ -151,6 +175,8 @@ erDiagram
         String name
         String type
         Int floor
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     BED {
@@ -159,6 +185,8 @@ erDiagram
         String number
         BedStatus status
         BigInt dailyChargeMinor
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     ADMISSION {
@@ -169,6 +197,8 @@ erDiagram
         DateTime admittedAt
         DateTime dischargedAt
         String dischargeSummary
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     INVOICE {
@@ -178,6 +208,8 @@ erDiagram
         InvoiceStatus status
         BigInt totalMinor
         DateTime issuedAt
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     INVOICE_LINE_ITEM {
@@ -189,6 +221,8 @@ erDiagram
         Int quantity
         BigInt unitPriceMinor
         BigInt amountMinor
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     PAYMENT {
@@ -199,6 +233,8 @@ erDiagram
         String reference
         Int receivedByUserId FK
         DateTime receivedAt
+        DateTime createdAt
+        DateTime updatedAt
     }
 
     NOTIFICATION {
@@ -209,6 +245,7 @@ erDiagram
         String body
         DateTime readAt
         DateTime createdAt
+        DateTime updatedAt
     }
 
     AUDIT_LOG {
@@ -221,43 +258,30 @@ erDiagram
         String afterJson
         String ipAddress
         DateTime createdAt
+        DateTime updatedAt
     }
 
-
-    %% USER / PROFILE
 
     USER ||--o| PATIENT : "has"
     USER ||--o| DOCTOR : "has"
 
-
-    %% DOCTOR
-
     SPECIALISATION ||--|{ DOCTOR : "has"
+
     DOCTOR ||--|{ DOCTOR_AVAILABILITY : "defines"
     DOCTOR ||--|{ DOCTOR_LEAVE : "has"
-
-
-    %% APPOINTMENTS
 
     PATIENT ||--|{ APPOINTMENT : "has"
     DOCTOR ||--|{ APPOINTMENT : "has"
     USER ||--|{ APPOINTMENT : "books"
 
     APPOINTMENT ||--o| CONSULTATION : "has"
-
     APPOINTMENT ||--o{ APPOINTMENT : "rescheduled_from"
-
-
-    %% CONSULTATION / PRESCRIPTION
 
     CONSULTATION ||--o| PRESCRIPTION : "has"
     PRESCRIPTION ||--|{ PRESCRIPTION_ITEM : "contains"
 
     CONSULTATION ||--|{ CONSULTATION_AMENDMENT : "has"
     USER ||--|{ CONSULTATION_AMENDMENT : "authors"
-
-
-    %% LABORATORY
 
     CONSULTATION ||--|{ LAB_ORDER : "creates"
     PATIENT ||--|{ LAB_ORDER : "has"
@@ -267,111 +291,17 @@ erDiagram
     LAB_TEST ||--|{ LAB_ORDER_ITEM : "references"
     USER ||--o{ LAB_ORDER_ITEM : "verifies"
 
-
-    %% WARDS / ADMISSIONS
-
     WARD ||--|{ BED : "contains"
 
     BED ||--|{ ADMISSION : "has"
     PATIENT ||--|{ ADMISSION : "has"
     DOCTOR ||--|{ ADMISSION : "attends"
 
-
-    %% BILLING
-
     PATIENT ||--|{ INVOICE : "has"
     INVOICE ||--|{ INVOICE_LINE_ITEM : "contains"
     INVOICE ||--|{ PAYMENT : "has"
-
     USER ||--|{ PAYMENT : "records"
-
-
-    %% NOTIFICATIONS / AUDIT
 
     USER ||--|{ NOTIFICATION : "receives"
     USER ||--|{ AUDIT_LOG : "creates"
-```
-
-## Database Constraints
-
-### Unique constraints
-
-- `Patient.mrn` is UNIQUE.
-- `User.email` is UNIQUE and case-insensitive.
-- `Doctor.registrationNo` is UNIQUE.
-- `Specialisation.name` is UNIQUE.
-- `LabTest.code` is UNIQUE.
-- `Invoice.number` is UNIQUE.
-- `Consultation.appointmentId` is UNIQUE.
-- `Prescription.consultationId` is UNIQUE.
-
-### FR-APT-4 — Appointment Slot Exclusivity
-
-```text
-PARTIAL UNIQUE INDEX
-
-Appointment(doctorId, startsAt)
-WHERE status != CANCELLED
-```
-
-This guarantees that two non-cancelled appointments cannot occupy the same doctor's slot.
-
-### FR-WRD-3 — Active Bed Exclusivity
-
-```text
-PARTIAL UNIQUE INDEX
-
-Admission(bedId)
-WHERE dischargedAt IS NULL
-```
-
-This guarantees that a bed can have at most one active admission.
-
-### Other Database Rules
-
-- Clinical and patient records use `deletedAt` for soft deletion.
-- Foreign keys use explicit `ON DELETE` behaviour.
-- Clinical references use `RESTRICT`; cascading deletion is not used.
-- Monetary values are stored as 64-bit integer minor units.
-- Floating-point types are not used for monetary values.
-
-## Enumerations
-
-```text
-Role
-    PATIENT
-    DOCTOR
-    RECEPTIONIST
-    ADMIN
-
-AppointmentStatus
-    BOOKED
-    CHECKED_IN
-    IN_CONSULTATION
-    COMPLETED
-    CANCELLED
-    NO_SHOW
-
-LabOrderStatus
-    ORDERED
-    SAMPLE_COLLECTED
-    RESULT_ENTERED
-    VERIFIED
-
-InvoiceStatus
-    DRAFT
-    ISSUED
-    PARTIALLY_PAID
-    PAID
-    CANCELLED
-
-BedStatus
-    AVAILABLE
-    OCCUPIED
-    MAINTENANCE
-
-PaymentMethod
-    CASH
-    CARD
-    UPI
 ```
