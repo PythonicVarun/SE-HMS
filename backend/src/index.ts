@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { createApp } from "./app.js";
 
 const DEFAULT_PORT = 4000;
