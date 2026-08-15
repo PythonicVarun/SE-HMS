@@ -1,16 +1,372 @@
 @import "tailwindcss";
 
+/*
+ * HMS design tokens. The written spec is DESIGN.md at the repository root.
+ * Change a colour here and it changes everywhere. Do not hardcode colours in components.
+ *
+ * Light is the theme everyone gets by default; dark is opt-in through the toggle. In CSS the
+ * dark values sit on :root and light is an override under html.light-theme, which the loader
+ * script in app/lib/theme.ts applies before the first paint.
+ */
+
+/* `dark:` and `light:` follow the html class, not the OS setting. */
+@custom-variant dark (&:where(html:not(.light-theme), html:not(.light-theme) *));
+@custom-variant light (&:where(html.light-theme, html.light-theme *));
+
 @theme {
+    /* Tailwind's stock palette is off. Everything comes from the ramps below. */
+    --color-*: initial;
+    --color-transparent: transparent;
+    --color-current: currentColor;
+    --color-inherit: inherit;
+    --color-white: #fff;
+    --color-black: #000;
+
+    /* Ink: neutrals, faintly blue so they sit with the brand ramp. */
+    --color-ink-50: oklch(0.985 0.002 250);
+    --color-ink-100: oklch(0.968 0.004 250);
+    --color-ink-200: oklch(0.929 0.006 250);
+    --color-ink-300: oklch(0.869 0.009 250);
+    --color-ink-400: oklch(0.706 0.014 250);
+    --color-ink-500: oklch(0.556 0.016 250);
+    --color-ink-600: oklch(0.446 0.017 250);
+    --color-ink-700: oklch(0.372 0.018 250);
+    --color-ink-800: oklch(0.279 0.019 250);
+    --color-ink-900: oklch(0.199 0.019 250);
+    --color-ink-950: oklch(0.145 0.017 250);
+
+    /* Brand: the primary action colour. */
+    --color-brand-50: oklch(0.972 0.018 252);
+    --color-brand-100: oklch(0.938 0.038 252);
+    --color-brand-200: oklch(0.885 0.07 252);
+    --color-brand-300: oklch(0.812 0.108 252);
+    --color-brand-400: oklch(0.724 0.145 254);
+    --color-brand-500: oklch(0.645 0.176 254);
+    --color-brand-600: oklch(0.545 0.19 254);
+    --color-brand-700: oklch(0.48 0.165 254);
+    --color-brand-800: oklch(0.41 0.13 254);
+    --color-brand-900: oklch(0.35 0.1 252);
+    --color-brand-950: oklch(0.265 0.075 252);
+
+    /* Accent: secondary highlight, charts, selected rows. Never a primary action. */
+    --color-accent-50: oklch(0.975 0.015 195);
+    --color-accent-100: oklch(0.945 0.032 195);
+    --color-accent-200: oklch(0.895 0.06 195);
+    --color-accent-300: oklch(0.83 0.09 195);
+    --color-accent-400: oklch(0.76 0.105 196);
+    --color-accent-500: oklch(0.69 0.115 197);
+    --color-accent-600: oklch(0.585 0.105 199);
+    --color-accent-700: oklch(0.495 0.09 201);
+    --color-accent-800: oklch(0.42 0.075 203);
+    --color-accent-900: oklch(0.355 0.06 205);
+    --color-accent-950: oklch(0.265 0.045 207);
+
+    --color-success-50: oklch(0.975 0.018 155);
+    --color-success-100: oklch(0.945 0.04 155);
+    --color-success-200: oklch(0.895 0.075 155);
+    --color-success-300: oklch(0.83 0.11 152);
+    --color-success-400: oklch(0.755 0.135 150);
+    --color-success-500: oklch(0.68 0.15 150);
+    --color-success-600: oklch(0.565 0.135 150);
+    --color-success-700: oklch(0.48 0.115 151);
+    --color-success-800: oklch(0.405 0.095 152);
+    --color-success-900: oklch(0.345 0.075 153);
+    --color-success-950: oklch(0.255 0.055 155);
+
+    --color-warning-50: oklch(0.98 0.02 85);
+    --color-warning-100: oklch(0.955 0.048 85);
+    --color-warning-200: oklch(0.91 0.09 82);
+    --color-warning-300: oklch(0.86 0.13 79);
+    --color-warning-400: oklch(0.805 0.155 74);
+    --color-warning-500: oklch(0.75 0.16 70);
+    --color-warning-600: oklch(0.64 0.15 60);
+    --color-warning-700: oklch(0.535 0.13 55);
+    --color-warning-800: oklch(0.45 0.108 52);
+    --color-warning-900: oklch(0.385 0.088 50);
+    --color-warning-950: oklch(0.285 0.065 50);
+
+    --color-danger-50: oklch(0.972 0.018 20);
+    --color-danger-100: oklch(0.94 0.04 20);
+    --color-danger-200: oklch(0.888 0.075 20);
+    --color-danger-300: oklch(0.815 0.115 22);
+    --color-danger-400: oklch(0.73 0.16 25);
+    --color-danger-500: oklch(0.64 0.205 27);
+    --color-danger-600: oklch(0.56 0.205 27);
+    --color-danger-700: oklch(0.48 0.175 27);
+    --color-danger-800: oklch(0.41 0.145 27);
+    --color-danger-900: oklch(0.355 0.115 26);
+    --color-danger-950: oklch(0.262 0.085 25);
+
     --font-sans:
         "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
         "Segoe UI Symbol", "Noto Color Emoji";
+    --font-mono:
+        "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+    /* Elevation. The tint swaps with the theme, so the same class works in both. */
+    --shadow-xs: 0 1px 2px 0 var(--tint-shadow-a);
+    --shadow-sm: 0 1px 2px -1px var(--tint-shadow-b), 0 2px 4px -1px var(--tint-shadow-a);
+    --shadow-md: 0 2px 4px -2px var(--tint-shadow-b), 0 6px 12px -3px var(--tint-shadow-a);
+    --shadow-lg: 0 4px 8px -4px var(--tint-shadow-b), 0 16px 32px -8px var(--tint-shadow-a);
+    --shadow-xl: 0 8px 16px -8px var(--tint-shadow-b), 0 32px 64px -16px var(--tint-shadow-a);
+
+    --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+    --ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
-html,
-body {
-    @apply bg-white dark:bg-gray-950;
+/* Dark values, applied when html.light-theme is absent. */
+:root {
+    --canvas: var(--color-ink-950);
+    --surface: var(--color-ink-900);
+    --surface-raised: var(--color-ink-800);
+    --surface-sunken: var(--color-ink-950);
+    --surface-hover: oklch(0.279 0.019 250 / 0.5);
 
-    @media (prefers-color-scheme: dark) {
-        color-scheme: dark;
+    --fg: var(--color-ink-100);
+    --fg-muted: var(--color-ink-300);
+    --fg-subtle: var(--color-ink-400);
+    --fg-inverse: var(--color-ink-950);
+
+    --line: var(--color-ink-800);
+    --line-strong: var(--color-ink-500);
+
+    --primary: var(--color-brand-600);
+    --primary-hover: var(--color-brand-500);
+    --primary-active: var(--color-brand-400);
+    --primary-fg: var(--color-white);
+    --primary-soft: oklch(0.265 0.075 252 / 0.7);
+    --primary-soft-fg: var(--color-brand-300);
+    --primary-line: var(--color-brand-800);
+
+    --accent: var(--color-accent-700);
+    --accent-hover: var(--color-accent-600);
+    --accent-fg: var(--color-white);
+    --accent-soft: oklch(0.265 0.045 207 / 0.7);
+    --accent-soft-fg: var(--color-accent-300);
+    --accent-line: var(--color-accent-800);
+
+    --success: var(--color-success-700);
+    --success-hover: var(--color-success-600);
+    --success-fg: var(--color-white);
+    --success-soft: oklch(0.255 0.055 155 / 0.7);
+    --success-soft-fg: var(--color-success-300);
+    --success-line: var(--color-success-800);
+
+    --warning: var(--color-warning-500);
+    --warning-hover: var(--color-warning-400);
+    --warning-fg: var(--color-ink-950);
+    --warning-soft: oklch(0.285 0.065 50 / 0.7);
+    --warning-soft-fg: var(--color-warning-300);
+    --warning-line: var(--color-warning-800);
+
+    --danger: var(--color-danger-600);
+    --danger-hover: var(--color-danger-500);
+    --danger-fg: var(--color-white);
+    --danger-soft: oklch(0.262 0.085 25 / 0.7);
+    --danger-soft-fg: var(--color-danger-300);
+    --danger-line: var(--color-danger-800);
+
+    --focus: var(--color-brand-400);
+    --overlay: oklch(0.145 0.017 250 / 0.72);
+
+    --tint-shadow-a: oklch(0 0 0 / 0.5);
+    --tint-shadow-b: oklch(0 0 0 / 0.35);
+
+    color-scheme: dark;
+}
+
+html.light-theme {
+    --canvas: var(--color-ink-50);
+    --surface: var(--color-white);
+    --surface-raised: var(--color-white);
+    --surface-sunken: var(--color-ink-100);
+    --surface-hover: oklch(0.968 0.004 250 / 0.8);
+
+    --fg: var(--color-ink-900);
+    --fg-muted: var(--color-ink-600);
+    --fg-subtle: var(--color-ink-500);
+    --fg-inverse: var(--color-white);
+
+    --line: var(--color-ink-200);
+    --line-strong: var(--color-ink-500);
+
+    --primary: var(--color-brand-600);
+    --primary-hover: var(--color-brand-700);
+    --primary-active: var(--color-brand-800);
+    --primary-fg: var(--color-white);
+    --primary-soft: var(--color-brand-50);
+    --primary-soft-fg: var(--color-brand-700);
+    --primary-line: var(--color-brand-200);
+
+    --accent: var(--color-accent-700);
+    --accent-hover: var(--color-accent-800);
+    --accent-fg: var(--color-white);
+    --accent-soft: var(--color-accent-50);
+    --accent-soft-fg: var(--color-accent-700);
+    --accent-line: var(--color-accent-200);
+
+    --success: var(--color-success-700);
+    --success-hover: var(--color-success-800);
+    --success-fg: var(--color-white);
+    --success-soft: var(--color-success-50);
+    --success-soft-fg: var(--color-success-700);
+    --success-line: var(--color-success-200);
+
+    --warning: var(--color-warning-500);
+    --warning-hover: var(--color-warning-600);
+    --warning-fg: var(--color-ink-950);
+    --warning-soft: var(--color-warning-50);
+    --warning-soft-fg: var(--color-warning-700);
+    --warning-line: var(--color-warning-200);
+
+    --danger: var(--color-danger-600);
+    --danger-hover: var(--color-danger-700);
+    --danger-fg: var(--color-white);
+    --danger-soft: var(--color-danger-50);
+    --danger-soft-fg: var(--color-danger-700);
+    --danger-line: var(--color-danger-200);
+
+    --focus: var(--color-brand-600);
+    --overlay: oklch(0.199 0.019 250 / 0.45);
+
+    --tint-shadow-a: oklch(0.199 0.019 250 / 0.1);
+    --tint-shadow-b: oklch(0.199 0.019 250 / 0.06);
+
+    color-scheme: light;
+}
+
+/*
+ * Semantic utilities: bg-surface, text-fg-muted, border-line, bg-primary-soft, ring-focus.
+ * `inline` keeps the var reference in the utility so the theme can swap it at runtime.
+ * Reach for these first. Drop to a raw ramp step only when no semantic token fits.
+ */
+@theme inline {
+    --color-canvas: var(--canvas);
+    --color-surface: var(--surface);
+    --color-surface-raised: var(--surface-raised);
+    --color-surface-sunken: var(--surface-sunken);
+    --color-surface-hover: var(--surface-hover);
+
+    --color-fg: var(--fg);
+    --color-fg-muted: var(--fg-muted);
+    --color-fg-subtle: var(--fg-subtle);
+    --color-fg-inverse: var(--fg-inverse);
+
+    --color-line: var(--line);
+    --color-line-strong: var(--line-strong);
+
+    --color-primary: var(--primary);
+    --color-primary-hover: var(--primary-hover);
+    --color-primary-active: var(--primary-active);
+    --color-primary-fg: var(--primary-fg);
+    --color-primary-soft: var(--primary-soft);
+    --color-primary-soft-fg: var(--primary-soft-fg);
+    --color-primary-line: var(--primary-line);
+
+    --color-accent: var(--accent);
+    --color-accent-hover: var(--accent-hover);
+    --color-accent-fg: var(--accent-fg);
+    --color-accent-soft: var(--accent-soft);
+    --color-accent-soft-fg: var(--accent-soft-fg);
+    --color-accent-line: var(--accent-line);
+
+    --color-success: var(--success);
+    --color-success-hover: var(--success-hover);
+    --color-success-fg: var(--success-fg);
+    --color-success-soft: var(--success-soft);
+    --color-success-soft-fg: var(--success-soft-fg);
+    --color-success-line: var(--success-line);
+
+    --color-warning: var(--warning);
+    --color-warning-hover: var(--warning-hover);
+    --color-warning-fg: var(--warning-fg);
+    --color-warning-soft: var(--warning-soft);
+    --color-warning-soft-fg: var(--warning-soft-fg);
+    --color-warning-line: var(--warning-line);
+
+    --color-danger: var(--danger);
+    --color-danger-hover: var(--danger-hover);
+    --color-danger-fg: var(--danger-fg);
+    --color-danger-soft: var(--danger-soft);
+    --color-danger-soft-fg: var(--danger-soft-fg);
+    --color-danger-line: var(--danger-line);
+
+    --color-focus: var(--focus);
+    --color-overlay: var(--overlay);
+}
+
+@layer base {
+    html {
+        -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+        background-color: var(--canvas);
+        color: var(--fg);
+        font-family: var(--font-sans);
+        font-size: 0.875rem;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* Every keyboard focus looks the same, everywhere. Never remove it. */
+    :focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+        border-radius: 0.125rem;
+    }
+
+    ::selection {
+        background-color: var(--primary-soft);
+        color: var(--primary-soft-fg);
+    }
+
+    /* Clinical numbers line up in columns: IDs, vitals, money, dates. */
+    table,
+    [data-numeric] {
+        font-variant-numeric: tabular-nums;
+    }
+
+    hr {
+        border-color: var(--line);
+    }
+}
+
+/* Theme swap: a circular reveal from the toggle, per DESIGN.md section 8. */
+@supports not (view-transition-name: root) {
+    body,
+    [data-themed] {
+        transition:
+            background-color 0.4s var(--ease-standard),
+            border-color 0.4s var(--ease-standard),
+            color 0.4s var(--ease-standard);
+    }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+    z-index: 9999;
+}
+
+::view-transition-old(root) {
+    z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        /* biome-ignore-start lint/complexity/noImportantStyles: an accessibility opt-out has to beat every component's own transition */
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+        /* biome-ignore-end lint/complexity/noImportantStyles: see above */
     }
 }

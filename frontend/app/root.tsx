@@ -6,8 +6,9 @@ import {
     Scripts,
     ScrollRestoration,
 } from "react-router";
-
 import type { Route } from "./+types/root";
+import { ThemeToggle } from "./components/theme-toggle";
+import { themeInitScript } from "./lib/theme";
 import "./app.css";
 
 export const links: Route.LinksFunction = () => [
@@ -19,14 +20,18 @@ export const links: Route.LinksFunction = () => [
     },
     {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=JetBrains+Mono:wght@400;500&display=swap",
     },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+    // The theme class lands on <html> before React hydrates, which React would otherwise
+    // report as a mismatch, hence suppressHydrationWarning.
     return (
-        <html lang="en">
+        <html lang="en" suppressHydrationWarning>
             <head>
+                {/* biome-ignore lint/security/noDangerouslySetInnerHtml: static string, no user input */}
+                <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
                 <meta charSet="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1" />
                 <Meta />
@@ -34,6 +39,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </head>
             <body>
                 {children}
+                {/* Temporary home for the toggle. Move it into the header when one exists. */}
+                <div className="fixed top-4 right-4 z-50">
+                    <ThemeToggle />
+                </div>
                 <ScrollRestoration />
                 <Scripts />
             </body>
@@ -62,11 +71,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
     }
 
     return (
-        <main className="pt-16 p-4 container mx-auto">
-            <h1>{message}</h1>
-            <p>{details}</p>
+        <main className="container mx-auto max-w-2xl px-4 pt-16">
+            <h1 className="text-2xl font-semibold tracking-tight text-fg">{message}</h1>
+            <p className="mt-2 text-fg-muted">{details}</p>
             {stack && (
-                <pre className="w-full p-4 overflow-x-auto">
+                <pre className="mt-6 w-full overflow-x-auto rounded-xl border border-line bg-surface-sunken p-4 font-mono text-xs text-fg-muted">
                     <code>{stack}</code>
                 </pre>
             )}
