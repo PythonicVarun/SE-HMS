@@ -262,7 +262,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                     </form>
 
                     <p className="mt-6 text-center text-sm text-fg-muted">
-                        {isSignUp ? "Already have an account?" : "Need an HMS account?"}{" "}
+                        {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
                         <Link
                             className="font-medium text-primary-soft-fg hover:text-fg"
                             to={isSignUp ? "/" : "/sign-up"}
