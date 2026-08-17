@@ -1,3 +1,4 @@
+import netlifyReactRouter from "@netlify/vite-plugin-react-router";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { codeInspectorPlugin } from "code-inspector-plugin";
@@ -7,6 +8,7 @@ export default defineConfig({
     plugins: [
         tailwindcss(),
         reactRouter(),
+        netlifyReactRouter(),
         codeInspectorPlugin({
             bundler: "vite",
         }),
