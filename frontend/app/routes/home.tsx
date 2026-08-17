@@ -1,13 +1,14 @@
-import { Welcome } from "../welcome/welcome";
+// TODO: Remove this route when the home page is implemented
+import { AuthForm } from "../components/auth-form";
 import type { Route } from "./+types/home";
 
 export function meta(_args: Route.MetaArgs) {
     return [
-        { title: "New React Router App" },
-        { name: "description", content: "Welcome to React Router!" },
+        { title: "Sign in | HMS" },
+        { name: "description", content: "Sign in to the Hospital Management System." },
     ];
 }
 
 export default function Home() {
-    return <Welcome />;
+    return <AuthForm mode="sign-in" />;
 }
