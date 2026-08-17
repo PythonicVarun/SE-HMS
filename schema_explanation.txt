@@ -1,0 +1,77 @@
+booked_by_user_id
+
+This is an interesting field.
+
+booked_by_user_id INTEGER NOT NULL
+
+It answers:
+
+Which user actually created this appointment?
+
+This is different from patient_id.
+
+For example, a patient might book their own appointment:
+
+patient_id = 50
+booked_by_user_id = 50's user account
+
+But a receptionist might book it on behalf of the patient:
+
+patient_id = 50
+booked_by_user_id = receptionist's user account
+
+That's why we need both.
+
+
+
+8. What does source_type and source_id mean?
+
+This is probably the strangest part of the table.
+
+Suppose:
+
+InvoiceLineItem
+description = "CBC Test"
+source_type = "LAB_TEST"
+source_id = 17
+
+It means:
+
+This charge came from Lab Test #17.
+
+Another:
+
+InvoiceLineItem
+description = "Paracetamol"
+source_type = "MEDICINE"
+source_id = 42
+
+means:
+
+This charge came from Medicine #42.
+
+Another:
+
+InvoiceLineItem
+description = "General Ward"
+source_type = "BED"
+source_id = 8
+
+means:
+
+This charge came from Bed #8.
+
+So:
+
+source_type     source_id
+    │               │
+    ▼               ▼
+"LAB_TEST"          17
+"MEDICINE"          42
+"BED"                8
+
+This is called a polymorphic reference.
+
+It is powerful but has a downside: PostgreSQL cannot enforce a normal FK because source_id can refer to different tables depending on source_type.
+
+This is one of the things I'd want us to revisit before finalizing the billing schema.
