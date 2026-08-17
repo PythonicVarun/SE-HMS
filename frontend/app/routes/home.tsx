@@ -1,3 +1,4 @@
+// TODO: Remove this route when the home page is implemented
 import { AuthForm } from "../components/auth-form";
 import type { Route } from "./+types/home";
 
