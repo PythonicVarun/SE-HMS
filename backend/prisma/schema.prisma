@@ -1,10 +1,553 @@
-// HMS database schema.
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model admins {
+  id            Int          @id @default(autoincrement())
+  user_id       Int          @unique
+  employee_id   String       @unique
+  department_id Int?
+  designation   String?
+  created_at    DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime     @default(now()) @db.Timestamptz(6)
+  departments   departments? @relation(fields: [department_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_admin_department")
+  users         users        @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "fk_admin_user")
+
+  @@index([department_id], map: "idx_admins_department_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model admissions {
+  id                  Int       @id @default(autoincrement())
+  patient_id          Int
+  bed_id              Int       @unique(map: "uq_active_bed_admission", where: raw("(discharged_at IS NULL)"))
+  attending_doctor_id Int
+  admitted_at         DateTime  @db.Timestamptz(6)
+  discharged_at       DateTime? @db.Timestamptz(6)
+  discharge_summary   String?
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime  @default(now()) @db.Timestamptz(6)
+  beds                beds      @relation(fields: [bed_id], references: [id], onUpdate: NoAction, map: "fk_admission_bed")
+  doctors             doctors   @relation(fields: [attending_doctor_id], references: [id], onUpdate: NoAction, map: "fk_admission_doctor")
+  patients            patients  @relation(fields: [patient_id], references: [id], onUpdate: NoAction, map: "fk_admission_patient")
+
+  @@index([attending_doctor_id], map: "idx_admissions_doctor_id")
+  @@index([patient_id], map: "idx_admissions_patient_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model appointments {
+  id                  Int                @id @default(autoincrement())
+  patient_id          Int
+  doctor_id           Int
+  starts_at           DateTime           @db.Timestamptz(6)
+  ends_at             DateTime           @db.Timestamptz(6)
+  status              appointment_status @default(BOOKED)
+  reason              String?
+  booked_by_user_id   Int
+  cancelled_at        DateTime?          @db.Timestamptz(6)
+  cancellation_reason String?
+  rescheduled_from_id Int?
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime           @default(now()) @db.Timestamptz(6)
+  users               users              @relation(fields: [booked_by_user_id], references: [id], onUpdate: NoAction, map: "fk_appointment_booked_by")
+  doctors             doctors            @relation(fields: [doctor_id], references: [id], onUpdate: NoAction, map: "fk_appointment_doctor")
+  patients            patients           @relation(fields: [patient_id], references: [id], onUpdate: NoAction, map: "fk_appointment_patient")
+  appointments        appointments?      @relation("appointmentsToappointments", fields: [rescheduled_from_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_appointment_rescheduled_from")
+  other_appointments  appointments[]     @relation("appointmentsToappointments")
+  consultations       consultations?
+
+  @@unique([doctor_id, starts_at], map: "uq_active_doctor_appointment", where: raw("(status <> 'CANCELLED'::appointment_status)"))
+  @@index([doctor_id], map: "idx_appointments_doctor_id")
+  @@index([patient_id], map: "idx_appointments_patient_id")
+  @@index([starts_at], map: "idx_appointments_starts_at")
+}
+
+model audit_logs {
+  id            Int      @id @default(autoincrement())
+  actor_user_id Int
+  action        String
+  entity_type   String
+  entity_id     Int?
+  before_json   Json?
+  after_json    Json?
+  ip_address    String?  @db.Inet
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  users         users    @relation(fields: [actor_user_id], references: [id], onUpdate: NoAction, map: "fk_audit_actor")
+
+  @@index([actor_user_id], map: "idx_audit_logs_actor_user_id")
+  @@index([entity_type, entity_id], map: "idx_audit_logs_entity")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model beds {
+  id                 Int         @id @default(autoincrement())
+  ward_id            Int
+  number             String
+  status             bed_status  @default(AVAILABLE)
+  daily_charge_minor BigInt      @default(0)
+  created_at         DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime    @default(now()) @db.Timestamptz(6)
+  admissions         admissions?
+  wards              wards       @relation(fields: [ward_id], references: [id], onUpdate: NoAction, map: "fk_bed_ward")
+
+  @@unique([ward_id, number], map: "uq_bed_number_per_ward")
+}
+
+model consultation_amendments {
+  id              Int           @id @default(autoincrement())
+  consultation_id Int
+  author_user_id  Int
+  text            String
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  users           users         @relation(fields: [author_user_id], references: [id], onUpdate: NoAction, map: "fk_amendment_author")
+  consultations   consultations @relation(fields: [consultation_id], references: [id], onUpdate: NoAction, map: "fk_amendment_consultation")
+}
+
+model consultations {
+  id                      Int                       @id @default(autoincrement())
+  appointment_id          Int                       @unique
+  chief_complaint         String
+  findings                String?
+  diagnosis               String?
+  advice                  String?
+  follow_up_date          DateTime?                 @db.Date
+  completed_at            DateTime?                 @db.Timestamptz(6)
+  deleted_at              DateTime?                 @db.Timestamptz(6)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  consultation_amendments consultation_amendments[]
+  appointments            appointments              @relation(fields: [appointment_id], references: [id], onUpdate: NoAction, map: "fk_consultation_appointment")
+  lab_orders              lab_orders[]
+  prescriptions           prescriptions?
+
+  @@index([appointment_id], map: "idx_consultations_appointment_id")
+}
+
+model departments {
+  id              Int               @id @default(autoincrement())
+  name            String            @unique
+  description     String?
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  admins          admins[]
+  specialisations specialisations[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model doctor_availability {
+  id                Int       @id @default(autoincrement())
+  doctor_id         Int
+  day_of_week       Int       @db.SmallInt
+  start_time        DateTime  @db.Time(6)
+  end_time          DateTime  @db.Time(6)
+  slot_duration_min Int       @db.SmallInt
+  valid_from        DateTime  @db.Date
+  valid_to          DateTime? @db.Date
+  created_at        DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime  @default(now()) @db.Timestamptz(6)
+  doctors           doctors   @relation(fields: [doctor_id], references: [id], onUpdate: NoAction, map: "fk_availability_doctor")
+
+  @@index([doctor_id], map: "idx_availability_doctor_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model doctor_leave {
+  id         Int      @id @default(autoincrement())
+  doctor_id  Int
+  start_date DateTime @db.Date
+  end_date   DateTime @db.Date
+  reason     String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  doctors    doctors  @relation(fields: [doctor_id], references: [id], onUpdate: NoAction, map: "fk_leave_doctor")
+
+  @@index([doctor_id], map: "idx_doctor_leave_doctor_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model doctors {
+  id                     Int                   @id @default(autoincrement())
+  user_id                Int                   @unique
+  specialisation_id      Int
+  qualification          String
+  registration_no        String                @unique
+  years_experience       Int                   @db.SmallInt
+  consultation_fee_minor BigInt                @default(0)
+  bio                    String?
+  status                 doctor_status         @default(ACTIVE)
+  created_at             DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime              @default(now()) @db.Timestamptz(6)
+  admissions             admissions[]
+  appointments           appointments[]
+  doctor_availability    doctor_availability[]
+  doctor_leave           doctor_leave[]
+  specialisations        specialisations       @relation(fields: [specialisation_id], references: [id], onUpdate: NoAction, map: "fk_doctor_specialisation")
+  users                  users                 @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "fk_doctor_user")
+  lab_orders             lab_orders[]
+
+  @@index([specialisation_id], map: "idx_doctors_specialisation_id")
+  @@index([user_id], map: "idx_doctors_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model invoice_line_items {
+  id               Int      @id @default(autoincrement())
+  invoice_id       Int
+  source_type      String
+  source_id        Int?
+  description      String
+  quantity         Int      @default(1)
+  unit_price_minor BigInt
+  amount_minor     BigInt
+  created_at       DateTime @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @db.Timestamptz(6)
+  invoices         invoices @relation(fields: [invoice_id], references: [id], onUpdate: NoAction, map: "fk_invoice_line_invoice")
+
+  @@index([invoice_id], map: "idx_invoice_line_items_invoice_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model invoices {
+  id                 Int                  @id @default(autoincrement())
+  patient_id         Int
+  number             String               @unique
+  status             invoice_status       @default(DRAFT)
+  total_minor        BigInt               @default(0)
+  issued_at          DateTime?            @db.Timestamptz(6)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  invoice_line_items invoice_line_items[]
+  patients           patients             @relation(fields: [patient_id], references: [id], onUpdate: NoAction, map: "fk_invoice_patient")
+  payments           payments[]
+
+  @@index([patient_id], map: "idx_invoices_patient_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model lab_order_items {
+  id                  Int        @id @default(autoincrement())
+  lab_order_id        Int
+  lab_test_id         Int
+  value               String?
+  unit                String?
+  abnormal_flag       Boolean    @default(false)
+  report_file_url     String?
+  verified_by_user_id Int?
+  verified_at         DateTime?  @db.Timestamptz(6)
+  reference_range     String?
+  created_at          DateTime   @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime   @default(now()) @db.Timestamptz(6)
+  lab_orders          lab_orders @relation(fields: [lab_order_id], references: [id], onUpdate: NoAction, map: "fk_lab_item_order")
+  lab_tests           lab_tests  @relation(fields: [lab_test_id], references: [id], onUpdate: NoAction, map: "fk_lab_item_test")
+  users               users?     @relation(fields: [verified_by_user_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_lab_item_verifier")
+
+  @@index([lab_order_id], map: "idx_lab_order_items_lab_order_id")
+}
+
+model lab_orders {
+  id                   Int               @id @default(autoincrement())
+  consultation_id      Int
+  patient_id           Int
+  ordered_by_doctor_id Int
+  status               lab_order_status  @default(ORDERED)
+  ordered_at           DateTime          @default(now()) @db.Timestamptz(6)
+  created_at           DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime          @default(now()) @db.Timestamptz(6)
+  lab_order_items      lab_order_items[]
+  consultations        consultations     @relation(fields: [consultation_id], references: [id], onUpdate: NoAction, map: "fk_lab_order_consultation")
+  doctors              doctors           @relation(fields: [ordered_by_doctor_id], references: [id], onUpdate: NoAction, map: "fk_lab_order_doctor")
+  patients             patients          @relation(fields: [patient_id], references: [id], onUpdate: NoAction, map: "fk_lab_order_patient")
+
+  @@index([ordered_by_doctor_id], map: "idx_lab_orders_doctor_id")
+  @@index([patient_id], map: "idx_lab_orders_patient_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model lab_tests {
+  id              Int               @id @default(autoincrement())
+  code            String            @unique
+  name            String
+  sample_type     String
+  price_minor     BigInt
+  reference_range String?
+  deleted_at      DateTime?         @db.Timestamptz(6)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  lab_order_items lab_order_items[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model medicine_inventory {
+  id                   Int       @id @default(autoincrement())
+  medicine_id          Int
+  batch_number         String
+  quantity             Int       @default(0)
+  purchase_price_minor BigInt
+  selling_price_minor  BigInt
+  manufacture_date     DateTime? @db.Date
+  expiry_date          DateTime? @db.Date
+  created_at           DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime  @default(now()) @db.Timestamptz(6)
+  medicines            medicines @relation(fields: [medicine_id], references: [id], onUpdate: NoAction, map: "fk_inventory_medicine")
+
+  @@unique([medicine_id, batch_number], map: "uq_medicine_batch")
+  @@index([expiry_date], map: "idx_inventory_expiry_date")
+  @@index([medicine_id], map: "idx_inventory_medicine_id")
+}
+
+model medicines {
+  id                 Int                  @id @default(autoincrement())
+  name               String
+  generic_name       String?
+  manufacturer       String?
+  strength           String?
+  dosage_form        String
+  unit               String
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  medicine_inventory medicine_inventory[]
+  prescription_items prescription_items[]
+}
+
+model notifications {
+  id         Int       @id @default(autoincrement())
+  user_id    Int
+  type       String
+  title      String
+  body       String
+  read_at    DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at DateTime  @default(now()) @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "fk_notification_user")
+
+  @@index([user_id], map: "idx_notifications_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model password_reset_tokens {
+  id         Int       @id @default(autoincrement())
+  user_id    Int
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(6)
+  used_at    DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  users      users     @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "fk_password_reset_user")
+}
+
+model patients {
+  id                 Int            @id @default(autoincrement())
+  user_id            Int?           @unique
+  mrn                String         @unique
+  name               String
+  date_of_birth      DateTime       @db.Date
+  gender             gender
+  blood_group        blood_group?
+  phone              String?
+  address            String?
+  emergency_contact  String?
+  allergies          String?
+  chronic_conditions String?
+  deleted_at         DateTime?      @db.Timestamptz(6)
+  created_at         DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime       @default(now()) @db.Timestamptz(6)
+  admissions         admissions[]
+  appointments       appointments[]
+  invoices           invoices[]
+  lab_orders         lab_orders[]
+  users              users?         @relation(fields: [user_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_patient_user")
+
+  @@index([user_id], map: "idx_patients_user_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id                  Int            @id @default(autoincrement())
+  invoice_id          Int
+  amount_minor        BigInt
+  method              payment_method
+  reference           String?
+  received_by_user_id Int
+  received_at         DateTime       @default(now()) @db.Timestamptz(6)
+  created_at          DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime       @default(now()) @db.Timestamptz(6)
+  invoices            invoices       @relation(fields: [invoice_id], references: [id], onUpdate: NoAction, map: "fk_payment_invoice")
+  users               users          @relation(fields: [received_by_user_id], references: [id], onUpdate: NoAction, map: "fk_payment_user")
+
+  @@index([invoice_id], map: "idx_payments_invoice_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model prescription_items {
+  id              Int           @id @default(autoincrement())
+  prescription_id Int
+  medicine_id     Int?
+  drug_name       String
+  strength        String
+  dose            String
+  frequency       String
+  duration_days   Int           @db.SmallInt
+  instructions    String?
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  medicines       medicines?    @relation(fields: [medicine_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_prescription_item_medicine")
+  prescriptions   prescriptions @relation(fields: [prescription_id], references: [id], onUpdate: NoAction, map: "fk_prescription_item_prescription")
+
+  @@index([medicine_id], map: "idx_prescription_items_medicine_id")
+}
+
+model prescriptions {
+  id                 Int                  @id @default(autoincrement())
+  consultation_id    Int                  @unique
+  issued_at          DateTime             @db.Timestamptz(6)
+  deleted_at         DateTime?            @db.Timestamptz(6)
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  prescription_items prescription_items[]
+  consultations      consultations        @relation(fields: [consultation_id], references: [id], onUpdate: NoAction, map: "fk_prescription_consultation")
+
+  @@index([consultation_id], map: "idx_prescriptions_consultation_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model refresh_tokens {
+  id                   Int              @id @default(autoincrement())
+  user_id              Int
+  token_hash           String           @unique
+  expires_at           DateTime         @db.Timestamptz(6)
+  revoked_at           DateTime?        @db.Timestamptz(6)
+  replaced_by_id       Int?
+  created_at           DateTime         @default(now()) @db.Timestamptz(6)
+  refresh_tokens       refresh_tokens?  @relation("refresh_tokensTorefresh_tokens", fields: [replaced_by_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_refresh_token_replacement")
+  other_refresh_tokens refresh_tokens[] @relation("refresh_tokensTorefresh_tokens")
+  users                users            @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "fk_refresh_token_user")
+}
+
+model specialisations {
+  id            Int         @id @default(autoincrement())
+  name          String      @unique
+  department_id Int
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime    @default(now()) @db.Timestamptz(6)
+  doctors       doctors[]
+  departments   departments @relation(fields: [department_id], references: [id], onUpdate: NoAction, map: "fk_specialisation_department")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model users {
+  id                      Int                       @id @default(autoincrement())
+  name                    String
+  email                   String
+  password_hash           String
+  role                    user_role
+  status                  user_status               @default(ACTIVE)
+  failed_login_attempts   Int                       @default(0)
+  locked_until            DateTime?                 @db.Timestamptz(6)
+  created_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime                  @default(now()) @db.Timestamptz(6)
+  admins                  admins?
+  appointments            appointments[]
+  audit_logs              audit_logs[]
+  consultation_amendments consultation_amendments[]
+  doctors                 doctors?
+  lab_order_items         lab_order_items[]
+  notifications           notifications[]
+  password_reset_tokens   password_reset_tokens[]
+  patients                patients?
+  payments                payments[]
+  refresh_tokens          refresh_tokens[]
+}
+
+model wards {
+  id         Int      @id @default(autoincrement())
+  name       String
+  type       String
+  floor      Int      @db.SmallInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  beds       beds[]
+}
+
+enum appointment_status {
+  BOOKED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum bed_status {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+}
+
+enum blood_group {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum doctor_status {
+  ACTIVE
+  ON_LEAVE
+  INACTIVE
+  RETIRED
+}
+
+enum gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum invoice_status {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+enum lab_order_status {
+  ORDERED
+  SAMPLE_COLLECTED
+  RESULT_ENTERED
+  VERIFIED
+}
+
+enum payment_method {
+  CASH
+  CARD
+  UPI
+}
+
+enum user_role {
+  PATIENT
+  DOCTOR
+  RECEPTIONIST
+  ADMIN
+  LAB_TECHNICIAN
+  PHARMACIST
+  SUPER_ADMIN
+}
+
+enum user_status {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
 }
