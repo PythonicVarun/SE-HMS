@@ -275,9 +275,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                     </p>
                 </section>
 
-                <p className="mt-6 text-center text-xs text-fg-subtle">
+                {/* <p className="mt-6 text-center text-xs text-fg-subtle">
                     Access is restricted to authorised hospital staff.
-                </p>
+                </p> */}
             </div>
         </main>
     );
