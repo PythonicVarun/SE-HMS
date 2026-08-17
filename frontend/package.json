@@ -19,11 +19,13 @@
         "react-router": "^8"
     },
     "devDependencies": {
+        "@netlify/vite-plugin-react-router": "^4.0.0",
         "@react-router/dev": "^8",
         "@tailwindcss/vite": "^4.2.2",
         "@types/node": "^22",
         "@types/react": "^19.2.14",
         "@types/react-dom": "^19.2.3",
+        "code-inspector-plugin": "^2.0.7",
         "tailwindcss": "^4.2.2",
         "typescript": "^5.9.3",
         "vite": "^8.0.3"

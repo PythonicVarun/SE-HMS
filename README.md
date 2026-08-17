@@ -10,6 +10,7 @@ admission, and billing.
 |                    |                                                                                         |
 | ------------------ | --------------------------------------------------------------------------------------- |
 | **Project window** | 6 August 2026 → 31 October 2026                                                         |
+| **Deployment**     | https://se-hms.pythonicvarun.me                                                         |
 | **Jira board**     | https://hms-mrguys.atlassian.net                                                        |
 | **Documentation**  | [Project Charter](https://cdn.pythonicvarun.me/nitanp/projects/hms/project-charter.pdf) |
 | **Design system**  | [DESIGN.md](DESIGN.md), followed by every screen                                        |

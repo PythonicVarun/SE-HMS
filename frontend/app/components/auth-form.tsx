@@ -125,7 +125,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                             role="status"
                         >
                             <svg
-                                className="mt-0.5 size-[18px] shrink-0"
+                                className="mt-0.5 size-4.5 shrink-0"
                                 viewBox="0 0 24 24"
                                 fill="none"
                                 stroke="currentColor"

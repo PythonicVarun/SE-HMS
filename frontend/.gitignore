@@ -5,3 +5,6 @@
 # React Router
 /.react-router/
 /build/
+
+# Netlify function generated at build time
+/.netlify/

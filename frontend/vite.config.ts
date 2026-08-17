@@ -1,9 +1,19 @@
+import netlifyReactRouter from "@netlify/vite-plugin-react-router";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
+import { codeInspectorPlugin } from "code-inspector-plugin";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-    plugins: [tailwindcss(), reactRouter()],
+    plugins: [
+        tailwindcss(),
+        reactRouter(),
+        netlifyReactRouter(),
+        codeInspectorPlugin({
+            bundler: "vite",
+            importClient: "file",
+        }),
+    ],
     resolve: {
         tsconfigPaths: true,
     },
