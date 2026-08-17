@@ -11,6 +11,7 @@ export default defineConfig({
         netlifyReactRouter(),
         codeInspectorPlugin({
             bundler: "vite",
+            importClient: "file",
         }),
     ],
     resolve: {
