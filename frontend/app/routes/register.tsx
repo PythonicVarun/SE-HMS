@@ -1,5 +1,5 @@
 import { AuthForm } from "../components/auth-form";
-import type { Route } from "./+types/sign-up";
+import type { Route } from "./+types/register";
 
 export function meta(_args: Route.MetaArgs) {
     return [
