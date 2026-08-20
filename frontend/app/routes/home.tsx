@@ -11,6 +11,17 @@ export function meta(_args: Route.MetaArgs) {
     ];
 }
 
+// Data array for the workflow steps
+const workflow = [
+    ["01", "Registration"],
+    ["02", "Appointment"],
+    ["03", "Consultation"],
+    ["04", "Lab / Prescription"],
+    ["05", "Admission"],
+    ["06", "Billing"],
+] as const;
+
+// Data array for feature cards
 const features = [
     ["01", "Registration", "A clear first step for every patient and every team."],
     ["02", "Appointments", "Keep schedules visible, balanced and easy to act on."],
@@ -20,6 +31,7 @@ const features = [
     ["06", "Billing", "Make charges transparent from service to settlement."],
 ] as const;
 
+// Data array for role badges
 const roles = [
     ["Admin", "bg-ink-200 text-ink-700", "admin"],
     ["Doctor", "bg-primary-soft text-primary-soft-fg", "doctor"],
@@ -30,15 +42,7 @@ const roles = [
     ["Patient", "bg-surface-sunken text-fg-muted", "patient"],
 ] as const;
 
-const workflow = [
-    ["01", "Registration"],
-    ["02", "Appointment"],
-    ["03", "Consultation"],
-    ["04", "Lab / Prescription"],
-    ["05", "Admission"],
-    ["06", "Billing"],
-] as const;
-
+// SVG Medical Cross Icon
 function Mark() {
     return (
         <span
@@ -60,6 +64,7 @@ function Mark() {
     );
 }
 
+// SVG Arrow Icon
 function Arrow() {
     return (
         <svg
@@ -193,16 +198,14 @@ function DashboardPreview() {
                 <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold text-fg">Care activity</p>
                     <span className="flex items-center gap-2 text-xs text-fg-subtle">
-                        <span className="flex items-center gap-2 text-xs text-fg-subtle">
-                            <span
-                                className="h-2 w-2 rounded-full bg-success animate-pulse"
-                                style={{
-                                    boxShadow:
-                                        "0 0 6px rgb(31, 255, 113), 0 0 14px rgb(43, 255, 120)",
-                                }}
-                            />
-                            Live overview
-                        </span>
+                        <span
+                            className="h-2 w-2 rounded-full bg-success animate-pulse"
+                            style={{
+                                boxShadow:
+                                    "0 0 6px rgb(31, 255, 113), 0 0 14px rgb(43, 255, 120)",
+                            }}
+                        />
+                        Live overview
                     </span>
                 </div>
                 <div className="space-y-3">
@@ -249,6 +252,7 @@ export default function Home() {
     return (
         <div className="min-h-screen overflow-hidden bg-canvas text-fg">
             <main id="top">
+                {/* HERO SECTION */}
                 <section
                     className="relative flex min-h-screen flex-col border-b border-line"
                     aria-labelledby="hero-title"
@@ -343,6 +347,7 @@ export default function Home() {
                     </div>
                 </section>
 
+                {/* PLATFORM FEATURES SECTION */}
                 <section
                     id="platform"
                     className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8"
@@ -369,8 +374,11 @@ export default function Home() {
                                 className="group rounded-xl border border-line bg-surface p-5 shadow-xs transition-transform duration-150 ease-standard hover:-translate-y-1 hover:shadow-sm"
                                 key={title}
                             >
-                                <div className="flex items-center gap-3">
-                                    <span className="font-mono text-sm font-normal text-success-soft-fg">{number}</span>
+                                {/* Aligning number and title side by side here as well */}
+                                <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs font-medium text-success-soft-fg">
+                                        {number}
+                                    </span>
                                     <h3 className="text-sm font-semibold text-fg">{title}</h3>
                                 </div>
                                 <p className="mt-3 text-sm leading-6 text-fg-muted">
@@ -384,6 +392,7 @@ export default function Home() {
                     </div>
                 </section>
 
+                {/* TEAMS SECTION */}
                 <section
                     id="teams"
                     className="border-y border-line bg-surface-sunken"
@@ -423,6 +432,7 @@ export default function Home() {
                     </div>
                 </section>
 
+                {/* WORKFLOW SECTION */}
                 <section
                     id="workflow"
                     className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8"
@@ -445,26 +455,34 @@ export default function Home() {
                             arrival to resolution.
                         </p>
                     </div>
+
+                    {/* Horizontal 6-column grid for workflow steps */}
                     <div className="mt-10 grid overflow-hidden rounded-xl border border-line bg-surface sm:grid-cols-3 lg:grid-cols-6">
                         {workflow.map(([number, label], index) => (
                             <div
-                                className="relative border-b border-line p-4 last:border-b-0 sm:border-r sm:last:border-r-0 lg:border-b-0"
+                                className="relative flex flex-col justify-between border-b border-line p-4 min-h-[100px] last:border-b-0 sm:border-r sm:last:border-r-0 lg:border-b-0"
                                 key={label}
                             >
-                                <span className="font-mono text-xs font-medium text-success-soft-fg">
-                                    {number}
-                                </span>
-                                <p className="mt-8 text-sm font-semibold text-fg">{label}</p>
-                                {index < workflow.length - 1 && (
-                                    <span className="absolute right-3 top-1/2 hidden text-fg-subtle lg:block">
-                                        <Arrow />
+                                {/* Top container placing number and title beside each other */}
+                                <div className="flex items-center gap-2">
+                                    <span className="font-mono text-xs font-medium text-success-soft-fg">
+                                        {number}
                                     </span>
+                                    <p className="text-sm font-semibold text-fg">{label}</p>
+                                </div>
+
+                                {/* Arrow positioned at the bottom right */}
+                                {index < workflow.length - 1 && (
+                                    <div className="flex justify-end text-fg-subtle">
+                                        <Arrow />
+                                    </div>
                                 )}
                             </div>
                         ))}
                     </div>
                 </section>
 
+                {/* CALL TO ACTION SECTION */}
                 <section
                     className="mx-4 mb-16 rounded-xl bg-primary px-5 py-12 text-primary-fg shadow-md sm:mx-6 sm:px-10 md:mb-24 md:py-16 lg:mx-auto lg:max-w-7xl lg:px-16"
                     aria-labelledby="cta-title"
@@ -494,6 +512,8 @@ export default function Home() {
                     </div>
                 </section>
             </main>
+
+            {/* FOOTER */}
             <footer className="border-t border-line">
                 <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 text-xs text-fg-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
                     <div className="flex items-center gap-2 text-sm font-semibold text-fg">
