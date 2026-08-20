@@ -358,6 +358,15 @@ html.light-theme {
     z-index: 1;
 }
 
+/* Testing */
+::view-transition-new(root) {
+  will-change: clip-path;
+}
+
+.theme-toggle-button {
+  touch-action: manipulation;
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,

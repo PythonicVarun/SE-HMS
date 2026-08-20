@@ -5,10 +5,6 @@ export const THEME_STORAGE_KEY = "hms-theme";
 const LIGHT_CLASS = "light-theme";
 const REVEAL_DURATION_MS = 650;
 
-/**
- * Runs before first paint, preventing color flashes.
- * Light is the default. Only a visitor who has chosen dark, and had that stored, gets dark.
- */
 export const themeInitScript = `(function(){try{var s=localStorage.getItem(${JSON.stringify(
     THEME_STORAGE_KEY,
 )});if(s!=="dark"){document.documentElement.classList.add("${LIGHT_CLASS}");}}catch(e){document.documentElement.classList.add("${LIGHT_CLASS}");}})();`;
@@ -27,16 +23,32 @@ const applyTheme = (): Theme => {
     return theme;
 };
 
+const getCanvasColorFor = (theme: Theme): string => {
+    const root = document.documentElement;
+    const isCurrentlyLight = root.classList.contains(LIGHT_CLASS);
+    const needsLight = theme === "light";
+
+    if (isCurrentlyLight === needsLight) {
+        return getComputedStyle(root).getPropertyValue("--canvas").trim();
+    }
+
+    root.classList.toggle(LIGHT_CLASS);
+    const color = getComputedStyle(root).getPropertyValue("--canvas").trim();
+    root.classList.toggle(LIGHT_CLASS);
+    return color;
+};
+
 /**
- * Flips the theme with a circular reveal that sweeps out from the click. Falls back to a
- * plain swap where the View Transitions API is missing or motion is turned down.
+ * Flips the theme with a circular colour wipe from the click point, driven by a CSS
+ * `transform: scale()` transition rather than `clip-path`. `clip-path` forces a per-frame
+ * repaint on the main thread on lower-end devices (confirmed: identical stutter appeared
+ * whether it clipped the page snapshot or a plain solid div). `transform` is compositor-only
+ * on every browser/device tier, so there's no repaint cost regardless of hardware.
  */
 export const toggleTheme = (event?: { clientX: number; clientY: number }): void => {
-    const canAnimate =
-        typeof document.startViewTransition === "function" &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (!canAnimate) {
+    if (prefersReducedMotion) {
         applyTheme();
         return;
     }
@@ -47,28 +59,50 @@ export const toggleTheme = (event?: { clientX: number; clientY: number }): void 
         Math.max(x, window.innerWidth - x),
         Math.max(y, window.innerHeight - y),
     );
+    const diameter = endRadius * 2;
 
-    const transition = document.startViewTransition(() => {
+    const currentTheme = getTheme();
+    const incomingTheme: Theme = currentTheme === "light" ? "dark" : "light";
+    const incomingCanvas = getCanvasColorFor(incomingTheme);
+
+    const overlay = document.createElement("div");
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.style.cssText = `
+        position: fixed;
+        top: ${y}px;
+        left: ${x}px;
+        width: ${diameter}px;
+        height: ${diameter}px;
+        margin-top: ${-endRadius}px;
+        margin-left: ${-endRadius}px;
+        border-radius: 50%;
+        background-color: ${incomingCanvas};
+        transform: scale(0);
+        transform-origin: center;
+        z-index: 9999;
+        pointer-events: none;
+        will-change: transform;
+        transition: transform ${REVEAL_DURATION_MS}ms cubic-bezier(0.4, 0, 0.2, 1);
+    `;
+    document.body.appendChild(overlay);
+
+    // Force layout so the browser commits the scale(0) starting frame before we
+    // change it — otherwise the transition has no "before" state to animate from.
+    overlay.getBoundingClientRect();
+
+    let settled = false;
+    const finish = () => {
+        if (settled) return;
+        settled = true;
         applyTheme();
-    });
+        overlay.remove();
+    };
 
-    transition.ready
-        .then(() => {
-            document.documentElement.animate(
-                {
-                    clipPath: [
-                        `circle(0px at ${x}px ${y}px)`,
-                        `circle(${endRadius}px at ${x}px ${y}px)`,
-                    ],
-                },
-                {
-                    duration: REVEAL_DURATION_MS,
-                    easing: "cubic-bezier(0.4, 0, 0.2, 1)",
-                    pseudoElement: "::view-transition-new(root)",
-                },
-            );
-        })
-        .catch((error: unknown) => {
-            console.warn("Theme reveal animation failed", error);
-        });
+    overlay.addEventListener("transitionend", finish, { once: true });
+    // Safety net: some browsers can drop transitionend under heavy load.
+    window.setTimeout(finish, REVEAL_DURATION_MS + 100);
+
+    requestAnimationFrame(() => {
+        overlay.style.transform = "scale(1)";
+    });
 };
