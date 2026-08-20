@@ -193,20 +193,17 @@ function DashboardPreview() {
                 <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold text-fg">Care activity</p>
                     <span className="flex items-center gap-2 text-xs text-fg-subtle">
-
-
                         <span className="flex items-center gap-2 text-xs text-fg-subtle">
                             <span
                                 className="h-2 w-2 rounded-full bg-success animate-pulse"
                                 style={{
-                                    boxShadow: "0 0 6px rgb(31, 255, 113), 0 0 14px rgb(43, 255, 120)",
+                                    boxShadow:
+                                        "0 0 6px rgb(31, 255, 113), 0 0 14px rgb(43, 255, 120)",
                                 }}
                             />
                             Live overview
                         </span>
                     </span>
-
-
                 </div>
                 <div className="space-y-3">
                     {[
@@ -251,91 +248,98 @@ function DashboardPreview() {
 export default function Home() {
     return (
         <div className="min-h-screen overflow-hidden bg-canvas text-fg">
-            <header className="relative z-20 border-b border-line bg-surface/90 backdrop-blur-sm">
-                <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-                    <a
-                        href="#top"
-                        className="flex shrink-0 items-center gap-2.5 text-fg"
-                        aria-label="HMS home"
-                    >
-                        <Mark />
-                        <span className="text-base font-semibold tracking-tight">HMS</span>
-                    </a>
-                    <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
-                        {[
-                            ["Platform", "#platform"],
-                            ["Workflow", "#workflow"],
-                            ["For teams", "#teams"],
-                        ].map(([label, href]) => (
-                            <a
-                                className="rounded-lg px-3 py-2 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-                                href={href}
-                                key={label}
-                            >
-                                {label}
-                            </a>
-                        ))}
-                    </nav>
-                    <div className="flex items-center gap-2">
-                        <ThemeToggle />
-                        <a
-                            href="/login"
-                            className="hidden h-9 items-center justify-center rounded-lg px-3 text-sm font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg sm:inline-flex"
-                        >
-                            Sign in
-                        </a>
-                        <a
-                            href="/register"
-                            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
-                        >
-                            Get started <Arrow />
-                        </a>
-                    </div>
-                </div>
-            </header>
-
             <main id="top">
-                <section className="relative border-b border-line" aria-labelledby="hero-title">
-                    <div className="absolute inset-0 -z-0 bg-primary-soft opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_70%)]" />
-                    <div className="relative mx-auto grid w-full max-w-7xl items-center gap-12 px-4 pb-16 pt-16 sm:px-6 md:pb-24 md:pt-24 lg:grid-cols-[1fr_0.95fr] lg:gap-20 lg:px-8">
-                        <div className="max-w-xl">
-                            <p className="mb-5 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-primary-soft-fg">
-                                <span className="size-2 rounded-full bg-success" /> A calmer way to
-                                care
-                            </p>
-                            <h1
-                                id="hero-title"
-                                className="max-w-lg text-4xl font-semibold leading-[1.08] tracking-tight text-fg sm:text-5xl lg:text-6xl"
+                <section
+                    className="relative flex min-h-screen flex-col border-b border-line"
+                    aria-labelledby="hero-title"
+                >
+                    <header className="relative z-20 border-b border-line bg-surface/90 backdrop-blur-sm">
+                        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+                            <a
+                                href="#top"
+                                className="flex shrink-0 items-center gap-2.5 text-fg"
+                                aria-label="HMS home"
                             >
-                                Every detail of care,{" "}
-                                <span className="text-primary-soft-fg">connected.</span>
-                            </h1>
-                            <p className="mt-6 max-w-prose text-base leading-7 text-fg-muted">
-                                HMS brings your hospital’s people, patients and processes into one
-                                clear workspace, so every handoff feels informed and every day runs
-                                with less friction.
-                            </p>
-                            <div className="mt-8 flex flex-wrap items-center gap-3">
+                                <Mark />
+                                <span className="text-base font-semibold tracking-tight">HMS</span>
+                            </a>
+                            <nav
+                                className="hidden items-center gap-1 md:flex"
+                                aria-label="Main navigation"
+                            >
+                                {[
+                                    ["Platform", "#platform"],
+                                    ["Workflow", "#workflow"],
+                                    ["For teams", "#teams"],
+                                ].map(([label, href]) => (
+                                    <a
+                                        className="rounded-lg px-3 py-2 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                                        href={href}
+                                        key={label}
+                                    >
+                                        {label}
+                                    </a>
+                                ))}
+                            </nav>
+                            <div className="flex items-center gap-2">
+                                <ThemeToggle />
+                                <a
+                                    href="/login"
+                                    className="hidden h-9 items-center justify-center rounded-lg px-3 text-sm font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg sm:inline-flex"
+                                >
+                                    Sign in
+                                </a>
                                 <a
                                     href="/register"
-                                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
+                                    className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
                                 >
-                                    Start with HMS <Arrow />
+                                    Get started <Arrow />
                                 </a>
-                                <a
-                                    href="#platform"
-                                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-5 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
-                                >
-                                    Explore the platform
-                                </a>
-                            </div>
-                            <div className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-xs text-fg-subtle">
-                                <span>Role-based by design</span>
-                                <span>One connected record</span>
-                                <span>Built for clarity</span>
                             </div>
                         </div>
-                        <DashboardPreview />
+                    </header>
+                    <div className="absolute inset-0 -z-0 bg-primary-soft opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_70%)]" />
+                    <div className="relative flex min-h-[calc(100vh-4rem)] flex-1 items-center">
+                        <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1fr_0.95fr] lg:gap-20 lg:px-8">
+                            <div className="max-w-xl">
+                                <p className="mb-5 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.16em] text-primary-soft-fg">
+                                    <span className="size-2 rounded-full bg-success" /> A calmer way
+                                    to care
+                                </p>
+                                <h1
+                                    id="hero-title"
+                                    className="max-w-lg text-4xl font-semibold leading-[1.08] tracking-tight text-fg sm:text-5xl lg:text-6xl"
+                                >
+                                    Every detail of care,{" "}
+                                    <span className="text-primary-soft-fg">connected.</span>
+                                </h1>
+                                <p className="mt-6 max-w-prose text-base leading-7 text-fg-muted">
+                                    HMS brings your hospital’s people, patients and processes into
+                                    one clear workspace, so every handoff feels informed and every
+                                    day runs with less friction.
+                                </p>
+                                <div className="mt-8 flex flex-wrap items-center gap-3">
+                                    <a
+                                        href="/register"
+                                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
+                                    >
+                                        Start with HMS <Arrow />
+                                    </a>
+                                    <a
+                                        href="#platform"
+                                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-5 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
+                                    >
+                                        Explore the platform
+                                    </a>
+                                </div>
+                                <div className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-xs text-fg-subtle">
+                                    <span>Role-based by design</span>
+                                    <span>One connected record</span>
+                                    <span>Built for clarity</span>
+                                </div>
+                            </div>
+                            <DashboardPreview />
+                        </div>
                     </div>
                 </section>
 
@@ -348,12 +352,12 @@ export default function Home() {
                         <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary-soft-fg">
                             The HMS platform
                         </p>
-                        <h2
+                        <h1
                             id="platform-title"
-                            className="mt-3 text-2xl font-semibold tracking-tight text-fg sm:text-3xl"
+                            className="mt-3 text-xl font-semibold tracking-tight text-fg sm:text-3xl md:text-4xl lg:whitespace-nowrap"
                         >
                             The operational layer your hospital can rely on.
-                        </h2>
+                        </h1>
                         <p className="mt-4 text-sm leading-6 text-fg-muted">
                             From the first registration to the final bill, HMS keeps the full care
                             journey visible and accountable.
@@ -365,9 +369,11 @@ export default function Home() {
                                 className="group rounded-xl border border-line bg-surface p-5 shadow-xs transition-transform duration-150 ease-standard hover:-translate-y-1 hover:shadow-sm"
                                 key={title}
                             >
-                                <span className="font-mono text-xs text-fg-subtle">{number}</span>
-                                <h3 className="mt-8 text-sm font-semibold text-fg">{title}</h3>
-                                <p className="mt-2 text-sm leading-6 text-fg-muted">
+                                <div className="flex items-center gap-3">
+                                    <span className="font-mono text-sm font-normal text-success-soft-fg">{number}</span>
+                                    <h3 className="text-sm font-semibold text-fg">{title}</h3>
+                                </div>
+                                <p className="mt-3 text-sm leading-6 text-fg-muted">
                                     {description}
                                 </p>
                                 <span className="mt-5 inline-flex text-primary-soft-fg transition-transform group-hover:translate-x-1">
@@ -445,7 +451,7 @@ export default function Home() {
                                 className="relative border-b border-line p-4 last:border-b-0 sm:border-r sm:last:border-r-0 lg:border-b-0"
                                 key={label}
                             >
-                                <span className="font-mono text-xs text-success-soft-fg">
+                                <span className="font-mono text-xs font-medium text-success-soft-fg">
                                     {number}
                                 </span>
                                 <p className="mt-8 text-sm font-semibold text-fg">{label}</p>
