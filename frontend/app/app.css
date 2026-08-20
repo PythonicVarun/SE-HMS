@@ -360,11 +360,11 @@ html.light-theme {
 
 /* Testing */
 ::view-transition-new(root) {
-  will-change: clip-path;
+    will-change: clip-path;
 }
 
 .theme-toggle-button {
-  touch-action: manipulation;
+    touch-action: manipulation;
 }
 
 @media (prefers-reduced-motion: reduce) {
