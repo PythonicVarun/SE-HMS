@@ -201,8 +201,7 @@ function DashboardPreview() {
                         <span
                             className="h-2 w-2 rounded-full bg-success animate-pulse"
                             style={{
-                                boxShadow:
-                                    "0 0 6px rgb(31, 255, 113), 0 0 14px rgb(43, 255, 120)",
+                                boxShadow: "0 0 6px rgb(31, 255, 113), 0 0 14px rgb(43, 255, 120)",
                             }}
                         />
                         Live overview
@@ -357,12 +356,12 @@ export default function Home() {
                         <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary-soft-fg">
                             The HMS platform
                         </p>
-                        <h1
+                        <h2
                             id="platform-title"
                             className="mt-3 text-xl font-semibold tracking-tight text-fg sm:text-3xl md:text-4xl lg:whitespace-nowrap"
                         >
                             The operational layer your hospital can rely on.
-                        </h1>
+                        </h2>
                         <p className="mt-4 text-sm leading-6 text-fg-muted">
                             From the first registration to the final bill, HMS keeps the full care
                             journey visible and accountable.
@@ -374,7 +373,6 @@ export default function Home() {
                                 className="group rounded-xl border border-line bg-surface p-5 shadow-xs transition-transform duration-150 ease-standard hover:-translate-y-1 hover:shadow-sm"
                                 key={title}
                             >
-                                {/* Aligning number and title side by side here as well */}
                                 <div className="flex items-center gap-2">
                                     <span className="font-mono text-xs font-medium text-success-soft-fg">
                                         {number}
@@ -456,14 +454,12 @@ export default function Home() {
                         </p>
                     </div>
 
-                    {/* Horizontal 6-column grid for workflow steps */}
-                    <div className="mt-10 grid overflow-hidden rounded-xl border border-line bg-surface sm:grid-cols-3 lg:grid-cols-6">
+                    <div className="mt-10 grid overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-3 lg:grid-cols-6">
                         {workflow.map(([number, label], index) => (
                             <div
                                 className="relative flex flex-col justify-between border-b border-line p-4 min-h-[100px] last:border-b-0 sm:border-r sm:last:border-r-0 lg:border-b-0"
                                 key={label}
                             >
-                                {/* Top container placing number and title beside each other */}
                                 <div className="flex items-center gap-2">
                                     <span className="font-mono text-xs font-medium text-success-soft-fg">
                                         {number}
@@ -471,7 +467,6 @@ export default function Home() {
                                     <p className="text-sm font-semibold text-fg">{label}</p>
                                 </div>
 
-                                {/* Arrow positioned at the bottom right */}
                                 {index < workflow.length - 1 && (
                                     <div className="flex justify-end text-fg-subtle">
                                         <Arrow />
@@ -519,8 +514,26 @@ export default function Home() {
                     <div className="flex items-center gap-2 text-sm font-semibold text-fg">
                         <Mark /> HMS
                     </div>
-                    <p>Hospital management, made human.</p>
-                    <p>© 2026 HMS. Synthetic demo environment.</p>
+                    <p className="text-xs text-fg-subtle">Hospital management, made by Mr. guys.</p>
+
+                    <nav className="flex items-center gap-4 text-xs text-fg-subtle">
+                        <a
+                            href="/privacy-policy"
+                            className="transition-colors hover:text-fg hover:underline"
+                        >
+                            Privacy Policy
+                        </a>
+                        <a
+                            href="/terms-and-conditions"
+                            className="transition-colors hover:text-fg hover:underline"
+                        >
+                            Terms &amp; Conditions
+                        </a>
+                    </nav>
+
+                    <p className="text-xs text-fg-subtle">
+                        © 2026 HMS. Synthetic demo environment.
+                    </p>
                 </div>
             </footer>
         </div>
