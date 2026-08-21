@@ -3,12 +3,8 @@ export type Theme = "light" | "dark";
 export const THEME_STORAGE_KEY = "hms-theme";
 
 const LIGHT_CLASS = "light-theme";
-const REVEAL_DURATION_MS = 650;
 
-/**
- * Runs before first paint, preventing color flashes.
- * Light is the default. Only a visitor who has chosen dark, and had that stored, gets dark.
- */
+/** Runs before the first paint so nothing flashes on reload. Light unless dark was stored. */
 export const themeInitScript = `(function(){try{var s=localStorage.getItem(${JSON.stringify(
     THEME_STORAGE_KEY,
 )});if(s!=="dark"){document.documentElement.classList.add("${LIGHT_CLASS}");}}catch(e){document.documentElement.classList.add("${LIGHT_CLASS}");}})();`;
@@ -27,48 +23,60 @@ const applyTheme = (): Theme => {
     return theme;
 };
 
+/** Custom properties on <html> are the only way to get the click point into the pseudos. */
+const setRevealOrigin = (x: number, y: number): void => {
+    const { style } = document.documentElement;
+    const radius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y),
+    );
+    style.setProperty("--reveal-x", `${x}px`);
+    style.setProperty("--reveal-y", `${y}px`);
+    style.setProperty("--reveal-radius", `${radius}px`);
+};
+
+let activeReveal: ViewTransition | null = null;
+
 /**
- * Flips the theme with a circular reveal that sweeps out from the click. Falls back to a
- * plain swap where the View Transitions API is missing or motion is turned down.
+ * Circular reveal from the click, or a plain flip where the API is missing or motion is
+ * reduced. The animation lives in app.css. Attaching it here on `ready` put it a frame late,
+ * which is what left the sweep stuck half way on mobile.
  */
 export const toggleTheme = (event?: { clientX: number; clientY: number }): void => {
-    const canAnimate =
+    const canReveal =
         typeof document.startViewTransition === "function" &&
         !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (!canAnimate) {
+    if (!canReveal) {
         applyTheme();
         return;
     }
 
-    const x = event ? event.clientX : window.innerWidth / 2;
-    const y = event ? event.clientY : window.innerHeight / 2;
-    const endRadius = Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y),
+    setRevealOrigin(
+        event ? event.clientX : window.innerWidth / 2,
+        event ? event.clientY : window.innerHeight / 2,
     );
 
-    const transition = document.startViewTransition(() => {
-        applyTheme();
+    // Second tap mid-sweep. End the first one rather than stacking two.
+    activeReveal?.skipTransition();
+
+    const reveal = document.startViewTransition(applyTheme);
+    activeReveal = reveal;
+
+    // `ready` rejects when the browser drops the transition: hidden tab, the mobile URL bar
+    // resizing the viewport, the skip above. The theme still applied, so this only needs an
+    // owner to keep it out of the console as an uncaught error.
+    reveal.ready.catch((error: unknown) => {
+        console.debug("Theme reveal was cut short, the theme itself is applied", error);
     });
 
-    transition.ready
-        .then(() => {
-            document.documentElement.animate(
-                {
-                    clipPath: [
-                        `circle(0px at ${x}px ${y}px)`,
-                        `circle(${endRadius}px at ${x}px ${y}px)`,
-                    ],
-                },
-                {
-                    duration: REVEAL_DURATION_MS,
-                    easing: "cubic-bezier(0.4, 0, 0.2, 1)",
-                    pseudoElement: "::view-transition-new(root)",
-                },
-            );
-        })
+    reveal.finished
         .catch((error: unknown) => {
-            console.warn("Theme reveal animation failed", error);
+            console.warn("Theme reveal did not finish cleanly", error);
+        })
+        .finally(() => {
+            if (activeReveal === reveal) {
+                activeReveal = null;
+            }
         });
 };
