@@ -344,39 +344,39 @@ html.light-theme {
     }
 }
 
-/* Stack the two themes, never cross-fade them. */
-::view-transition-old(root),
-::view-transition-new(root) {
-    mix-blend-mode: normal;
-}
-
-/* The old theme stays put and stays painted, so there is real content under the whole sweep. */
-::view-transition-old(root) {
+::view-transition-group(hms-theme-out) {
     animation: none;
     z-index: 1;
 }
 
-/*
- * The new theme is wiped over it. Keep this animation in CSS. Attaching it from JavaScript
- * once `transition.ready` resolved landed it a frame late, and a slow phone drops it there,
- * which is the sweep sticking half way. `both` keeps frame zero clipped to nothing.
- * --reveal-* are set in lib/theme.ts and inherit in from the document element.
- */
-::view-transition-new(root) {
-    z-index: 2;
-    /* 650ms ease-standard, the theme reveal row in section 7. */
-    animation: theme-reveal 650ms var(--ease-standard) both;
+::view-transition-old(hms-theme-out) {
+    animation: none;
+    mix-blend-mode: normal;
 }
 
-@keyframes theme-reveal {
-    from {
-        clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 50%));
-    }
-    to {
-        clip-path: circle(
-            var(--reveal-radius, 150vmax) at var(--reveal-x, 50%) var(--reveal-y, 50%)
-        );
-    }
+::view-transition-group(hms-theme-in) {
+    z-index: 2;
+    left: calc(var(--reveal-x) - var(--reveal-radius));
+    top: calc(var(--reveal-y) - var(--reveal-radius));
+    width: calc(var(--reveal-radius) * 2);
+    height: calc(var(--reveal-radius) * 2);
+    border-radius: 50%;
+    overflow: hidden;
+    transform-origin: 50% 50%;
+    will-change: transform;
+    animation: theme-reveal-window 650ms linear both;
+}
+
+::view-transition-new(hms-theme-in) {
+    position: absolute;
+    left: calc(var(--reveal-radius) - var(--reveal-x));
+    top: calc(var(--reveal-radius) - var(--reveal-y));
+    width: var(--reveal-viewport-width);
+    height: var(--reveal-viewport-height);
+    transform-origin: var(--reveal-x) var(--reveal-y);
+    mix-blend-mode: normal;
+    will-change: transform;
+    animation: theme-reveal-content 650ms linear both;
 }
 
 .theme-toggle-button {
