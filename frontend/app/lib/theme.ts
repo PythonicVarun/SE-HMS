@@ -3,8 +3,8 @@ export type Theme = "light" | "dark";
 export const THEME_STORAGE_KEY = "hms-theme";
 
 const LIGHT_CLASS = "light-theme";
-const REVEAL_DURATION_MS = 650;
 
+/** Runs before the first paint so nothing flashes on reload. Light unless dark was stored. */
 export const themeInitScript = `(function(){try{var s=localStorage.getItem(${JSON.stringify(
     THEME_STORAGE_KEY,
 )});if(s!=="dark"){document.documentElement.classList.add("${LIGHT_CLASS}");}}catch(e){document.documentElement.classList.add("${LIGHT_CLASS}");}})();`;
@@ -23,86 +23,60 @@ const applyTheme = (): Theme => {
     return theme;
 };
 
-const getCanvasColorFor = (theme: Theme): string => {
-    const root = document.documentElement;
-    const isCurrentlyLight = root.classList.contains(LIGHT_CLASS);
-    const needsLight = theme === "light";
-
-    if (isCurrentlyLight === needsLight) {
-        return getComputedStyle(root).getPropertyValue("--canvas").trim();
-    }
-
-    root.classList.toggle(LIGHT_CLASS);
-    const color = getComputedStyle(root).getPropertyValue("--canvas").trim();
-    root.classList.toggle(LIGHT_CLASS);
-    return color;
+/** Custom properties on <html> are the only way to get the click point into the pseudos. */
+const setRevealOrigin = (x: number, y: number): void => {
+    const { style } = document.documentElement;
+    const radius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y),
+    );
+    style.setProperty("--reveal-x", `${x}px`);
+    style.setProperty("--reveal-y", `${y}px`);
+    style.setProperty("--reveal-radius", `${radius}px`);
 };
 
+let activeReveal: ViewTransition | null = null;
+
 /**
- * Flips the theme with a circular colour wipe from the click point, driven by a CSS
- * `transform: scale()` transition rather than `clip-path`. `clip-path` forces a per-frame
- * repaint on the main thread on lower-end devices (confirmed: identical stutter appeared
- * whether it clipped the page snapshot or a plain solid div). `transform` is compositor-only
- * on every browser/device tier, so there's no repaint cost regardless of hardware.
+ * Circular reveal from the click, or a plain flip where the API is missing or motion is
+ * reduced. The animation lives in app.css. Attaching it here on `ready` put it a frame late,
+ * which is what left the sweep stuck half way on mobile.
  */
 export const toggleTheme = (event?: { clientX: number; clientY: number }): void => {
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const canReveal =
+        typeof document.startViewTransition === "function" &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    if (prefersReducedMotion) {
+    if (!canReveal) {
         applyTheme();
         return;
     }
 
-    const x = event ? event.clientX : window.innerWidth / 2;
-    const y = event ? event.clientY : window.innerHeight / 2;
-    const endRadius = Math.hypot(
-        Math.max(x, window.innerWidth - x),
-        Math.max(y, window.innerHeight - y),
+    setRevealOrigin(
+        event ? event.clientX : window.innerWidth / 2,
+        event ? event.clientY : window.innerHeight / 2,
     );
-    const diameter = endRadius * 2;
 
-    const currentTheme = getTheme();
-    const incomingTheme: Theme = currentTheme === "light" ? "dark" : "light";
-    const incomingCanvas = getCanvasColorFor(incomingTheme);
+    // Second tap mid-sweep. End the first one rather than stacking two.
+    activeReveal?.skipTransition();
 
-    const overlay = document.createElement("div");
-    overlay.setAttribute("aria-hidden", "true");
-    overlay.style.cssText = `
-        position: fixed;
-        top: ${y}px;
-        left: ${x}px;
-        width: ${diameter}px;
-        height: ${diameter}px;
-        margin-top: ${-endRadius}px;
-        margin-left: ${-endRadius}px;
-        border-radius: 50%;
-        background-color: ${incomingCanvas};
-        transform: scale(0);
-        transform-origin: center;
-        z-index: 9999;
-        pointer-events: none;
-        will-change: transform;
-        transition: transform ${REVEAL_DURATION_MS}ms cubic-bezier(0.4, 0, 0.2, 1);
-    `;
-    document.body.appendChild(overlay);
+    const reveal = document.startViewTransition(applyTheme);
+    activeReveal = reveal;
 
-    // Force layout so the browser commits the scale(0) starting frame before we
-    // change it — otherwise the transition has no "before" state to animate from.
-    overlay.getBoundingClientRect();
-
-    let settled = false;
-    const finish = () => {
-        if (settled) return;
-        settled = true;
-        applyTheme();
-        overlay.remove();
-    };
-
-    overlay.addEventListener("transitionend", finish, { once: true });
-    // Safety net: some browsers can drop transitionend under heavy load.
-    window.setTimeout(finish, REVEAL_DURATION_MS + 100);
-
-    requestAnimationFrame(() => {
-        overlay.style.transform = "scale(1)";
+    // `ready` rejects when the browser drops the transition: hidden tab, the mobile URL bar
+    // resizing the viewport, the skip above. The theme still applied, so this only needs an
+    // owner to keep it out of the console as an uncaught error.
+    reveal.ready.catch((error: unknown) => {
+        console.debug("Theme reveal was cut short, the theme itself is applied", error);
     });
+
+    reveal.finished
+        .catch((error: unknown) => {
+            console.warn("Theme reveal did not finish cleanly", error);
+        })
+        .finally(() => {
+            if (activeReveal === reveal) {
+                activeReveal = null;
+            }
+        });
 };
