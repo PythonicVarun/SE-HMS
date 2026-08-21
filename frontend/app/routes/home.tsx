@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { ThemeToggle } from "../components/theme-toggle";
 import type { Route } from "./+types/home";
 
