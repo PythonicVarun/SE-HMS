@@ -286,12 +286,12 @@ export default function Home() {
                             </nav>
                             <div className="flex items-center gap-2">
                                 <ThemeToggle />
-                                <a
-                                    href="/login"
+                                <Link
+                                    to="/login"
                                     className="hidden h-9 items-center justify-center rounded-lg px-3 text-sm font-medium text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg sm:inline-flex"
                                 >
                                     Sign in
-                                </a>
+                                </Link>
                                 <a
                                     href="/register"
                                     className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
