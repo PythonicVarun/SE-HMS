@@ -15,7 +15,8 @@
             "!**/src/generated",
             "!**/bun.lock",
             "!**/*.md",
-            "!**/*.svg"
+            "!**/*.svg",
+            "!**/*.nogit.*"
         ]
     },
     "formatter": {
