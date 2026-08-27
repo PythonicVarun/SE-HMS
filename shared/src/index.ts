@@ -59,3 +59,14 @@ export const authSessionResponseSchema = z.object({
 });
 
 export type AuthSessionResponse = z.infer<typeof authSessionResponseSchema>;
+
+// Every failure the API returns looks like this, so the client parses one shape
+// whatever went wrong. code is for branching, message is for reading.
+export const apiErrorResponseSchema = z.object({
+    error: z.object({
+        code: z.string().min(1),
+        message: z.string().min(1),
+    }),
+});
+
+export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
