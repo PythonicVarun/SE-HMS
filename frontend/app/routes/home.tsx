@@ -199,12 +199,7 @@ function DashboardPreview() {
                 <div className="mb-3 flex items-center justify-between">
                     <p className="text-sm font-semibold text-fg">Care activity</p>
                     <span className="flex items-center gap-2 text-xs text-fg-subtle">
-                        <span
-                            className="h-2 w-2 rounded-full bg-success animate-pulse"
-                            style={{
-                                boxShadow: "0 0 6px rgb(31, 255, 113), 0 0 14px rgb(43, 255, 120)",
-                            }}
-                        />
+                        <span className="h-2 w-2 rounded-full bg-success animate-pulse shadow-glow-success" />
                         Live overview
                     </span>
                 </div>
@@ -293,12 +288,12 @@ export default function Home() {
                                 >
                                     Sign in
                                 </Link>
-                                <a
-                                    href="/register"
+                                <Link
+                                    to="/register"
                                     className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
                                 >
                                     Get started <Arrow />
-                                </a>
+                                </Link>
                             </div>
                         </div>
                     </header>
@@ -323,12 +318,12 @@ export default function Home() {
                                     day runs with less friction.
                                 </p>
                                 <div className="mt-8 flex flex-wrap items-center gap-3">
-                                    <a
-                                        href="/register"
+                                    <Link
+                                        to="/register"
                                         className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
                                     >
                                         Start with HMS <Arrow />
-                                    </a>
+                                    </Link>
                                     <a
                                         href="#platform"
                                         className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-5 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
@@ -499,12 +494,12 @@ export default function Home() {
                                 is next.
                             </p>
                         </div>
-                        <a
-                            href="/register"
+                        <Link
+                            to="/register"
                             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-surface px-5 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
                         >
                             Get started with HMS <Arrow />
-                        </a>
+                        </Link>
                     </div>
                 </section>
             </main>
@@ -515,7 +510,7 @@ export default function Home() {
                     <div className="flex items-center gap-2 text-sm font-semibold text-fg">
                         <Mark /> HMS
                     </div>
-                    <p className="text-xs text-fg-subtle">Hospital management, made by Mr. guys.</p>
+                    <p className="text-xs text-fg-subtle">Hospital management, made by Mr. Guys.</p>
 
                     <nav className="flex items-center gap-4 text-xs text-fg-subtle">
                         <a

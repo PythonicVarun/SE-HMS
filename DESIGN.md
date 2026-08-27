@@ -273,6 +273,7 @@ invisible by design, the surface step does the work, which is why `bg-surface-ra
 | `shadow-md`  | Dropdowns, popovers, date pickers                   |
 | `shadow-lg`  | Modals, drawers                                     |
 | `shadow-xl`  | Rare. Full-screen takeovers only                    |
+| `shadow-glow-success` | Token-backed success glow for live status indicators |
 
 `border-line` for anything structural, `border-line-strong` for the outline of a control the
 user can type into or click. Do not put a shadow on a flat list row.

@@ -109,6 +109,7 @@
     --shadow-md: 0 2px 4px -2px var(--tint-shadow-b), 0 6px 12px -3px var(--tint-shadow-a);
     --shadow-lg: 0 4px 8px -4px var(--tint-shadow-b), 0 16px 32px -8px var(--tint-shadow-a);
     --shadow-xl: 0 8px 16px -8px var(--tint-shadow-b), 0 32px 64px -16px var(--tint-shadow-a);
+    --shadow-glow-success: 0 0 6px var(--color-success-400), 0 0 14px var(--color-success-600);
 
     --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
     --ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);
