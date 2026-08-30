@@ -1,19 +1,15 @@
 import type { AuthSessionResponse, LoginRequest, UserRole } from "@hms/shared";
 import type { PrismaClient, user_status } from "../generated/prisma/client.js";
+import { HttpError } from "../http/errors.js";
 import type { AuthConfig } from "./config.js";
 import { verifyAgainstDecoy, verifyPassword } from "./password.js";
 import { createRefreshToken, hashRefreshToken, signAccessToken } from "./tokens.js";
 
 export type AuthErrorCode = "INVALID_CREDENTIALS" | "ACCOUNT_INACTIVE" | "INVALID_REFRESH_TOKEN";
 
-export class AuthError extends Error {
-    constructor(
-        readonly code: AuthErrorCode,
-        readonly status: number,
-        message: string,
-    ) {
-        super(message);
-        this.name = "AuthError";
+export class AuthError extends HttpError {
+    constructor(code: AuthErrorCode, status: number, message: string) {
+        super(status, code, message);
     }
 }
 
