@@ -1,5 +1,15 @@
 import { Link } from "react-router";
+import { SiteFooter } from "../components/site-footer";
+import { BarChart, StatCard, StatusBreakdown } from "../components/stat-charts";
 import { ThemeToggle } from "../components/theme-toggle";
+import { formatMinorCurrency } from "../lib/format";
+import {
+    liveCounters,
+    todayAppointmentsByStatus,
+    wardOccupancy,
+    weeklyAppointmentVolume,
+    weeklyCollectionsMinor,
+} from "../lib/placeholder-data";
 import type { Route } from "./+types/home";
 
 export function meta(_args: Route.MetaArgs) {
@@ -268,6 +278,7 @@ export default function Home() {
                             >
                                 {[
                                     ["Platform", "#platform"],
+                                    ["Live stats", "#stats"],
                                     ["Workflow", "#workflow"],
                                     ["For teams", "#teams"],
                                 ].map(([label, href]) => (
@@ -279,6 +290,12 @@ export default function Home() {
                                         {label}
                                     </a>
                                 ))}
+                                <Link
+                                    to="/doctors"
+                                    className="rounded-lg px-3 py-2 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                                >
+                                    Doctors
+                                </Link>
                             </nav>
                             <div className="flex items-center gap-2">
                                 <ThemeToggle />
@@ -383,6 +400,162 @@ export default function Home() {
                                 </span>
                             </article>
                         ))}
+                    </div>
+                </section>
+
+                {/* LIVE STATS SECTION */}
+                <section
+                    id="stats"
+                    className="border-y border-line bg-surface-sunken"
+                    aria-labelledby="stats-title"
+                >
+                    <div className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
+                        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+                            <div>
+                                <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary-soft-fg">
+                                    Live stats
+                                </p>
+                                <h2
+                                    id="stats-title"
+                                    className="mt-3 text-2xl font-semibold tracking-tight text-fg sm:text-3xl"
+                                >
+                                    What today looks like at HMS.
+                                </h2>
+                            </div>
+                            <p className="max-w-sm text-sm leading-6 text-fg-muted">
+                                A synthetic snapshot — this demo has no live database yet, so
+                                these numbers are illustrative, not real-time.
+                            </p>
+                        </div>
+
+                        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <StatCard
+                                label="Doctors on staff"
+                                value={String(liveCounters.totalDoctors)}
+                                helper="Currently accepting patients"
+                                tone="primary"
+                            />
+                            <StatCard
+                                label="Departments"
+                                value={String(liveCounters.totalDepartments)}
+                                helper="Across the hospital"
+                                tone="accent"
+                            />
+                            <StatCard
+                                label="Registered patients"
+                                value={liveCounters.totalPatients.toLocaleString("en-IN")}
+                                helper="All-time"
+                                tone="success"
+                            />
+                            <StatCard
+                                label="Appointments today"
+                                value={String(liveCounters.appointmentsToday)}
+                                helper={`${todayAppointmentsByStatus.COMPLETED} completed so far`}
+                                tone="warning"
+                            />
+                        </div>
+
+                        <div className="mt-6 grid gap-4 lg:grid-cols-2">
+                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-sm font-semibold text-fg">
+                                        Appointment volume, last 7 days
+                                    </h3>
+                                </div>
+                                <div className="mt-4">
+                                    <BarChart
+                                        title="Appointment volume, last 7 days"
+                                        data={weeklyAppointmentVolume.map((point) => ({
+                                            label: point.label,
+                                            value: point.count,
+                                        }))}
+                                        barClassName="fill-primary"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                                <h3 className="text-sm font-semibold text-fg">
+                                    Today's appointments by status
+                                </h3>
+                                <div className="mt-5">
+                                    <StatusBreakdown
+                                        items={[
+                                            {
+                                                label: "Booked",
+                                                value: todayAppointmentsByStatus.BOOKED,
+                                                tone: "primary",
+                                            },
+                                            {
+                                                label: "Checked in",
+                                                value: todayAppointmentsByStatus.CHECKED_IN,
+                                                tone: "accent",
+                                            },
+                                            {
+                                                label: "In consultation",
+                                                value: todayAppointmentsByStatus.IN_CONSULTATION,
+                                                tone: "accent",
+                                            },
+                                            {
+                                                label: "Completed",
+                                                value: todayAppointmentsByStatus.COMPLETED,
+                                                tone: "success",
+                                            },
+                                            {
+                                                label: "Cancelled",
+                                                value: todayAppointmentsByStatus.CANCELLED,
+                                                tone: "danger",
+                                            },
+                                            {
+                                                label: "No-show",
+                                                value: todayAppointmentsByStatus.NO_SHOW,
+                                                tone: "neutral",
+                                            },
+                                        ]}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                                <h3 className="text-sm font-semibold text-fg">
+                                    Collections, last 7 days
+                                </h3>
+                                <div className="mt-4">
+                                    <BarChart
+                                        title="Collections, last 7 days"
+                                        data={weeklyCollectionsMinor.map((point) => ({
+                                            label: point.label,
+                                            value: point.amountMinor,
+                                        }))}
+                                        valueFormatter={(value) =>
+                                            formatMinorCurrency(value).replace("₹", "").trim()
+                                        }
+                                        barClassName="fill-success"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                                <h3 className="text-sm font-semibold text-fg">Bed occupancy</h3>
+                                <div className="mt-5">
+                                    <StatusBreakdown
+                                        items={wardOccupancy.map((ward) => ({
+                                            label: ward.wardName,
+                                            value: ward.occupied,
+                                            tone:
+                                                ward.occupied / ward.total > 0.85
+                                                    ? "danger"
+                                                    : ward.occupied / ward.total > 0.6
+                                                      ? "warning"
+                                                      : "success",
+                                        }))}
+                                    />
+                                </div>
+                                <p className="mt-4 text-xs text-fg-subtle">
+                                    Occupied beds shown against each ward's total capacity.
+                                </p>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -504,34 +677,7 @@ export default function Home() {
                 </section>
             </main>
 
-            {/* FOOTER */}
-            <footer className="border-t border-line">
-                <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-8 text-xs text-fg-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-                    <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-                        <Mark /> HMS
-                    </div>
-                    <p className="text-xs text-fg-subtle">Hospital management, made by Mr. Guys.</p>
-
-                    <nav className="flex items-center gap-4 text-xs text-fg-subtle">
-                        <a
-                            href="/privacy-policy"
-                            className="transition-colors hover:text-fg hover:underline"
-                        >
-                            Privacy Policy
-                        </a>
-                        <a
-                            href="/terms-and-conditions"
-                            className="transition-colors hover:text-fg hover:underline"
-                        >
-                            Terms &amp; Conditions
-                        </a>
-                    </nav>
-
-                    <p className="text-xs text-fg-subtle">
-                        © 2026 HMS. Synthetic demo environment.
-                    </p>
-                </div>
-            </footer>
+            <SiteFooter />
         </div>
     );
 }

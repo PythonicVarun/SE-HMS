@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { type DemoAccount, demoAccounts, roleLabels, signIn } from "../lib/mock-auth";
 import { ThemeToggle } from "./theme-toggle";
 
 type AuthMode = "sign-in" | "sign-up";
@@ -51,8 +52,10 @@ function validateForm(values: FormState, mode: AuthMode): FormErrors {
     if (!/^\S+@\S+\.\S+$/.test(values.email)) {
         errors.email = "Enter a valid email address.";
     }
-    if (values.password.length < 8) {
+    if (mode === "sign-up" && values.password.length < 8) {
         errors.password = "Password must be at least 8 characters.";
+    } else if (mode === "sign-in" && values.password.length === 0) {
+        errors.password = "Enter your password.";
     }
     if (mode === "sign-up" && values.password !== values.confirmPassword) {
         errors.confirmPassword = "Passwords do not match.";
@@ -66,11 +69,27 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
     const [errors, setErrors] = useState<FormErrors>({});
     const [notice, setNotice] = useState<string | null>(null);
     const isSignUp = mode === "sign-up";
+    const navigate = useNavigate();
 
     const updateField = (field: keyof FormState, value: string): void => {
         setValues((currentValues) => ({ ...currentValues, [field]: value }));
         setErrors((currentErrors) => ({ ...currentErrors, [field]: undefined }));
         setNotice(null);
+    };
+
+    const attemptSignIn = (email: string, password: string): void => {
+        const session = signIn(email, password);
+        if (session) {
+            navigate("/dashboard");
+            return;
+        }
+        setErrors({});
+        setNotice("No demo account matches those details. Pick one of the accounts below.");
+    };
+
+    const onDemoAccountClick = (account: DemoAccount): void => {
+        setValues((current) => ({ ...current, email: account.email, password: account.password }));
+        attemptSignIn(account.email, account.password);
     };
 
     const onSubmit = (event: FormEvent<HTMLFormElement>): void => {
@@ -79,7 +98,13 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         setErrors(nextErrors);
 
         if (Object.keys(nextErrors).length === 0) {
-            setNotice("Authentication is not connected yet. Your details have not been submitted.");
+            if (isSignUp) {
+                setNotice(
+                    "Registration is not connected yet. Your details have not been submitted — try one of the demo accounts on the sign-in page instead.",
+                );
+                return;
+            }
+            attemptSignIn(values.email, values.password);
         }
     };
 
@@ -279,9 +304,27 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                     </p>
                 </section>
 
-                {/* <p className="mt-6 text-center text-xs text-fg-subtle">
-                    Access is restricted to authorised hospital staff.
-                </p> */}
+                {!isSignUp && (
+                    <section className="mt-6 rounded-xl border border-line bg-surface-sunken p-5">
+                        <p className="text-sm font-semibold text-fg">Demo accounts</p>
+                        <p className="mt-1 text-xs text-fg-muted">
+                            There's no auth backend yet, so sign in as any role below to preview
+                            the app.
+                        </p>
+                        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                            {demoAccounts.map((account) => (
+                                <button
+                                    key={account.email}
+                                    type="button"
+                                    onClick={() => onDemoAccountClick(account)}
+                                    className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-left text-xs font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
+                                >
+                                    {roleLabels[account.role]}
+                                </button>
+                            ))}
+                        </div>
+                    </section>
+                )}
             </div>
         </main>
     );

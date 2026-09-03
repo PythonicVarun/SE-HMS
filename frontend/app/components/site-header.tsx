@@ -1,0 +1,222 @@
+import { useEffect, useState } from "react";
+import { Link, NavLink, useNavigate } from "react-router";
+import { getSession, signOut } from "../lib/mock-auth";
+import { ThemeToggle } from "./theme-toggle";
+
+function Mark() {
+    return (
+        <span
+            className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-fg shadow-xs"
+            aria-hidden="true"
+        >
+            <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                className="size-5"
+            >
+                <title>HMS medical cross</title>
+                <path d="M12 4v16M4 12h16" strokeLinecap="round" />
+                <path d="M7 7h10v10H7z" opacity="0.35" />
+            </svg>
+        </span>
+    );
+}
+
+const navLinks = [
+    ["Doctors", "/doctors"],
+    ["About", "/about"],
+    ["Contact", "/contact"],
+] as const;
+
+const patientLinks = [
+    ["My appointments", "appointments"],
+    ["Prescriptions", "prescriptions"],
+    ["Bills", "bills"],
+    ["Medicines", "medicines"],
+    ["Medical records", "records"],
+    ["Lab reports", "lab-reports"],
+    ["Messages", "messages"],
+] as const;
+
+function ProfileIcon() {
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            className="size-5"
+            aria-hidden="true"
+        >
+            <circle cx="12" cy="8" r="3.25" />
+            <path d="M5 20a7 7 0 0 1 14 0" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+function CloseIcon() {
+    return (
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            className="size-5"
+            aria-hidden="true"
+        >
+            <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+        </svg>
+    );
+}
+
+export function ProfileDrawer({ onClose }: { onClose: () => void }) {
+    const navigate = useNavigate();
+    const [session, setSession] = useState<ReturnType<typeof getSession>>(null);
+
+    useEffect(() => {
+        setSession(getSession());
+    }, []);
+
+    const handleSignOut = (): void => {
+        signOut();
+        onClose();
+        navigate("/", { replace: true });
+    };
+
+    return (
+        <>
+            <button
+                type="button"
+                className="fixed inset-0 z-30 cursor-default bg-overlay"
+                onClick={onClose}
+                aria-label="Close profile menu"
+            />
+            <aside
+                className="fixed inset-y-0 right-0 z-40 flex w-full max-w-sm flex-col border-l border-line bg-surface shadow-xl"
+                aria-label="Patient profile menu"
+            >
+                <div className="flex items-center justify-between border-b border-line px-5 py-4">
+                    <div>
+                        <p className="text-xs font-medium uppercase tracking-wider text-fg-subtle">
+                            Patient portal
+                        </p>
+                        <h2 className="mt-1 text-lg font-semibold tracking-tight text-fg">
+                            {session?.name ?? "My profile"}
+                        </h2>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="inline-flex size-9 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                        aria-label="Close profile menu"
+                    >
+                        <CloseIcon />
+                    </button>
+                </div>
+
+                <nav className="flex-1 overflow-y-auto p-3" aria-label="Patient portal">
+                    <Link
+                        to="/dashboard"
+                        onClick={onClose}
+                        className="mb-2 flex items-center gap-3 rounded-lg bg-primary-soft px-3 py-3 text-sm font-medium text-primary-soft-fg"
+                    >
+                        <ProfileIcon />
+                        Profile overview
+                    </Link>
+                    {patientLinks.map(([label, section]) => (
+                        <Link
+                            key={section}
+                            to={`/dashboard#${section}`}
+                            onClick={onClose}
+                            className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                        >
+                            {label}
+                        </Link>
+                    ))}
+                </nav>
+
+                <div className="border-t border-line p-4">
+                    {session ? (
+                        <button
+                            type="button"
+                            onClick={handleSignOut}
+                            className="w-full rounded-lg border border-line-strong px-3 py-2.5 text-sm font-medium text-fg transition-colors hover:bg-surface-hover"
+                        >
+                            Sign out
+                        </button>
+                    ) : (
+                        <Link
+                            to="/login"
+                            onClick={onClose}
+                            className="flex w-full items-center justify-center rounded-lg bg-primary px-3 py-2.5 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover"
+                        >
+                            Sign in
+                        </Link>
+                    )}
+                </div>
+            </aside>
+        </>
+    );
+}
+
+/**
+ * Top bar for every public page that is not the hero-styled home page. Matches DESIGN.md
+ * section 9's navigation spec: `h-14 border-b border-line bg-surface px-4`, sticky.
+ */
+export function SiteHeader() {
+    const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+    return (
+        <>
+            <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur-sm">
+                <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+                    <Link
+                        to="/"
+                        className="flex shrink-0 items-center gap-2.5 text-fg"
+                        aria-label="HMS home"
+                    >
+                        <Mark />
+                        <span className="hidden text-base font-semibold tracking-tight sm:inline">
+                            HMS
+                        </span>
+                    </Link>
+                    <nav
+                        className="flex items-center gap-1 overflow-x-auto"
+                        aria-label="Main navigation"
+                    >
+                        {navLinks.map(([label, href]) => (
+                            <NavLink
+                                key={href}
+                                to={href}
+                                className={({ isActive }) =>
+                                    `whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors hover:bg-surface-hover hover:text-fg ${
+                                        isActive
+                                            ? "bg-primary-soft font-medium text-primary-soft-fg"
+                                            : "text-fg-muted"
+                                    }`
+                                }
+                            >
+                                {label}
+                            </NavLink>
+                        ))}
+                    </nav>
+                    <div className="flex shrink-0 items-center gap-2">
+                        <ThemeToggle />
+                        <button
+                            type="button"
+                            onClick={() => setIsProfileOpen(true)}
+                            className="inline-flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary-soft-fg transition-colors hover:bg-primary hover:text-primary-fg"
+                            aria-label="Open profile menu"
+                            aria-expanded={isProfileOpen}
+                        >
+                            <ProfileIcon />
+                        </button>
+                    </div>
+                </div>
+            </header>
+            {isProfileOpen && <ProfileDrawer onClose={() => setIsProfileOpen(false)} />}
+        </>
+    );
+}
