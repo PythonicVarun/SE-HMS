@@ -31,7 +31,9 @@ export const userRoleSchema = z.enum([
 export type UserRole = z.infer<typeof userRoleSchema>;
 
 export const loginRequestSchema = z.object({
-    email: z.email().max(254).trim().toLowerCase(),
+    // Tidied before it is checked, not after. Chaining .trim() onto z.email() runs
+    // the check first, and a pasted address with a space on the end fails it.
+    email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
     // Capped so nobody can hand the hasher a megabyte of text. Strength rules for
     // new passwords are AUTH-10, they belong on the write path.
     password: z.string().min(1).max(256),
