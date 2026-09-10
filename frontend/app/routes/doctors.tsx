@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
+
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { formatMinorCurrency, initials } from "../lib/format";
@@ -34,12 +35,15 @@ const PAGE_SIZE = 6;
 
 function sortDoctors(list: Doctor[], sort: SortKey): Doctor[] {
     const copy = [...list];
+
     if (sort === "experience") {
         return copy.sort((a, b) => b.yearsExperience - a.yearsExperience);
     }
+
     if (sort === "fee") {
         return copy.sort((a, b) => a.consultationFeeMinor - b.consultationFeeMinor);
     }
+
     return copy.sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -69,6 +73,7 @@ function statusBadge(status: Doctor["status"]) {
             </span>
         );
     }
+
     if (status === "ON_LEAVE") {
         return (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-medium text-warning-soft-fg ring-1 ring-inset ring-warning-line">
@@ -76,6 +81,7 @@ function statusBadge(status: Doctor["status"]) {
             </span>
         );
     }
+
     return (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-0.5 text-xs font-medium text-fg-subtle">
             Not available
@@ -87,230 +93,291 @@ export default function Doctors() {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const query = searchParams.get("q") ?? "";
-    const departmentFilter = searchParams.get("department") ?? "all";
-    const sort: SortKey = (searchParams.get("sort") as SortKey) || "name";
-    const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
+    const departmentId = searchParams.get("department") ?? "";
+    const sort = (searchParams.get("sort") as SortKey) || "name";
+    const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
 
-    const filtered = useMemo(() => {
+    const filteredDoctors = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
-        const matches = doctors.filter((doctor) => {
-            const specialisation = specialisationById(doctor.specialisationId);
+
+        const filtered = doctors.filter((doctor) => {
             const department = departmentForDoctor(doctor);
-            if (departmentFilter !== "all" && String(department?.id) !== departmentFilter) {
-                return false;
-            }
-            if (!normalizedQuery) {
-                return true;
-            }
-            const haystack = `${doctor.name} ${specialisation?.name ?? ""} ${
-                department?.name ?? ""
-            }`.toLowerCase();
-            return haystack.includes(normalizedQuery);
+
+            const matchesSearch =
+                !normalizedQuery ||
+                doctor.name.toLowerCase().includes(normalizedQuery) ||
+                department?.name.toLowerCase().includes(normalizedQuery);
+
+            const matchesDepartment = !departmentId || String(department?.id) === departmentId;
+
+            return matchesSearch && matchesDepartment;
         });
-        return sortDoctors(matches, sort);
-    }, [query, departmentFilter, sort]);
 
-    const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-    const currentPage = Math.min(page, pageCount);
-    const paged = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+        return sortDoctors(filtered, sort);
+    }, [query, departmentId, sort]);
 
-    const updateParam = (key: string, value: string): void => {
+    const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / PAGE_SIZE));
+
+    const currentPage = Math.min(page, totalPages);
+
+    const paginatedDoctors = filteredDoctors.slice(
+        (currentPage - 1) * PAGE_SIZE,
+        currentPage * PAGE_SIZE,
+    );
+
+    function updateParams(updates: Record<string, string | null>) {
         const next = new URLSearchParams(searchParams);
-        if (value === "" || value === "all") {
-            next.delete(key);
-        } else {
-            next.set(key, value);
-        }
-        if (key !== "page") {
+
+        Object.entries(updates).forEach(([key, value]) => {
+            if (!value) {
+                next.delete(key);
+            } else {
+                next.set(key, value);
+            }
+        });
+
+        if (updates.q !== undefined || updates.department !== undefined) {
             next.delete("page");
         }
-        setSearchParams(next, { preventScrollReset: true });
-    };
 
-    const goToPage = (nextPage: number): void => {
-        const next = new URLSearchParams(searchParams);
-        if (nextPage <= 1) {
-            next.delete("page");
-        } else {
-            next.set("page", String(nextPage));
-        }
-        setSearchParams(next, { preventScrollReset: true });
-    };
+        setSearchParams(next);
+    }
 
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
-            <main className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8">
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-primary-soft-fg">
-                    Doctor directory
-                </p>
-                <h1 className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-                    Find the right doctor for your visit.
-                </h1>
-                <p className="mt-4 max-w-prose text-sm leading-6 text-fg-muted">
-                    Search by name or specialisation, or filter by department. Every profile shows
-                    fees and weekly availability so you know what to expect before you book.
-                </p>
 
-                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <div className="relative flex-1">
-                        <Search />
-                        <input
-                            type="search"
-                            className="h-10 w-full rounded-lg border border-line-strong bg-surface pl-10 pr-3 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
-                            placeholder="Search by doctor or specialisation"
-                            value={query}
-                            onChange={(event) => updateParam("q", event.target.value)}
-                            aria-label="Search doctors"
-                        />
-                    </div>
-                    <select
-                        className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg shadow-xs sm:w-56"
-                        value={departmentFilter}
-                        onChange={(event) => updateParam("department", event.target.value)}
-                        aria-label="Filter by department"
-                    >
-                        <option value="all">All departments</option>
-                        {departments.map((department) => (
-                            <option key={department.id} value={String(department.id)}>
-                                {department.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg shadow-xs sm:w-56"
-                        value={sort}
-                        onChange={(event) => updateParam("sort", event.target.value)}
-                        aria-label="Sort doctors"
-                    >
-                        {sortOptions.map((option) => (
-                            <option key={option.value} value={option.value}>
-                                {option.label}
-                            </option>
-                        ))}
-                    </select>
+            <main className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+                <div className="max-w-2xl">
+                    <p className="text-sm font-medium text-primary">HMS</p>
+
+                    <h1 className="mt-2 text-3xl font-semibold tracking-tight text-fg">
+                        Find a doctor
+                    </h1>
+
+                    <p className="mt-2 text-sm leading-6 text-fg-muted">
+                        Search our doctor directory by name or department, then compare experience
+                        and consultation fees.
+                    </p>
                 </div>
 
-                <p className="mt-4 text-xs text-fg-subtle">
-                    {filtered.length} doctor{filtered.length === 1 ? "" : "s"} found
-                </p>
+                <section
+                    className="mt-8 rounded-xl border border-line bg-surface p-4 shadow-xs"
+                    aria-label="Doctor directory filters"
+                >
+                    <div className="grid gap-3 md:grid-cols-[1fr_220px_220px]">
+                        <label className="relative block">
+                            <span className="sr-only">Search doctors</span>
 
-                {paged.length === 0 ? (
-                    <div className="mt-10 flex flex-col items-center rounded-xl border border-line bg-surface p-12 text-center">
-                        <svg
-                            className="size-[18px] text-fg-subtle"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="1.75"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                        >
-                            <circle cx="11" cy="11" r="7" />
-                            <path d="m20 20-3.2-3.2" />
-                        </svg>
-                        <p className="mt-3 text-sm font-medium text-fg">No doctors match</p>
-                        <p className="mt-1 text-sm text-fg-muted">
-                            Try a different search term or clear the department filter.
-                        </p>
+                            <Search />
+
+                            <input
+                                type="search"
+                                value={query}
+                                onChange={(event) =>
+                                    updateParams({
+                                        q: event.target.value,
+                                    })
+                                }
+                                placeholder="Search by doctor or department"
+                                className="h-10 w-full rounded-lg border border-line bg-canvas pl-10 pr-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary focus:ring-2 focus:ring-primary/20"
+                            />
+                        </label>
+
+                        <label>
+                            <span className="sr-only">Filter by department</span>
+
+                            <select
+                                value={departmentId}
+                                onChange={(event) =>
+                                    updateParams({
+                                        department: event.target.value,
+                                    })
+                                }
+                                className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                            >
+                                <option value="">All departments</option>
+
+                                {departments.map((department) => (
+                                    <option key={department.id} value={String(department.id)}>
+                                        {department.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+
+                        <label>
+                            <span className="sr-only">Sort doctors</span>
+
+                            <select
+                                value={sort}
+                                onChange={(event) =>
+                                    updateParams({
+                                        sort: event.target.value,
+                                    })
+                                }
+                                className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                            >
+                                {sortOptions.map((option) => (
+                                    <option key={option.value} value={option.value}>
+                                        {option.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
                     </div>
+                </section>
+
+                <div className="mt-6 flex items-center justify-between gap-4">
+                    <p className="text-sm text-fg-muted">
+                        {filteredDoctors.length}{" "}
+                        {filteredDoctors.length === 1 ? "doctor" : "doctors"} found
+                    </p>
+
+                    {query || departmentId ? (
+                        <button
+                            type="button"
+                            onClick={() => setSearchParams(new URLSearchParams())}
+                            className="text-sm font-medium text-primary hover:text-primary-hover"
+                        >
+                            Clear filters
+                        </button>
+                    ) : null}
+                </div>
+
+                {paginatedDoctors.length === 0 ? (
+                    <section className="mt-6 rounded-xl border border-line bg-surface px-6 py-16 text-center shadow-xs">
+                        <h2 className="text-base font-semibold text-fg">No doctors found</h2>
+
+                        <p className="mt-1 text-sm text-fg-muted">
+                            Try a different name or department.
+                        </p>
+
+                        <button
+                            type="button"
+                            onClick={() => setSearchParams(new URLSearchParams())}
+                            className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs hover:bg-primary-hover"
+                        >
+                            Reset search
+                        </button>
+                    </section>
                 ) : (
-                    <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {paged.map((doctor) => {
-                            const specialisation = specialisationById(doctor.specialisationId);
+                    <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {paginatedDoctors.map((doctor) => {
                             const department = departmentForDoctor(doctor);
+
+                            const specialisation = specialisationById(doctor.specialisationId);
+
                             return (
-                                <Link
-                                    to={`/doctors/${doctor.id}`}
+                                <article
                                     key={doctor.id}
-                                    className="group rounded-xl border border-line bg-surface p-5 shadow-xs transition-transform duration-150 ease-standard hover:-translate-y-1 hover:shadow-sm"
+                                    className="flex flex-col rounded-xl border border-line bg-surface p-5 shadow-xs transition-shadow hover:shadow-sm"
                                 >
                                     <div className="flex items-start justify-between gap-3">
                                         <div className="flex items-center gap-3">
-                                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-medium text-primary-soft-fg">
+                                            <span
+                                                className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-medium text-primary-soft-fg"
+                                                title={doctor.name}
+                                            >
                                                 {initials(doctor.name)}
                                             </span>
+
                                             <div>
-                                                <p className="text-sm font-semibold text-fg">
+                                                <h2 className="font-semibold text-fg">
                                                     {doctor.name}
-                                                </p>
-                                                <p className="text-xs text-fg-muted">
+                                                </h2>
+
+                                                <p className="mt-0.5 text-sm text-fg-muted">
                                                     {specialisation?.name}
                                                 </p>
                                             </div>
                                         </div>
+
+                                        {statusBadge(doctor.status)}
                                     </div>
-                                    <div className="mt-4">{statusBadge(doctor.status)}</div>
-                                    <dl className="mt-4 space-y-1.5 text-xs text-fg-muted">
-                                        <div className="flex justify-between">
-                                            <dt>Department</dt>
-                                            <dd className="text-fg">{department?.name}</dd>
+
+                                    <div className="mt-5 space-y-2 text-sm">
+                                        <div className="flex justify-between gap-4">
+                                            <span className="text-fg-subtle">Department</span>
+
+                                            <span className="text-right text-fg">
+                                                {department?.name}
+                                            </span>
                                         </div>
-                                        <div className="flex justify-between">
-                                            <dt>Experience</dt>
-                                            <dd className="text-fg">
+
+                                        <div className="flex justify-between gap-4">
+                                            <span className="text-fg-subtle">Experience</span>
+
+                                            <span className="text-fg">
                                                 {doctor.yearsExperience} years
-                                            </dd>
+                                            </span>
                                         </div>
-                                        <div className="flex justify-between">
-                                            <dt>Consultation fee</dt>
-                                            <dd className="tabular-nums text-fg">
+
+                                        <div className="flex justify-between gap-4">
+                                            <span className="text-fg-subtle">Consultation</span>
+
+                                            <span className="tabular-nums text-fg">
                                                 {formatMinorCurrency(doctor.consultationFeeMinor)}
-                                            </dd>
+                                            </span>
                                         </div>
-                                    </dl>
-                                </Link>
+                                    </div>
+
+                                    <div className="mt-5 flex-1">
+                                        <p className="line-clamp-3 text-sm leading-6 text-fg-muted">
+                                            {doctor.bio}
+                                        </p>
+                                    </div>
+
+                                    <Link
+                                        to={`/doctors/${doctor.id}`}
+                                        className="mt-5 inline-flex h-10 items-center justify-center rounded-lg border border-line bg-canvas px-4 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken"
+                                    >
+                                        View profile
+                                    </Link>
+                                </article>
                             );
                         })}
                     </div>
                 )}
 
-                {pageCount > 1 && (
+                {totalPages > 1 && (
                     <nav
-                        className="mt-8 flex items-center justify-between gap-4"
+                        className="mt-8 flex items-center justify-center gap-2"
                         aria-label="Doctor directory pagination"
                     >
                         <button
                             type="button"
-                            className="inline-flex h-9 items-center justify-center rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-50"
-                            onClick={() => goToPage(currentPage - 1)}
                             disabled={currentPage <= 1}
+                            onClick={() =>
+                                updateParams({
+                                    page: currentPage > 2 ? String(currentPage - 1) : null,
+                                })
+                            }
+                            className="h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken disabled:pointer-events-none disabled:opacity-40"
                         >
                             Previous
                         </button>
-                        <div className="flex items-center gap-1">
-                            {Array.from({ length: pageCount }, (_, index) => index + 1).map(
-                                (pageNumber) => (
-                                    <button
-                                        type="button"
-                                        key={pageNumber}
-                                        onClick={() => goToPage(pageNumber)}
-                                        aria-current={
-                                            pageNumber === currentPage ? "page" : undefined
-                                        }
-                                        className={`inline-flex size-9 items-center justify-center rounded-lg text-sm font-medium transition-colors ${
-                                            pageNumber === currentPage
-                                                ? "bg-primary-soft text-primary-soft-fg"
-                                                : "text-fg-muted hover:bg-surface-hover hover:text-fg"
-                                        }`}
-                                    >
-                                        {pageNumber}
-                                    </button>
-                                ),
-                            )}
-                        </div>
+
+                        <span className="px-3 text-sm text-fg-muted">
+                            Page {currentPage} of {totalPages}
+                        </span>
+
                         <button
                             type="button"
-                            className="inline-flex h-9 items-center justify-center rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover disabled:pointer-events-none disabled:opacity-50"
-                            onClick={() => goToPage(currentPage + 1)}
-                            disabled={currentPage >= pageCount}
+                            disabled={currentPage >= totalPages}
+                            onClick={() =>
+                                updateParams({
+                                    page: String(currentPage + 1),
+                                })
+                            }
+                            className="h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken disabled:pointer-events-none disabled:opacity-40"
                         >
                             Next
                         </button>
                     </nav>
                 )}
             </main>
+
             <SiteFooter />
         </div>
     );
