@@ -1,14 +1,9 @@
-import { generateMrn } from "../modules/patients/mrn.js";
-import { hashPassword } from "./password.js";
-import type {
-    AuthSessionResponse,
-    LoginRequest,
-    UserRole,
-} from "@hms/shared";
+import type { AuthSessionResponse, LoginRequest, UserRole } from "@hms/shared";
 import type { PrismaClient, user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
+import { generateMrn } from "../modules/patients/mrn.js";
 import type { AuthConfig } from "./config.js";
-import { verifyAgainstDecoy, verifyPassword } from "./password.js";
+import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
 import { createRefreshToken, hashRefreshToken, signAccessToken } from "./tokens.js";
 
 export type AuthErrorCode =
@@ -16,7 +11,7 @@ export type AuthErrorCode =
     | "ACCOUNT_INACTIVE"
     | "INVALID_REFRESH_TOKEN"
     | "EMAIL_ALREADY_EXISTS";
-    
+
 export class AuthError extends HttpError {
     constructor(code: AuthErrorCode, status: number, message: string) {
         super(status, code, message);
@@ -167,10 +162,7 @@ export const login = async (
 
     return issueSession(prisma, config, user);
 };
-export const registerPatient = async (
-    prisma: PrismaClient,
-    input: RegisterPatientInput,
-) => {
+export const registerPatient = async (prisma: PrismaClient, input: RegisterPatientInput) => {
     const email = input.email.trim().toLowerCase();
 
     const existingUser = await findUserByEmail(prisma, email);

@@ -1,11 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-    type DemoAccount,
-    demoAccounts,
-    roleLabels,
-    signIn,
-} from "../lib/mock-auth";
+import { type DemoAccount, demoAccounts, roleLabels, signIn } from "../lib/mock-auth";
 import { ThemeToggle } from "./theme-toggle";
 
 type AuthMode = "sign-in" | "sign-up";
@@ -77,10 +72,7 @@ function validateForm(values: FormState, mode: AuthMode): FormErrors {
         errors.password = "Enter your password.";
     }
 
-    if (
-        mode === "sign-up" &&
-        values.password !== values.confirmPassword
-    ) {
+    if (mode === "sign-up" && values.password !== values.confirmPassword) {
         errors.confirmPassword = "Passwords do not match.";
     }
 
@@ -112,10 +104,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
     const isSignUp = mode === "sign-up";
     const navigate = useNavigate();
 
-    const updateField = (
-        field: keyof FormState,
-        value: string,
-    ): void => {
+    const updateField = (field: keyof FormState, value: string): void => {
         setValues((currentValues) => ({
             ...currentValues,
             [field]: value,
@@ -129,10 +118,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
         setNotice(null);
     };
 
-    const attemptSignIn = (
-        email: string,
-        password: string,
-    ): void => {
+    const attemptSignIn = (email: string, password: string): void => {
         const session = signIn(email, password);
 
         if (session) {
@@ -141,14 +127,10 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
         }
 
         setErrors({});
-        setNotice(
-            "No demo account matches those details. Pick one of the accounts below.",
-        );
+        setNotice("No demo account matches those details. Pick one of the accounts below.");
     };
 
-    const onDemoAccountClick = (
-        account: DemoAccount,
-    ): void => {
+    const onDemoAccountClick = (account: DemoAccount): void => {
         setValues((current) => ({
             ...current,
             email: account.email,
@@ -158,9 +140,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
         attemptSignIn(account.email, account.password);
     };
 
-    const onSubmit = async (
-        event: FormEvent<HTMLFormElement>,
-    ): Promise<void> => {
+    const onSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
         event.preventDefault();
 
         const nextErrors = validateForm(values, mode);
@@ -180,31 +160,23 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
         setIsSubmitting(true);
 
         try {
-            const response = await fetch(
-                "http://localhost:4000/auth/register",
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
-                        name: values.name.trim(),
-                        email: values.email.trim().toLowerCase(),
-                        password: values.password,
-                        date_of_birth: values.dateOfBirth,
-                        gender: values.gender,
-                        blood_group:
-                            values.bloodGroup || undefined,
-                        phone:
-                            values.phone.trim() || undefined,
-                        address:
-                            values.address.trim() || undefined,
-                        emergency_contact:
-                            values.emergencyContact.trim() ||
-                            undefined,
-                    }),
+            const response = await fetch("http://localhost:4000/auth/register", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
                 },
-            );
+                body: JSON.stringify({
+                    name: values.name.trim(),
+                    email: values.email.trim().toLowerCase(),
+                    password: values.password,
+                    date_of_birth: values.dateOfBirth,
+                    gender: values.gender,
+                    blood_group: values.bloodGroup || undefined,
+                    phone: values.phone.trim() || undefined,
+                    address: values.address.trim() || undefined,
+                    emergency_contact: values.emergencyContact.trim() || undefined,
+                }),
+            });
 
             const data: {
                 message?: string;
@@ -217,11 +189,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
             } = await response.json();
 
             if (!response.ok) {
-                setNotice(
-                    data.error ??
-                        data.message ??
-                        "Registration failed.",
-                );
+                setNotice(data.error ?? data.message ?? "Registration failed.");
                 return;
             }
 
@@ -230,18 +198,13 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                     `Registration successful. Your Medical Record Number is ${data.patient.mrn}.`,
                 );
             } else {
-                setNotice(
-                    "Registration successful. You can now sign in.",
-                );
+                setNotice("Registration successful. You can now sign in.");
             }
 
             setValues(initialFormState);
             setErrors({});
         } catch (error) {
-            console.error(
-                "Patient registration failed:",
-                error,
-            );
+            console.error("Patient registration failed:", error);
 
             setNotice(
                 "Unable to connect to the HMS server. Please make sure the backend is running.",
@@ -251,13 +214,9 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
         }
     };
 
-    const fieldClassName = (
-        hasError: boolean,
-    ): string =>
+    const fieldClassName = (hasError: boolean): string =>
         `h-10 w-full rounded-lg border bg-surface px-3 text-sm text-fg shadow-xs placeholder:text-fg-subtle ${
-            hasError
-                ? "border-danger"
-                : "border-line-strong"
+            hasError ? "border-danger" : "border-line-strong"
         }`;
 
     return (
@@ -278,9 +237,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                     <HospitalMark />
 
                     <span>
-                        <span className="block text-lg font-semibold tracking-tight">
-                            HMS
-                        </span>
+                        <span className="block text-lg font-semibold tracking-tight">HMS</span>
 
                         <span className="block text-xs text-fg-muted">
                             Hospital Management System
@@ -291,9 +248,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                 <section className="mt-12 rounded-xl border border-line bg-surface p-5 shadow-xs sm:p-6">
                     <div>
                         <h1 className="text-2xl font-semibold tracking-tight text-fg">
-                            {isSignUp
-                                ? "Create your account"
-                                : "Welcome back"}
+                            {isSignUp ? "Create your account" : "Welcome back"}
                         </h1>
 
                         <p className="mt-2 text-sm text-fg-muted">
@@ -318,11 +273,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                 strokeLinejoin="round"
                                 aria-hidden="true"
                             >
-                                <circle
-                                    cx="12"
-                                    cy="12"
-                                    r="9"
-                                />
+                                <circle cx="12" cy="12" r="9" />
                                 <path d="M12 10v5M12 7h.01" />
                             </svg>
 
@@ -330,51 +281,30 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                         </div>
                     )}
 
-                    <form
-                        className="mt-6 space-y-4"
-                        onSubmit={onSubmit}
-                        noValidate
-                    >
+                    <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
                         {isSignUp && (
                             <>
                                 {/* Full name */}
                                 <div className="space-y-1.5">
-                                    <label
-                                        className="text-sm font-medium text-fg"
-                                        htmlFor="name"
-                                    >
+                                    <label className="text-sm font-medium text-fg" htmlFor="name">
                                         Full name
                                     </label>
 
                                     <input
-                                        className={fieldClassName(
-                                            Boolean(errors.name),
-                                        )}
+                                        className={fieldClassName(Boolean(errors.name))}
                                         id="name"
                                         name="name"
                                         autoComplete="name"
                                         value={values.name}
                                         onChange={(event) =>
-                                            updateField(
-                                                "name",
-                                                event.target.value,
-                                            )
+                                            updateField("name", event.target.value)
                                         }
-                                        aria-invalid={Boolean(
-                                            errors.name,
-                                        )}
-                                        aria-describedby={
-                                            errors.name
-                                                ? "name-error"
-                                                : undefined
-                                        }
+                                        aria-invalid={Boolean(errors.name)}
+                                        aria-describedby={errors.name ? "name-error" : undefined}
                                     />
 
                                     {errors.name && (
-                                        <p
-                                            id="name-error"
-                                            className="text-xs text-danger-soft-fg"
-                                        >
+                                        <p id="name-error" className="text-xs text-danger-soft-fg">
                                             {errors.name}
                                         </p>
                                     )}
@@ -390,74 +320,43 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                     </label>
 
                                     <input
-                                        className={fieldClassName(
-                                            Boolean(
-                                                errors.dateOfBirth,
-                                            ),
-                                        )}
+                                        className={fieldClassName(Boolean(errors.dateOfBirth))}
                                         id="date-of-birth"
                                         name="date-of-birth"
                                         type="date"
-                                        value={
-                                            values.dateOfBirth
-                                        }
+                                        value={values.dateOfBirth}
                                         onChange={(event) =>
-                                            updateField(
-                                                "dateOfBirth",
-                                                event.target.value,
-                                            )
+                                            updateField("dateOfBirth", event.target.value)
                                         }
-                                        aria-invalid={Boolean(
-                                            errors.dateOfBirth,
-                                        )}
+                                        aria-invalid={Boolean(errors.dateOfBirth)}
                                     />
 
                                     {errors.dateOfBirth && (
                                         <p className="text-xs text-danger-soft-fg">
-                                            {
-                                                errors.dateOfBirth
-                                            }
+                                            {errors.dateOfBirth}
                                         </p>
                                     )}
                                 </div>
 
                                 {/* Gender */}
                                 <div className="space-y-1.5">
-                                    <label
-                                        className="text-sm font-medium text-fg"
-                                        htmlFor="gender"
-                                    >
+                                    <label className="text-sm font-medium text-fg" htmlFor="gender">
                                         Gender
                                     </label>
 
                                     <select
-                                        className={fieldClassName(
-                                            Boolean(
-                                                errors.gender,
-                                            ),
-                                        )}
+                                        className={fieldClassName(Boolean(errors.gender))}
                                         id="gender"
                                         name="gender"
                                         value={values.gender}
                                         onChange={(event) =>
-                                            updateField(
-                                                "gender",
-                                                event.target.value,
-                                            )
+                                            updateField("gender", event.target.value)
                                         }
                                     >
-                                        <option value="">
-                                            Select gender
-                                        </option>
-                                        <option value="MALE">
-                                            Male
-                                        </option>
-                                        <option value="FEMALE">
-                                            Female
-                                        </option>
-                                        <option value="OTHER">
-                                            Other
-                                        </option>
+                                        <option value="">Select gender</option>
+                                        <option value="MALE">Male</option>
+                                        <option value="FEMALE">Female</option>
+                                        <option value="OTHER">Other</option>
                                     </select>
 
                                     {errors.gender && (
@@ -477,76 +376,41 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                     </label>
 
                                     <select
-                                        className={fieldClassName(
-                                            false,
-                                        )}
+                                        className={fieldClassName(false)}
                                         id="blood-group"
                                         name="blood-group"
-                                        value={
-                                            values.bloodGroup
-                                        }
+                                        value={values.bloodGroup}
                                         onChange={(event) =>
-                                            updateField(
-                                                "bloodGroup",
-                                                event.target.value,
-                                            )
+                                            updateField("bloodGroup", event.target.value)
                                         }
                                     >
-                                        <option value="">
-                                            Select blood group
-                                        </option>
-                                        <option value="A_POSITIVE">
-                                            A+
-                                        </option>
-                                        <option value="A_NEGATIVE">
-                                            A-
-                                        </option>
-                                        <option value="B_POSITIVE">
-                                            B+
-                                        </option>
-                                        <option value="B_NEGATIVE">
-                                            B-
-                                        </option>
-                                        <option value="AB_POSITIVE">
-                                            AB+
-                                        </option>
-                                        <option value="AB_NEGATIVE">
-                                            AB-
-                                        </option>
-                                        <option value="O_POSITIVE">
-                                            O+
-                                        </option>
-                                        <option value="O_NEGATIVE">
-                                            O-
-                                        </option>
+                                        <option value="">Select blood group</option>
+                                        <option value="A_POSITIVE">A+</option>
+                                        <option value="A_NEGATIVE">A-</option>
+                                        <option value="B_POSITIVE">B+</option>
+                                        <option value="B_NEGATIVE">B-</option>
+                                        <option value="AB_POSITIVE">AB+</option>
+                                        <option value="AB_NEGATIVE">AB-</option>
+                                        <option value="O_POSITIVE">O+</option>
+                                        <option value="O_NEGATIVE">O-</option>
                                     </select>
                                 </div>
 
                                 {/* Phone */}
                                 <div className="space-y-1.5">
-                                    <label
-                                        className="text-sm font-medium text-fg"
-                                        htmlFor="phone"
-                                    >
+                                    <label className="text-sm font-medium text-fg" htmlFor="phone">
                                         Phone
                                     </label>
 
                                     <input
-                                        className={fieldClassName(
-                                            Boolean(
-                                                errors.phone,
-                                            ),
-                                        )}
+                                        className={fieldClassName(Boolean(errors.phone))}
                                         id="phone"
                                         name="phone"
                                         type="tel"
                                         autoComplete="tel"
                                         value={values.phone}
                                         onChange={(event) =>
-                                            updateField(
-                                                "phone",
-                                                event.target.value,
-                                            )
+                                            updateField("phone", event.target.value)
                                         }
                                     />
 
@@ -573,10 +437,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                         autoComplete="street-address"
                                         value={values.address}
                                         onChange={(event) =>
-                                            updateField(
-                                                "address",
-                                                event.target.value,
-                                            )
+                                            updateField("address", event.target.value)
                                         }
                                     />
                                 </div>
@@ -591,20 +452,13 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                     </label>
 
                                     <input
-                                        className={fieldClassName(
-                                            false,
-                                        )}
+                                        className={fieldClassName(false)}
                                         id="emergency-contact"
                                         name="emergency-contact"
                                         type="tel"
-                                        value={
-                                            values.emergencyContact
-                                        }
+                                        value={values.emergencyContact}
                                         onChange={(event) =>
-                                            updateField(
-                                                "emergencyContact",
-                                                event.target.value,
-                                            )
+                                            updateField("emergencyContact", event.target.value)
                                         }
                                     />
                                 </div>
@@ -613,44 +467,25 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
 
                         {/* Email */}
                         <div className="space-y-1.5">
-                            <label
-                                className="text-sm font-medium text-fg"
-                                htmlFor="email"
-                            >
+                            <label className="text-sm font-medium text-fg" htmlFor="email">
                                 Email address
                             </label>
 
                             <input
-                                className={fieldClassName(
-                                    Boolean(errors.email),
-                                )}
+                                className={fieldClassName(Boolean(errors.email))}
                                 id="email"
                                 name="email"
                                 type="email"
                                 autoComplete="email"
                                 placeholder="name@hospital.org"
                                 value={values.email}
-                                onChange={(event) =>
-                                    updateField(
-                                        "email",
-                                        event.target.value,
-                                    )
-                                }
-                                aria-invalid={Boolean(
-                                    errors.email,
-                                )}
-                                aria-describedby={
-                                    errors.email
-                                        ? "email-error"
-                                        : undefined
-                                }
+                                onChange={(event) => updateField("email", event.target.value)}
+                                aria-invalid={Boolean(errors.email)}
+                                aria-describedby={errors.email ? "email-error" : undefined}
                             />
 
                             {errors.email && (
-                                <p
-                                    id="email-error"
-                                    className="text-xs text-danger-soft-fg"
-                                >
+                                <p id="email-error" className="text-xs text-danger-soft-fg">
                                     {errors.email}
                                 </p>
                             )}
@@ -659,10 +494,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                         {/* Password */}
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-4">
-                                <label
-                                    className="text-sm font-medium text-fg"
-                                    htmlFor="password"
-                                >
+                                <label className="text-sm font-medium text-fg" htmlFor="password">
                                     Password
                                 </label>
 
@@ -677,39 +509,19 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                             </div>
 
                             <input
-                                className={fieldClassName(
-                                    Boolean(errors.password),
-                                )}
+                                className={fieldClassName(Boolean(errors.password))}
                                 id="password"
                                 name="password"
                                 type="password"
-                                autoComplete={
-                                    isSignUp
-                                        ? "new-password"
-                                        : "current-password"
-                                }
+                                autoComplete={isSignUp ? "new-password" : "current-password"}
                                 value={values.password}
-                                onChange={(event) =>
-                                    updateField(
-                                        "password",
-                                        event.target.value,
-                                    )
-                                }
-                                aria-invalid={Boolean(
-                                    errors.password,
-                                )}
-                                aria-describedby={
-                                    errors.password
-                                        ? "password-error"
-                                        : undefined
-                                }
+                                onChange={(event) => updateField("password", event.target.value)}
+                                aria-invalid={Boolean(errors.password)}
+                                aria-describedby={errors.password ? "password-error" : undefined}
                             />
 
                             {errors.password && (
-                                <p
-                                    id="password-error"
-                                    className="text-xs text-danger-soft-fg"
-                                >
+                                <p id="password-error" className="text-xs text-danger-soft-fg">
                                     {errors.password}
                                 </p>
                             )}
@@ -726,27 +538,16 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                 </label>
 
                                 <input
-                                    className={fieldClassName(
-                                        Boolean(
-                                            errors.confirmPassword,
-                                        ),
-                                    )}
+                                    className={fieldClassName(Boolean(errors.confirmPassword))}
                                     id="confirm-password"
                                     name="confirm-password"
                                     type="password"
                                     autoComplete="new-password"
-                                    value={
-                                        values.confirmPassword
-                                    }
+                                    value={values.confirmPassword}
                                     onChange={(event) =>
-                                        updateField(
-                                            "confirmPassword",
-                                            event.target.value,
-                                        )
+                                        updateField("confirmPassword", event.target.value)
                                     }
-                                    aria-invalid={Boolean(
-                                        errors.confirmPassword,
-                                    )}
+                                    aria-invalid={Boolean(errors.confirmPassword)}
                                     aria-describedby={
                                         errors.confirmPassword
                                             ? "confirm-password-error"
@@ -759,9 +560,7 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                         id="confirm-password-error"
                                         className="text-xs text-danger-soft-fg"
                                     >
-                                        {
-                                            errors.confirmPassword
-                                        }
+                                        {errors.confirmPassword}
                                     </p>
                                 )}
                             </div>
@@ -782,20 +581,12 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                     </form>
 
                     <p className="mt-6 text-center text-sm text-fg-muted">
-                        {isSignUp
-                            ? "Already have an account?"
-                            : "Don't have an account?"}{" "}
+                        {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
                         <Link
                             className="font-medium text-primary-soft-fg hover:text-fg"
-                            to={
-                                isSignUp
-                                    ? "/login"
-                                    : "/register"
-                            }
+                            to={isSignUp ? "/login" : "/register"}
                         >
-                            {isSignUp
-                                ? "Sign in"
-                                : "Create one"}
+                            {isSignUp ? "Sign in" : "Create one"}
                         </Link>
                     </p>
                 </section>
@@ -803,13 +594,10 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                 {/* Demo accounts remain available only for login */}
                 {!isSignUp && (
                     <section className="mt-6 rounded-xl border border-line bg-surface-sunken p-5">
-                        <p className="text-sm font-semibold text-fg">
-                            Demo accounts
-                        </p>
+                        <p className="text-sm font-semibold text-fg">Demo accounts</p>
 
                         <p className="mt-1 text-xs text-fg-muted">
-                            Use one of the demo accounts below to
-                            preview the application.
+                            Use one of the demo accounts below to preview the application.
                         </p>
 
                         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -817,16 +605,10 @@ export function AuthForm({ mode }: AuthFormProps): ReactNode {
                                 <button
                                     key={account.email}
                                     type="button"
-                                    onClick={() =>
-                                        onDemoAccountClick(account)
-                                    }
+                                    onClick={() => onDemoAccountClick(account)}
                                     className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-left text-xs font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
                                 >
-                                    {
-                                        roleLabels[
-                                            account.role
-                                        ]
-                                    }
+                                    {roleLabels[account.role]}
                                 </button>
                             ))}
                         </div>
