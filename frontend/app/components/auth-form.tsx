@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { type DemoAccount, demoAccounts, roleLabels, signIn } from "../lib/mock-auth";
+import { AuthApiError, signIn } from "../lib/auth";
 import { ThemeToggle } from "./theme-toggle";
 
 type AuthMode = "sign-in" | "sign-up";
@@ -68,6 +68,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
     const [values, setValues] = useState<FormState>(initialFormState);
     const [errors, setErrors] = useState<FormErrors>({});
     const [notice, setNotice] = useState<string | null>(null);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const isSignUp = mode === "sign-up";
     const navigate = useNavigate();
 
@@ -77,19 +78,24 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         setNotice(null);
     };
 
-    const attemptSignIn = (email: string, password: string): void => {
-        const session = signIn(email, password);
-        if (session) {
+    const attemptSignIn = async (email: string, password: string): Promise<void> => {
+        setIsSubmitting(true);
+        setNotice(null);
+        try {
+            await signIn(email, password);
             navigate("/dashboard");
-            return;
+        } catch (error) {
+            setErrors({});
+            if (error instanceof AuthApiError) {
+                setNotice(error.message);
+            } else if (error instanceof Error) {
+                setNotice(error.message);
+            } else {
+                setNotice("An unexpected error occurred. Please try again.");
+            }
+        } finally {
+            setIsSubmitting(false);
         }
-        setErrors({});
-        setNotice("No demo account matches those details. Pick one of the accounts below.");
-    };
-
-    const onDemoAccountClick = (account: DemoAccount): void => {
-        setValues((current) => ({ ...current, email: account.email, password: account.password }));
-        attemptSignIn(account.email, account.password);
     };
 
     const onSubmit = (event: FormEvent<HTMLFormElement>): void => {
@@ -100,11 +106,11 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         if (Object.keys(nextErrors).length === 0) {
             if (isSignUp) {
                 setNotice(
-                    "Registration is not connected yet. Your details have not been submitted — try one of the demo accounts on the sign-in page instead.",
+                    "Registration is not connected yet. Please sign in with your credentials on the sign-in page instead.",
                 );
                 return;
             }
-            attemptSignIn(values.email, values.password);
+            void attemptSignIn(values.email, values.password);
         }
     };
 
@@ -287,9 +293,14 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
 
                         <button
                             type="submit"
-                            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
+                            disabled={isSubmitting}
+                            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active disabled:pointer-events-none disabled:opacity-50"
                         >
-                            {isSignUp ? "Create account" : "Sign in"}
+                            {isSubmitting
+                                ? "Signing in..."
+                                : isSignUp
+                                  ? "Create account"
+                                  : "Sign in"}
                         </button>
                     </form>
 
@@ -303,28 +314,6 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                         </Link>
                     </p>
                 </section>
-
-                {!isSignUp && (
-                    <section className="mt-6 rounded-xl border border-line bg-surface-sunken p-5">
-                        <p className="text-sm font-semibold text-fg">Demo accounts</p>
-                        <p className="mt-1 text-xs text-fg-muted">
-                            There's no auth backend yet, so sign in as any role below to preview the
-                            app.
-                        </p>
-                        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                            {demoAccounts.map((account) => (
-                                <button
-                                    key={account.email}
-                                    type="button"
-                                    onClick={() => onDemoAccountClick(account)}
-                                    className="rounded-lg border border-line-strong bg-surface px-3 py-2 text-left text-xs font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
-                                >
-                                    {roleLabels[account.role]}
-                                </button>
-                            ))}
-                        </div>
-                    </section>
-                )}
             </div>
         </main>
     );
