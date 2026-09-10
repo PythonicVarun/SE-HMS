@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { AuthApiError, signIn } from "../lib/auth";
 import { ThemeToggle } from "./theme-toggle";
@@ -14,6 +14,12 @@ type FormState = {
     email: string;
     password: string;
     confirmPassword: string;
+    dateOfBirth: string;
+    gender: string;
+    bloodGroup: string;
+    phone: string;
+    address: string;
+    emergencyContact: string;
 };
 
 type FormErrors = Partial<Record<keyof FormState, string>>;
@@ -23,9 +29,15 @@ const initialFormState: FormState = {
     email: "",
     password: "",
     confirmPassword: "",
+    dateOfBirth: "",
+    gender: "",
+    bloodGroup: "",
+    phone: "",
+    address: "",
+    emergencyContact: "",
 };
 
-function HospitalMark(): React.ReactNode {
+function HospitalMark(): ReactNode {
     return (
         <span className="inline-flex size-10 items-center justify-center rounded-xl bg-primary text-primary-fg shadow-xs">
             <svg
@@ -49,22 +61,41 @@ function validateForm(values: FormState, mode: AuthMode): FormErrors {
     if (mode === "sign-up" && values.name.trim().length < 2) {
         errors.name = "Enter your full name.";
     }
-    if (!/^\S+@\S+\.\S+$/.test(values.email)) {
+
+    if (!/^\S+@\S+\.\S+$/.test(values.email.trim())) {
         errors.email = "Enter a valid email address.";
     }
+
     if (mode === "sign-up" && values.password.length < 8) {
         errors.password = "Password must be at least 8 characters.";
     } else if (mode === "sign-in" && values.password.length === 0) {
         errors.password = "Enter your password.";
     }
+
     if (mode === "sign-up" && values.password !== values.confirmPassword) {
         errors.confirmPassword = "Passwords do not match.";
+    }
+
+    if (mode === "sign-up" && !values.dateOfBirth) {
+        errors.dateOfBirth = "Enter your date of birth.";
+    }
+
+    if (mode === "sign-up" && !values.gender) {
+        errors.gender = "Select your gender.";
+    }
+
+    if (
+        mode === "sign-up" &&
+        values.phone.trim() &&
+        !/^[0-9+\-\s()]{7,20}$/.test(values.phone.trim())
+    ) {
+        errors.phone = "Enter a valid phone number.";
     }
 
     return errors;
 }
 
-export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
+export function AuthForm({ mode }: AuthFormProps): ReactNode {
     const [values, setValues] = useState<FormState>(initialFormState);
     const [errors, setErrors] = useState<FormErrors>({});
     const [notice, setNotice] = useState<string | null>(null);
@@ -73,8 +104,16 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
     const navigate = useNavigate();
 
     const updateField = (field: keyof FormState, value: string): void => {
-        setValues((currentValues) => ({ ...currentValues, [field]: value }));
-        setErrors((currentErrors) => ({ ...currentErrors, [field]: undefined }));
+        setValues((currentValues) => ({
+            ...currentValues,
+            [field]: value,
+        }));
+
+        setErrors((currentErrors) => ({
+            ...currentErrors,
+            [field]: undefined,
+        }));
+
         setNotice(null);
     };
 
@@ -98,17 +137,65 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         }
     };
 
-    const onSubmit = (event: FormEvent<HTMLFormElement>): void => {
+    const onSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
         event.preventDefault();
+
         const nextErrors = validateForm(values, mode);
         setErrors(nextErrors);
+        setNotice(null);
 
-        if (Object.keys(nextErrors).length === 0) {
-            if (isSignUp) {
+        if (Object.keys(nextErrors).length > 0) {
+            return;
+        }
+
+        // Existing demo login flow.
+        if (!isSignUp) {
+            attemptSignIn(values.email.trim(), values.password);
+            return;
+        }
+
+        setIsSubmitting(true);
+
+        try {
+            const response = await fetch("http://localhost:4000/auth/register", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    name: values.name.trim(),
+                    email: values.email.trim().toLowerCase(),
+                    password: values.password,
+                    date_of_birth: values.dateOfBirth,
+                    gender: values.gender,
+                    blood_group: values.bloodGroup || undefined,
+                    phone: values.phone.trim() || undefined,
+                    address: values.address.trim() || undefined,
+                    emergency_contact: values.emergencyContact.trim() || undefined,
+                }),
+            });
+
+            const data: {
+                message?: string;
+                error?: string;
+                patient?: {
+                    id: number;
+                    mrn: string;
+                    name: string;
+                };
+            } = await response.json();
+
+            if (!response.ok) {
+                setNotice(data.error ?? data.message ?? "Registration failed.");
+                return;
+            }
+
+            if (data.patient?.mrn) {
                 setNotice(
                     "Registration is not connected yet. Please sign in with your credentials on the sign-in page instead.",
                 );
-                return;
+            } else {
+                setNotice("Registration successful. You can now sign in.");
             }
             void attemptSignIn(values.email, values.password);
         }
@@ -127,6 +214,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
             <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
                 <ThemeToggle />
             </div>
+
             <div className="mx-auto flex w-full max-w-md flex-col">
                 <Link
                     to="/"
@@ -134,8 +222,10 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                     aria-label="HMS home"
                 >
                     <HospitalMark />
+
                     <span>
                         <span className="block text-lg font-semibold tracking-tight">HMS</span>
+
                         <span className="block text-xs text-fg-muted">
                             Hospital Management System
                         </span>
@@ -147,6 +237,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                         <h1 className="text-2xl font-semibold tracking-tight text-fg">
                             {isSignUp ? "Create your account" : "Welcome back"}
                         </h1>
+
                         <p className="mt-2 text-sm text-fg-muted">
                             {isSignUp
                                 ? "Set up your secure HMS account to get started."
@@ -172,38 +263,201 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                 <circle cx="12" cy="12" r="9" />
                                 <path d="M12 10v5M12 7h.01" />
                             </svg>
+
                             <p>{notice}</p>
                         </div>
                     )}
 
                     <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
                         {isSignUp && (
-                            <div className="space-y-1.5">
-                                <label className="text-sm font-medium text-fg" htmlFor="name">
-                                    Full name
-                                </label>
-                                <input
-                                    className={fieldClassName(Boolean(errors.name))}
-                                    id="name"
-                                    name="name"
-                                    autoComplete="name"
-                                    value={values.name}
-                                    onChange={(event) => updateField("name", event.target.value)}
-                                    aria-invalid={Boolean(errors.name)}
-                                    aria-describedby={errors.name ? "name-error" : undefined}
-                                />
-                                {errors.name && (
-                                    <p id="name-error" className="text-xs text-danger-soft-fg">
-                                        {errors.name}
-                                    </p>
-                                )}
-                            </div>
+                            <>
+                                {/* Full name */}
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium text-fg" htmlFor="name">
+                                        Full name
+                                    </label>
+
+                                    <input
+                                        className={fieldClassName(Boolean(errors.name))}
+                                        id="name"
+                                        name="name"
+                                        autoComplete="name"
+                                        value={values.name}
+                                        onChange={(event) =>
+                                            updateField("name", event.target.value)
+                                        }
+                                        aria-invalid={Boolean(errors.name)}
+                                        aria-describedby={errors.name ? "name-error" : undefined}
+                                    />
+
+                                    {errors.name && (
+                                        <p id="name-error" className="text-xs text-danger-soft-fg">
+                                            {errors.name}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Date of birth */}
+                                <div className="space-y-1.5">
+                                    <label
+                                        className="text-sm font-medium text-fg"
+                                        htmlFor="date-of-birth"
+                                    >
+                                        Date of birth
+                                    </label>
+
+                                    <input
+                                        className={fieldClassName(Boolean(errors.dateOfBirth))}
+                                        id="date-of-birth"
+                                        name="date-of-birth"
+                                        type="date"
+                                        value={values.dateOfBirth}
+                                        onChange={(event) =>
+                                            updateField("dateOfBirth", event.target.value)
+                                        }
+                                        aria-invalid={Boolean(errors.dateOfBirth)}
+                                    />
+
+                                    {errors.dateOfBirth && (
+                                        <p className="text-xs text-danger-soft-fg">
+                                            {errors.dateOfBirth}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Gender */}
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium text-fg" htmlFor="gender">
+                                        Gender
+                                    </label>
+
+                                    <select
+                                        className={fieldClassName(Boolean(errors.gender))}
+                                        id="gender"
+                                        name="gender"
+                                        value={values.gender}
+                                        onChange={(event) =>
+                                            updateField("gender", event.target.value)
+                                        }
+                                    >
+                                        <option value="">Select gender</option>
+                                        <option value="MALE">Male</option>
+                                        <option value="FEMALE">Female</option>
+                                        <option value="OTHER">Other</option>
+                                    </select>
+
+                                    {errors.gender && (
+                                        <p className="text-xs text-danger-soft-fg">
+                                            {errors.gender}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Blood group */}
+                                <div className="space-y-1.5">
+                                    <label
+                                        className="text-sm font-medium text-fg"
+                                        htmlFor="blood-group"
+                                    >
+                                        Blood group
+                                    </label>
+
+                                    <select
+                                        className={fieldClassName(false)}
+                                        id="blood-group"
+                                        name="blood-group"
+                                        value={values.bloodGroup}
+                                        onChange={(event) =>
+                                            updateField("bloodGroup", event.target.value)
+                                        }
+                                    >
+                                        <option value="">Select blood group</option>
+                                        <option value="A_POSITIVE">A+</option>
+                                        <option value="A_NEGATIVE">A-</option>
+                                        <option value="B_POSITIVE">B+</option>
+                                        <option value="B_NEGATIVE">B-</option>
+                                        <option value="AB_POSITIVE">AB+</option>
+                                        <option value="AB_NEGATIVE">AB-</option>
+                                        <option value="O_POSITIVE">O+</option>
+                                        <option value="O_NEGATIVE">O-</option>
+                                    </select>
+                                </div>
+
+                                {/* Phone */}
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium text-fg" htmlFor="phone">
+                                        Phone
+                                    </label>
+
+                                    <input
+                                        className={fieldClassName(Boolean(errors.phone))}
+                                        id="phone"
+                                        name="phone"
+                                        type="tel"
+                                        autoComplete="tel"
+                                        value={values.phone}
+                                        onChange={(event) =>
+                                            updateField("phone", event.target.value)
+                                        }
+                                    />
+
+                                    {errors.phone && (
+                                        <p className="text-xs text-danger-soft-fg">
+                                            {errors.phone}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Address */}
+                                <div className="space-y-1.5">
+                                    <label
+                                        className="text-sm font-medium text-fg"
+                                        htmlFor="address"
+                                    >
+                                        Address
+                                    </label>
+
+                                    <textarea
+                                        className="min-h-20 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
+                                        id="address"
+                                        name="address"
+                                        autoComplete="street-address"
+                                        value={values.address}
+                                        onChange={(event) =>
+                                            updateField("address", event.target.value)
+                                        }
+                                    />
+                                </div>
+
+                                {/* Emergency contact */}
+                                <div className="space-y-1.5">
+                                    <label
+                                        className="text-sm font-medium text-fg"
+                                        htmlFor="emergency-contact"
+                                    >
+                                        Emergency contact
+                                    </label>
+
+                                    <input
+                                        className={fieldClassName(false)}
+                                        id="emergency-contact"
+                                        name="emergency-contact"
+                                        type="tel"
+                                        value={values.emergencyContact}
+                                        onChange={(event) =>
+                                            updateField("emergencyContact", event.target.value)
+                                        }
+                                    />
+                                </div>
+                            </>
                         )}
 
+                        {/* Email */}
                         <div className="space-y-1.5">
                             <label className="text-sm font-medium text-fg" htmlFor="email">
                                 Email address
                             </label>
+
                             <input
                                 className={fieldClassName(Boolean(errors.email))}
                                 id="email"
@@ -216,6 +470,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                 aria-invalid={Boolean(errors.email)}
                                 aria-describedby={errors.email ? "email-error" : undefined}
                             />
+
                             {errors.email && (
                                 <p id="email-error" className="text-xs text-danger-soft-fg">
                                     {errors.email}
@@ -223,11 +478,13 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                             )}
                         </div>
 
+                        {/* Password */}
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-4">
                                 <label className="text-sm font-medium text-fg" htmlFor="password">
                                     Password
                                 </label>
+
                                 {!isSignUp && (
                                     <button
                                         type="button"
@@ -237,6 +494,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                     </button>
                                 )}
                             </div>
+
                             <input
                                 className={fieldClassName(Boolean(errors.password))}
                                 id="password"
@@ -248,6 +506,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                 aria-invalid={Boolean(errors.password)}
                                 aria-describedby={errors.password ? "password-error" : undefined}
                             />
+
                             {errors.password && (
                                 <p id="password-error" className="text-xs text-danger-soft-fg">
                                     {errors.password}
@@ -255,6 +514,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                             )}
                         </div>
 
+                        {/* Confirm password */}
                         {isSignUp && (
                             <div className="space-y-1.5">
                                 <label
@@ -263,6 +523,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                 >
                                     Confirm password
                                 </label>
+
                                 <input
                                     className={fieldClassName(Boolean(errors.confirmPassword))}
                                     id="confirm-password"
@@ -280,6 +541,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             : undefined
                                     }
                                 />
+
                                 {errors.confirmPassword && (
                                     <p
                                         id="confirm-password-error"
@@ -291,6 +553,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                             </div>
                         )}
 
+                        {/* Submit */}
                         <button
                             type="submit"
                             disabled={isSubmitting}
