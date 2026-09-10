@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
-import { getSession, signOut } from "../lib/mock-auth";
+import { getSession, signOut } from "../lib/auth";
 import { ThemeToggle } from "./theme-toggle";
 
 function Mark() {
@@ -79,8 +79,9 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
         setSession(getSession());
     }, []);
 
-    const handleSignOut = (): void => {
-        signOut();
+    const handleSignOut = async (): Promise<void> => {
+        setSession(null);
+        await signOut();
         onClose();
         navigate("/", { replace: true });
     };
