@@ -3,13 +3,7 @@ import { type CookieOptions, type Request, type Response, Router } from "express
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { type AuthConfig, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from "./config.js";
-import {
-    AuthError,
-    type IssuedSession,
-    login,
-    refreshSession,
-    registerPatient,
-} from "./service.js";
+import { AuthError, type IssuedSession, login, refreshSession } from "./service.js";
 
 /**
  * Scoped to /auth so the cookie is not attached to every other API call, and
@@ -36,87 +30,7 @@ const sendSession = (res: Response, config: AuthConfig, session: IssuedSession):
 
 export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Router => {
     const router = Router();
-    router.post("/register", async (req: Request, res: Response): Promise<void> => {
-        const {
-            name,
-            email,
-            password,
-            date_of_birth,
-            gender,
-            blood_group,
-            phone,
-            address,
-            emergency_contact,
-            allergies,
-            chronic_conditions,
-        } = req.body;
 
-        if (
-            typeof name !== "string" ||
-            typeof email !== "string" ||
-            typeof password !== "string" ||
-            typeof date_of_birth !== "string" ||
-            typeof gender !== "string"
-        ) {
-            throw new HttpError(
-                400,
-                "VALIDATION_FAILED",
-                "Name, email, password, date of birth and gender are required",
-            );
-        }
-
-        if (name.trim().length < 2) {
-            throw new HttpError(
-                400,
-                "VALIDATION_FAILED",
-                "Name must contain at least 2 characters",
-            );
-        }
-
-        if (!/^\S+@\S+\.\S+$/.test(email)) {
-            throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid email address");
-        }
-
-        if (password.length < 8) {
-            throw new HttpError(400, "VALIDATION_FAILED", "Password must be at least 8 characters");
-        }
-
-        const dateOfBirth = new Date(date_of_birth);
-
-        if (Number.isNaN(dateOfBirth.getTime())) {
-            throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid date of birth");
-        }
-
-        if (!["MALE", "FEMALE", "OTHER"].includes(gender)) {
-            throw new HttpError(400, "VALIDATION_FAILED", "Invalid gender");
-        }
-
-        const result = await registerPatient(prisma, {
-            name,
-            email,
-            password,
-            date_of_birth: dateOfBirth,
-            gender: gender as "MALE" | "FEMALE" | "OTHER",
-            blood_group,
-            phone,
-            address,
-            emergency_contact,
-            allergies,
-            chronic_conditions,
-        });
-
-        res.status(201).json({
-            message: "Patient registered successfully",
-            patient: {
-                id: result.patient.id,
-                mrn: result.patient.mrn,
-                name: result.patient.name,
-                date_of_birth: result.patient.date_of_birth,
-                gender: result.patient.gender,
-            },
-            user: result.user,
-        });
-    });
     router.post("/login", async (req: Request, res: Response): Promise<void> => {
         const parsed = loginRequestSchema.safeParse(req.body);
         if (!parsed.success) {
