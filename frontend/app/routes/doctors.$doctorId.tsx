@@ -2,12 +2,7 @@ import { Link, useParams } from "react-router";
 
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import {
-    dayOfWeekLabel,
-    formatDate,
-    formatMinorCurrency,
-    initials,
-} from "../lib/format";
+import { dayOfWeekLabel, formatDate, formatMinorCurrency, initials } from "../lib/format";
 import {
     activeLeaveForDoctor,
     availabilityForDoctor,
@@ -18,15 +13,11 @@ import {
 import type { Route } from "./+types/doctors.$doctorId";
 
 export function meta({ params }: Route.MetaArgs) {
-    const doctor = doctors.find(
-        (candidate) => String(candidate.id) === params.doctorId,
-    );
+    const doctor = doctors.find((candidate) => String(candidate.id) === params.doctorId);
 
     return [
         {
-            title: doctor
-                ? `${doctor.name} | HMS`
-                : "Doctor not found | HMS",
+            title: doctor ? `${doctor.name} | HMS` : "Doctor not found | HMS",
         },
         {
             name: "description",
@@ -47,11 +38,7 @@ function Arrow() {
             className="size-[18px]"
             aria-hidden="true"
         >
-            <path
-                d="M5 12h14M13 6l6 6-6 6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            />
+            <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
     );
 }
@@ -86,13 +73,10 @@ function NotFound() {
             <SiteHeader />
 
             <main className="mx-auto flex w-full max-w-2xl flex-col items-center px-4 py-24 text-center sm:px-6">
-                <p className="text-sm font-medium text-fg">
-                    Doctor not found
-                </p>
+                <p className="text-sm font-medium text-fg">Doctor not found</p>
 
                 <p className="mt-1 text-sm text-fg-muted">
-                    This profile may have moved. Try the doctor directory
-                    instead.
+                    This profile may have moved. Try the doctor directory instead.
                 </p>
 
                 <Link
@@ -112,9 +96,7 @@ function NotFound() {
 export default function DoctorProfile() {
     const params = useParams();
 
-    const doctor = doctors.find(
-        (candidate) => String(candidate.id) === params.doctorId,
-    );
+    const doctor = doctors.find((candidate) => String(candidate.id) === params.doctorId);
 
     if (!doctor) {
         return <NotFound />;
@@ -149,7 +131,6 @@ export default function DoctorProfile() {
                             strokeLinejoin="round"
                         />
                     </svg>
-
                     Doctor directory
                 </Link>
 
@@ -169,13 +150,9 @@ export default function DoctorProfile() {
                                         {doctor.name}
                                     </h1>
 
-                                    <p className="text-sm text-fg-muted">
-                                        {specialisation?.name}
-                                    </p>
+                                    <p className="text-sm text-fg-muted">{specialisation?.name}</p>
 
-                                    <p className="text-xs text-fg-subtle">
-                                        {department?.name}
-                                    </p>
+                                    <p className="text-xs text-fg-subtle">{department?.name}</p>
                                 </div>
                             </div>
 
@@ -202,10 +179,9 @@ export default function DoctorProfile() {
                                 </svg>
 
                                 <p>
-                                    On leave from{" "}
-                                    {formatDate(leave.startDate)} to{" "}
-                                    {formatDate(leave.endDate)} ({leave.reason}).
-                                    Booking reopens after.
+                                    On leave from {formatDate(leave.startDate)} to{" "}
+                                    {formatDate(leave.endDate)} ({leave.reason}). Booking reopens
+                                    after.
                                 </p>
                             </div>
                         )}
@@ -220,9 +196,7 @@ export default function DoctorProfile() {
                                     Qualification
                                 </dt>
 
-                                <dd className="mt-1 text-sm text-fg">
-                                    {doctor.qualification}
-                                </dd>
+                                <dd className="mt-1 text-sm text-fg">{doctor.qualification}</dd>
                             </div>
 
                             <div>
@@ -251,9 +225,7 @@ export default function DoctorProfile() {
                                 </dt>
 
                                 <dd className="mt-1 tabular-nums text-sm text-fg">
-                                    {formatMinorCurrency(
-                                        doctor.consultationFeeMinor,
-                                    )}
+                                    {formatMinorCurrency(doctor.consultationFeeMinor)}
                                 </dd>
                             </div>
                         </dl>
@@ -261,9 +233,7 @@ export default function DoctorProfile() {
 
                     <aside className="space-y-6">
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                            <h2 className="text-sm font-semibold text-fg">
-                                Weekly availability
-                            </h2>
+                            <h2 className="text-sm font-semibold text-fg">Weekly availability</h2>
 
                             {availability.length === 0 ? (
                                 <p className="mt-3 text-sm text-fg-muted">
@@ -277,9 +247,7 @@ export default function DoctorProfile() {
                                             className="flex items-center justify-between border-b border-line pb-2 last:border-b-0 last:pb-0"
                                         >
                                             <span className="text-fg">
-                                                {dayOfWeekLabel(
-                                                    slot.dayOfWeek,
-                                                )}
+                                                {dayOfWeekLabel(slot.dayOfWeek)}
                                             </span>
 
                                             <span className="font-mono text-xs text-fg-muted">
@@ -292,9 +260,7 @@ export default function DoctorProfile() {
                         </div>
 
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                            <h2 className="text-sm font-semibold text-fg">
-                                Book a visit
-                            </h2>
+                            <h2 className="text-sm font-semibold text-fg">Book a visit</h2>
 
                             <p className="mt-2 text-sm text-fg-muted">
                                 {canBook
@@ -303,11 +269,7 @@ export default function DoctorProfile() {
                             </p>
 
                             <Link
-                                to={
-                                    canBook
-                                        ? `/book-appointment?doctor=${doctor.id}`
-                                        : "#"
-                                }
+                                to={canBook ? `/book-appointment?doctor=${doctor.id}` : "#"}
                                 aria-disabled={!canBook}
                                 className={`mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg px-5 text-sm font-medium shadow-xs transition-colors ${
                                     canBook

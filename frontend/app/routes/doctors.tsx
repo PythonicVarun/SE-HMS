@@ -1,4 +1,3 @@
-```tsx
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 
@@ -19,8 +18,7 @@ export function meta(_args: Route.MetaArgs) {
         { title: "Doctors | HMS" },
         {
             name: "description",
-            content:
-                "Search the HMS doctor directory by name, department and availability.",
+            content: "Search the HMS doctor directory by name, department and availability.",
         },
     ];
 }
@@ -43,10 +41,7 @@ function sortDoctors(list: Doctor[], sort: SortKey): Doctor[] {
     }
 
     if (sort === "fee") {
-        return copy.sort(
-            (a, b) =>
-                a.consultationFeeMinor - b.consultationFeeMinor,
-        );
+        return copy.sort((a, b) => a.consultationFeeMinor - b.consultationFeeMinor);
     }
 
     return copy.sort((a, b) => a.name.localeCompare(b.name));
@@ -100,10 +95,7 @@ export default function Doctors() {
     const query = searchParams.get("q") ?? "";
     const departmentId = searchParams.get("department") ?? "";
     const sort = (searchParams.get("sort") as SortKey) || "name";
-    const page = Math.max(
-        1,
-        Number.parseInt(searchParams.get("page") ?? "1", 10) || 1,
-    );
+    const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
 
     const filteredDoctors = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
@@ -116,9 +108,7 @@ export default function Doctors() {
                 doctor.name.toLowerCase().includes(normalizedQuery) ||
                 department?.name.toLowerCase().includes(normalizedQuery);
 
-            const matchesDepartment =
-                !departmentId ||
-                String(department?.id) === departmentId;
+            const matchesDepartment = !departmentId || String(department?.id) === departmentId;
 
             return matchesSearch && matchesDepartment;
         });
@@ -126,10 +116,7 @@ export default function Doctors() {
         return sortDoctors(filtered, sort);
     }, [query, departmentId, sort]);
 
-    const totalPages = Math.max(
-        1,
-        Math.ceil(filteredDoctors.length / PAGE_SIZE),
-    );
+    const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / PAGE_SIZE));
 
     const currentPage = Math.min(page, totalPages);
 
@@ -138,9 +125,7 @@ export default function Doctors() {
         currentPage * PAGE_SIZE,
     );
 
-    function updateParams(
-        updates: Record<string, string | null>,
-    ) {
+    function updateParams(updates: Record<string, string | null>) {
         const next = new URLSearchParams(searchParams);
 
         Object.entries(updates).forEach(([key, value]) => {
@@ -164,17 +149,15 @@ export default function Doctors() {
 
             <main className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
                 <div className="max-w-2xl">
-                    <p className="text-sm font-medium text-primary">
-                        HMS
-                    </p>
+                    <p className="text-sm font-medium text-primary">HMS</p>
 
                     <h1 className="mt-2 text-3xl font-semibold tracking-tight text-fg">
                         Find a doctor
                     </h1>
 
                     <p className="mt-2 text-sm leading-6 text-fg-muted">
-                        Search our doctor directory by name or department,
-                        then compare experience and consultation fees.
+                        Search our doctor directory by name or department, then compare experience
+                        and consultation fees.
                     </p>
                 </div>
 
@@ -184,9 +167,7 @@ export default function Doctors() {
                 >
                     <div className="grid gap-3 md:grid-cols-[1fr_220px_220px]">
                         <label className="relative block">
-                            <span className="sr-only">
-                                Search doctors
-                            </span>
+                            <span className="sr-only">Search doctors</span>
 
                             <Search />
 
@@ -204,29 +185,21 @@ export default function Doctors() {
                         </label>
 
                         <label>
-                            <span className="sr-only">
-                                Filter by department
-                            </span>
+                            <span className="sr-only">Filter by department</span>
 
                             <select
                                 value={departmentId}
                                 onChange={(event) =>
                                     updateParams({
-                                        department:
-                                            event.target.value,
+                                        department: event.target.value,
                                     })
                                 }
                                 className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                             >
-                                <option value="">
-                                    All departments
-                                </option>
+                                <option value="">All departments</option>
 
                                 {departments.map((department) => (
-                                    <option
-                                        key={department.id}
-                                        value={String(department.id)}
-                                    >
+                                    <option key={department.id} value={String(department.id)}>
                                         {department.name}
                                     </option>
                                 ))}
@@ -234,9 +207,7 @@ export default function Doctors() {
                         </label>
 
                         <label>
-                            <span className="sr-only">
-                                Sort doctors
-                            </span>
+                            <span className="sr-only">Sort doctors</span>
 
                             <select
                                 value={sort}
@@ -248,10 +219,7 @@ export default function Doctors() {
                                 className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                             >
                                 {sortOptions.map((option) => (
-                                    <option
-                                        key={option.value}
-                                        value={option.value}
-                                    >
+                                    <option key={option.value} value={option.value}>
                                         {option.label}
                                     </option>
                                 ))}
@@ -263,20 +231,13 @@ export default function Doctors() {
                 <div className="mt-6 flex items-center justify-between gap-4">
                     <p className="text-sm text-fg-muted">
                         {filteredDoctors.length}{" "}
-                        {filteredDoctors.length === 1
-                            ? "doctor"
-                            : "doctors"}{" "}
-                        found
+                        {filteredDoctors.length === 1 ? "doctor" : "doctors"} found
                     </p>
 
                     {query || departmentId ? (
                         <button
                             type="button"
-                            onClick={() =>
-                                setSearchParams(
-                                    new URLSearchParams(),
-                                )
-                            }
+                            onClick={() => setSearchParams(new URLSearchParams())}
                             className="text-sm font-medium text-primary hover:text-primary-hover"
                         >
                             Clear filters
@@ -286,9 +247,7 @@ export default function Doctors() {
 
                 {paginatedDoctors.length === 0 ? (
                     <section className="mt-6 rounded-xl border border-line bg-surface px-6 py-16 text-center shadow-xs">
-                        <h2 className="text-base font-semibold text-fg">
-                            No doctors found
-                        </h2>
+                        <h2 className="text-base font-semibold text-fg">No doctors found</h2>
 
                         <p className="mt-1 text-sm text-fg-muted">
                             Try a different name or department.
@@ -296,11 +255,7 @@ export default function Doctors() {
 
                         <button
                             type="button"
-                            onClick={() =>
-                                setSearchParams(
-                                    new URLSearchParams(),
-                                )
-                            }
+                            onClick={() => setSearchParams(new URLSearchParams())}
                             className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs hover:bg-primary-hover"
                         >
                             Reset search
@@ -309,13 +264,9 @@ export default function Doctors() {
                 ) : (
                     <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                         {paginatedDoctors.map((doctor) => {
-                            const department =
-                                departmentForDoctor(doctor);
+                            const department = departmentForDoctor(doctor);
 
-                            const specialisation =
-                                specialisationById(
-                                    doctor.specialisationId,
-                                );
+                            const specialisation = specialisationById(doctor.specialisationId);
 
                             return (
                                 <article
@@ -328,9 +279,7 @@ export default function Doctors() {
                                                 className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-medium text-primary-soft-fg"
                                                 title={doctor.name}
                                             >
-                                                {initials(
-                                                    doctor.name,
-                                                )}
+                                                {initials(doctor.name)}
                                             </span>
 
                                             <div>
@@ -339,53 +288,36 @@ export default function Doctors() {
                                                 </h2>
 
                                                 <p className="mt-0.5 text-sm text-fg-muted">
-                                                    {
-                                                        specialisation?.name
-                                                    }
+                                                    {specialisation?.name}
                                                 </p>
                                             </div>
                                         </div>
 
-                                        {statusBadge(
-                                            doctor.status,
-                                        )}
+                                        {statusBadge(doctor.status)}
                                     </div>
 
                                     <div className="mt-5 space-y-2 text-sm">
                                         <div className="flex justify-between gap-4">
-                                            <span className="text-fg-subtle">
-                                                Department
-                                            </span>
+                                            <span className="text-fg-subtle">Department</span>
 
                                             <span className="text-right text-fg">
-                                                {
-                                                    department?.name
-                                                }
+                                                {department?.name}
                                             </span>
                                         </div>
 
                                         <div className="flex justify-between gap-4">
-                                            <span className="text-fg-subtle">
-                                                Experience
-                                            </span>
+                                            <span className="text-fg-subtle">Experience</span>
 
                                             <span className="text-fg">
-                                                {
-                                                    doctor.yearsExperience
-                                                }{" "}
-                                                years
+                                                {doctor.yearsExperience} years
                                             </span>
                                         </div>
 
                                         <div className="flex justify-between gap-4">
-                                            <span className="text-fg-subtle">
-                                                Consultation
-                                            </span>
+                                            <span className="text-fg-subtle">Consultation</span>
 
                                             <span className="tabular-nums text-fg">
-                                                {formatMinorCurrency(
-                                                    doctor.consultationFeeMinor,
-                                                )}
+                                                {formatMinorCurrency(doctor.consultationFeeMinor)}
                                             </span>
                                         </div>
                                     </div>
@@ -418,12 +350,7 @@ export default function Doctors() {
                             disabled={currentPage <= 1}
                             onClick={() =>
                                 updateParams({
-                                    page:
-                                        currentPage > 2
-                                            ? String(
-                                                  currentPage - 1,
-                                              )
-                                            : null,
+                                    page: currentPage > 2 ? String(currentPage - 1) : null,
                                 })
                             }
                             className="h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken disabled:pointer-events-none disabled:opacity-40"
@@ -440,9 +367,7 @@ export default function Doctors() {
                             disabled={currentPage >= totalPages}
                             onClick={() =>
                                 updateParams({
-                                    page: String(
-                                        currentPage + 1,
-                                    ),
+                                    page: String(currentPage + 1),
                                 })
                             }
                             className="h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken disabled:pointer-events-none disabled:opacity-40"
@@ -457,4 +382,3 @@ export default function Doctors() {
         </div>
     );
 }
-```
