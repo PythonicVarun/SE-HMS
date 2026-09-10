@@ -148,9 +148,8 @@ export default function Doctors() {
                     Find the right doctor for your visit.
                 </h1>
                 <p className="mt-4 max-w-prose text-sm leading-6 text-fg-muted">
-                    Search by name or specialisation, or filter by department. Every profile
-                    shows fees and weekly availability so you know what to expect before you
-                    book.
+                    Search by name or specialisation, or filter by department. Every profile shows
+                    fees and weekly availability so you know what to expect before you book.
                 </p>
 
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -287,7 +286,9 @@ export default function Doctors() {
                                         type="button"
                                         key={pageNumber}
                                         onClick={() => goToPage(pageNumber)}
-                                        aria-current={pageNumber === currentPage ? "page" : undefined}
+                                        aria-current={
+                                            pageNumber === currentPage ? "page" : undefined
+                                        }
                                         className={`inline-flex size-9 items-center justify-center rounded-lg text-sm font-medium transition-colors ${
                                             pageNumber === currentPage
                                                 ? "bg-primary-soft text-primary-soft-fg"

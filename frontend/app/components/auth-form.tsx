@@ -308,8 +308,8 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                     <section className="mt-6 rounded-xl border border-line bg-surface-sunken p-5">
                         <p className="text-sm font-semibold text-fg">Demo accounts</p>
                         <p className="mt-1 text-xs text-fg-muted">
-                            There's no auth backend yet, so sign in as any role below to preview
-                            the app.
+                            There's no auth backend yet, so sign in as any role below to preview the
+                            app.
                         </p>
                         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
                             {demoAccounts.map((account) => (

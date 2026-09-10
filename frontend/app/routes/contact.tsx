@@ -144,8 +144,8 @@ export default function Contact() {
                                     <path d="m8.5 12.5 2.5 2.5 4.5-5" />
                                 </svg>
                                 <p>
-                                    Message captured. This demo has no email backend yet, so
-                                    nothing was actually sent.
+                                    Message captured. This demo has no email backend yet, so nothing
+                                    was actually sent.
                                 </p>
                             </div>
                         )}
@@ -190,7 +190,9 @@ export default function Contact() {
                                             updateField("phone", event.target.value)
                                         }
                                         aria-invalid={Boolean(errors.phone)}
-                                        aria-describedby={errors.phone ? "phone-error" : "phone-help"}
+                                        aria-describedby={
+                                            errors.phone ? "phone-error" : "phone-help"
+                                        }
                                     />
                                     {errors.phone ? (
                                         <p id="phone-error" className="text-xs text-danger-soft-fg">
@@ -238,9 +240,7 @@ export default function Contact() {
                                     id="message"
                                     name="message"
                                     value={values.message}
-                                    onChange={(event) =>
-                                        updateField("message", event.target.value)
-                                    }
+                                    onChange={(event) => updateField("message", event.target.value)}
                                     aria-invalid={Boolean(errors.message)}
                                     aria-describedby={errors.message ? "message-error" : undefined}
                                 />

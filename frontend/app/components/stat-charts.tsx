@@ -52,7 +52,7 @@ export function BarChart({
     const barWidth = (width - paddingLeft * 2 - barGap * (data.length - 1)) / data.length;
 
     return (
-        <figure role="group" aria-label={title}>
+        <figure>
             <svg
                 viewBox={`0 0 ${width} ${height}`}
                 className="h-auto w-full overflow-visible"
@@ -109,7 +109,11 @@ export function BarChart({
 }
 
 export type StatusBreakdownProps = {
-    items: { label: string; value: number; tone: "primary" | "accent" | "success" | "warning" | "danger" | "neutral" }[];
+    items: {
+        label: string;
+        value: number;
+        tone: "primary" | "accent" | "success" | "warning" | "danger" | "neutral";
+    }[];
 };
 
 const dotClasses: Record<StatusBreakdownProps["items"][number]["tone"], string> = {
@@ -132,7 +136,9 @@ export function StatusBreakdown({ items }: StatusBreakdownProps) {
                         className={`size-2.5 shrink-0 rounded-full ${dotClasses[item.tone]}`}
                         aria-hidden="true"
                     />
-                    <span className="w-32 shrink-0 truncate text-sm text-fg-muted">{item.label}</span>
+                    <span className="w-32 shrink-0 truncate text-sm text-fg-muted">
+                        {item.label}
+                    </span>
                     <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken">
                         <span
                             className={`block h-full rounded-full ${dotClasses[item.tone]}`}

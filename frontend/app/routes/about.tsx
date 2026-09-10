@@ -58,10 +58,9 @@ export default function About() {
                     </h1>
                     <p className="mt-4 max-w-prose text-sm leading-6 text-fg-muted">
                         HMS General Hospital brings registration, appointments, consultation,
-                        pharmacy, lab work, in-patient admission and billing onto a single
-                        platform. This site is a demo environment built for a software
-                        engineering course project — every doctor, figure and record you see
-                        here is synthetic.
+                        pharmacy, lab work, in-patient admission and billing onto a single platform.
+                        This site is a demo environment built for a software engineering course
+                        project — every doctor, figure and record you see here is synthetic.
                     </p>
 
                     <div className="mt-10 grid gap-4 sm:grid-cols-3">
@@ -142,9 +141,7 @@ export default function About() {
                                 className="rounded-xl border border-line bg-surface p-5 shadow-xs"
                                 key={department.id}
                             >
-                                <h3 className="text-sm font-semibold text-fg">
-                                    {department.name}
-                                </h3>
+                                <h3 className="text-sm font-semibold text-fg">{department.name}</h3>
                                 <p className="mt-3 text-sm leading-6 text-fg-muted">
                                     {department.description}
                                 </p>
@@ -159,7 +156,10 @@ export default function About() {
                 >
                     <div className="flex flex-col justify-between gap-8 md:flex-row md:items-center">
                         <div className="max-w-xl">
-                            <h2 id="about-cta-title" className="text-3xl font-semibold tracking-tight">
+                            <h2
+                                id="about-cta-title"
+                                className="text-3xl font-semibold tracking-tight"
+                            >
                                 Have a question before you book?
                             </h2>
                             <p className="mt-4 text-sm leading-6 text-primary-fg/80">
