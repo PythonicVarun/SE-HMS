@@ -3,8 +3,8 @@ import { Link, useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { ProfileDrawer } from "../components/site-header";
 import { ThemeToggle } from "../components/theme-toggle";
+import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
 import { formatDateTime, initials } from "../lib/format";
-import { getSession, roleLabels, type Session } from "../lib/mock-auth";
 import type { Route } from "./+types/dashboard";
 
 export function meta(_args: Route.MetaArgs) {
@@ -16,6 +16,9 @@ const roleWelcome: Record<Session["role"], string> = {
     DOCTOR: "Today's schedule and patient queue will appear here.",
     RECEPTIONIST: "Front-desk check-in and booking tools will appear here.",
     ADMIN: "Department and staff administration tools will appear here.",
+    LAB_TECHNICIAN: "Lab orders and test results will appear here.",
+    PHARMACIST: "Prescriptions and medicine inventory will appear here.",
+    SUPER_ADMIN: "System settings and access administration will appear here.",
 };
 
 export default function Dashboard() {
@@ -30,6 +33,14 @@ export default function Dashboard() {
             return;
         }
         setSession(current);
+
+        void refreshSession().then((refreshed) => {
+            if (!refreshed && !getSession()) {
+                navigate("/login", { replace: true });
+            } else if (refreshed) {
+                setSession(refreshed.user);
+            }
+        });
     }, [navigate]);
 
     if (session === "loading" || session === null) {
@@ -83,17 +94,17 @@ export default function Dashboard() {
                             Welcome back, {session.name.split(" ")[0]}
                         </h1>
                         <p className="text-sm text-fg-muted">
-                            Signed in as {roleLabels[session.role]} · demo session, started{" "}
+                            Signed in as {roleLabels[session.role]} · session active, started{" "}
                             {formatDateTime(new Date())}
                         </p>
                     </div>
                 </div>
 
                 <div className="mt-8 rounded-xl border border-line bg-surface p-8 text-center shadow-xs">
-                    <p className="text-sm font-medium text-fg">This is a demo session</p>
+                    <p className="text-sm font-medium text-fg">Session active</p>
                     <p className="mx-auto mt-2 max-w-md text-sm text-fg-muted">
                         {roleWelcome[session.role]} The role-specific screens haven't been built yet
-                        — this page just confirms sign-in is working.
+                        — this page confirms sign-in is working.
                     </p>
                     <Link
                         to="/doctors"
