@@ -16,3 +16,59 @@ export const healthResponseSchema = z.object({
 });
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
+
+// Auth contracts. One login endpoint serves every role.
+export const userRoleSchema = z.enum([
+    "PATIENT",
+    "DOCTOR",
+    "RECEPTIONIST",
+    "ADMIN",
+    "LAB_TECHNICIAN",
+    "PHARMACIST",
+    "SUPER_ADMIN",
+]);
+
+export type UserRole = z.infer<typeof userRoleSchema>;
+
+export const loginRequestSchema = z.object({
+    // Tidied before it is checked, not after. Chaining .trim() onto z.email() runs
+    // the check first, and a pasted address with a space on the end fails it.
+    email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+    // Capped so nobody can hand the hasher a megabyte of text. Strength rules for
+    // new passwords are AUTH-10, they belong on the write path.
+    password: z.string().min(1).max(256),
+});
+
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+export const authenticatedUserSchema = z.object({
+    id: z.number().int().positive(),
+    name: z.string().min(1),
+    email: z.email(),
+    role: userRoleSchema,
+});
+
+export type AuthenticatedUser = z.infer<typeof authenticatedUserSchema>;
+
+// Login and refresh both answer with this. The role comes back here and is never
+// sent by the client, so nobody can ask for a role they do not have. The refresh
+// token is missing on purpose, it goes back as an httpOnly cookie instead.
+export const authSessionResponseSchema = z.object({
+    accessToken: z.string().min(1),
+    // Seconds, so the client can refresh before it expires.
+    expiresIn: z.number().int().positive(),
+    user: authenticatedUserSchema,
+});
+
+export type AuthSessionResponse = z.infer<typeof authSessionResponseSchema>;
+
+// Every failure the API returns looks like this, so the client parses one shape
+// whatever went wrong. code is for branching, message is for reading.
+export const apiErrorResponseSchema = z.object({
+    error: z.object({
+        code: z.string().min(1),
+        message: z.string().min(1),
+    }),
+});
+
+export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;

@@ -112,7 +112,11 @@ export default function DoctorProfile() {
                         className="size-[18px]"
                         aria-hidden="true"
                     >
-                        <path d="M11 6 5 12l6 6M5 12h14" strokeLinecap="round" strokeLinejoin="round" />
+                        <path
+                            d="M11 6 5 12l6 6M5 12h14"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                        />
                     </svg>
                     Doctor directory
                 </Link>

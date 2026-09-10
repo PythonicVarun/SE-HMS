@@ -423,8 +423,8 @@ export default function Home() {
                                 </h2>
                             </div>
                             <p className="max-w-sm text-sm leading-6 text-fg-muted">
-                                A synthetic snapshot — this demo has no live database yet, so
-                                these numbers are illustrative, not real-time.
+                                A synthetic snapshot — this demo has no live database yet, so these
+                                numbers are illustrative, not real-time.
                             </p>
                         </div>
 
