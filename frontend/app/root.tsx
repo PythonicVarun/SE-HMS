@@ -7,7 +7,6 @@ import {
     ScrollRestoration,
 } from "react-router";
 import type { Route } from "./+types/root";
-import { ThemeToggle } from "./components/theme-toggle";
 import { themeInitScript } from "./lib/theme";
 import "./app.css";
 
@@ -39,10 +38,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
             </head>
             <body>
                 {children}
-                {/* Temporary home for the toggle. Move it into the header when one exists. */}
-                <div className="fixed top-4 right-4 z-50">
-                    <ThemeToggle />
-                </div>
                 <ScrollRestoration />
                 <Scripts />
             </body>

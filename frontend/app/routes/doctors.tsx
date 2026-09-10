@@ -1,268 +1,460 @@
+```tsx
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
-import { departments, doctors, type Doctor } from "../lib/doctors";
+
+import { SiteFooter } from "../components/site-footer";
+import { SiteHeader } from "../components/site-header";
+import { formatMinorCurrency, initials } from "../lib/format";
+import {
+    type Doctor,
+    departmentForDoctor,
+    departments,
+    doctors,
+    specialisationById,
+} from "../lib/placeholder-data";
 import type { Route } from "./+types/doctors";
-
-const pageSize = 6;
-
-type SortOption = "name" | "rating" | "experience" | "fee";
-
-const sortLabels: Record<SortOption, string> = {
-    name: "Name",
-    rating: "Highest rated",
-    experience: "Most experience",
-    fee: "Lowest consultation fee",
-};
 
 export function meta(_args: Route.MetaArgs) {
     return [
         { title: "Doctors | HMS" },
-        { name: "description", content: "Find the right doctor at HMS." },
+        {
+            name: "description",
+            content:
+                "Search the HMS doctor directory by name, department and availability.",
+        },
     ];
 }
 
-function compareDoctors(first: Doctor, second: Doctor, sort: SortOption): number {
-    if (sort === "rating") return second.rating - first.rating;
-    if (sort === "experience") return second.experience - first.experience;
-    if (sort === "fee") return first.fee - second.fee;
-    return first.name.localeCompare(second.name);
+type SortKey = "name" | "experience" | "fee";
+
+const sortOptions: { value: SortKey; label: string }[] = [
+    { value: "name", label: "Name (A–Z)" },
+    { value: "experience", label: "Experience (most first)" },
+    { value: "fee", label: "Consultation fee (lowest first)" },
+];
+
+const PAGE_SIZE = 6;
+
+function sortDoctors(list: Doctor[], sort: SortKey): Doctor[] {
+    const copy = [...list];
+
+    if (sort === "experience") {
+        return copy.sort((a, b) => b.yearsExperience - a.yearsExperience);
+    }
+
+    if (sort === "fee") {
+        return copy.sort(
+            (a, b) =>
+                a.consultationFeeMinor - b.consultationFeeMinor,
+        );
+    }
+
+    return copy.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function updatePage(searchParams: URLSearchParams, page: number): URLSearchParams {
-    const next = new URLSearchParams(searchParams);
-    if (page <= 1) next.delete("page");
-    else next.set("page", String(page));
-    return next;
+function Search() {
+    return (
+        <svg
+            className="pointer-events-none absolute left-3 top-1/2 size-[18px] -translate-y-1/2 text-fg-subtle"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+        >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.2-3.2" />
+        </svg>
+    );
+}
+
+function statusBadge(status: Doctor["status"]) {
+    if (status === "ACTIVE") {
+        return (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-medium text-success-soft-fg ring-1 ring-inset ring-success-line">
+                Accepting patients
+            </span>
+        );
+    }
+
+    if (status === "ON_LEAVE") {
+        return (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-medium text-warning-soft-fg ring-1 ring-inset ring-warning-line">
+                On leave
+            </span>
+        );
+    }
+
+    return (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-0.5 text-xs font-medium text-fg-subtle">
+            Not available
+        </span>
+    );
 }
 
 export default function Doctors() {
     const [searchParams, setSearchParams] = useSearchParams();
-    const query = searchParams.get("q")?.trim() ?? "";
-    const department = searchParams.get("department") ?? "";
-    const sort = (searchParams.get("sort") as SortOption) || "name";
-    const requestedPage = Number(searchParams.get("page") ?? "1");
 
-    const filteredDoctors = doctors
-        .filter((doctor) => {
-            const searchText =
-                `${doctor.name} ${doctor.speciality} ${doctor.department}`.toLowerCase();
-            return (
-                searchText.includes(query.toLowerCase()) &&
-                (department === "" || doctor.department === department)
-            );
-        })
-        .sort((first, second) => compareDoctors(first, second, sort));
-    const pageCount = Math.max(1, Math.ceil(filteredDoctors.length / pageSize));
-    const page = Math.min(Math.max(requestedPage || 1, 1), pageCount);
-    const visibleDoctors = filteredDoctors.slice((page - 1) * pageSize, page * pageSize);
+    const query = searchParams.get("q") ?? "";
+    const departmentId = searchParams.get("department") ?? "";
+    const sort = (searchParams.get("sort") as SortKey) || "name";
+    const page = Math.max(
+        1,
+        Number.parseInt(searchParams.get("page") ?? "1", 10) || 1,
+    );
 
-    const setFilter = (key: string, value: string) => {
+    const filteredDoctors = useMemo(() => {
+        const normalizedQuery = query.trim().toLowerCase();
+
+        const filtered = doctors.filter((doctor) => {
+            const department = departmentForDoctor(doctor);
+
+            const matchesSearch =
+                !normalizedQuery ||
+                doctor.name.toLowerCase().includes(normalizedQuery) ||
+                department?.name.toLowerCase().includes(normalizedQuery);
+
+            const matchesDepartment =
+                !departmentId ||
+                String(department?.id) === departmentId;
+
+            return matchesSearch && matchesDepartment;
+        });
+
+        return sortDoctors(filtered, sort);
+    }, [query, departmentId, sort]);
+
+    const totalPages = Math.max(
+        1,
+        Math.ceil(filteredDoctors.length / PAGE_SIZE),
+    );
+
+    const currentPage = Math.min(page, totalPages);
+
+    const paginatedDoctors = filteredDoctors.slice(
+        (currentPage - 1) * PAGE_SIZE,
+        currentPage * PAGE_SIZE,
+    );
+
+    function updateParams(
+        updates: Record<string, string | null>,
+    ) {
         const next = new URLSearchParams(searchParams);
-        if (value) next.set(key, value);
-        else next.delete(key);
-        next.delete("page");
-        setSearchParams(next);
-    };
 
-    const clearFilters = () => setSearchParams(new URLSearchParams());
+        Object.entries(updates).forEach(([key, value]) => {
+            if (!value) {
+                next.delete(key);
+            } else {
+                next.set(key, value);
+            }
+        });
+
+        if (updates.q !== undefined || updates.department !== undefined) {
+            next.delete("page");
+        }
+
+        setSearchParams(next);
+    }
 
     return (
-        <main className="min-h-screen bg-canvas px-4 py-12 text-fg sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-6xl">
-                <header className="max-w-2xl">
-                    <Link className="text-sm text-primary-soft-fg hover:underline" to="/">
-                        Back to home
-                    </Link>
-                    <p className="mt-10 text-xs font-medium uppercase tracking-[0.16em] text-primary-soft-fg">
-                        HMS care team
+        <div className="min-h-screen bg-canvas text-fg">
+            <SiteHeader />
+
+            <main className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+                <div className="max-w-2xl">
+                    <p className="text-sm font-medium text-primary">
+                        HMS
                     </p>
-                    <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">
-                        Find the right doctor for your visit.
+
+                    <h1 className="mt-2 text-3xl font-semibold tracking-tight text-fg">
+                        Find a doctor
                     </h1>
-                    <p className="mt-4 text-sm leading-6 text-fg-muted">
-                        Search by name or speciality, then compare experience, ratings, and fees.
+
+                    <p className="mt-2 text-sm leading-6 text-fg-muted">
+                        Search our doctor directory by name or department,
+                        then compare experience and consultation fees.
                     </p>
-                </header>
+                </div>
 
                 <section
-                    className="mt-10 rounded-xl border border-line bg-surface p-4 shadow-xs sm:p-5"
-                    aria-label="Doctor search and filters"
+                    className="mt-8 rounded-xl border border-line bg-surface p-4 shadow-xs"
+                    aria-label="Doctor directory filters"
                 >
-                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px_220px_auto] lg:items-end">
-                        <div>
-                            <label className="text-sm font-medium text-fg" htmlFor="doctor-search">
+                    <div className="grid gap-3 md:grid-cols-[1fr_220px_220px]">
+                        <label className="relative block">
+                            <span className="sr-only">
                                 Search doctors
-                            </label>
+                            </span>
+
+                            <Search />
+
                             <input
-                                id="doctor-search"
-                                className="mt-2 h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-focus focus:ring-2 focus:ring-focus/30"
-                                placeholder="Name, speciality, or department"
                                 type="search"
                                 value={query}
-                                onChange={(event) => setFilter("q", event.target.value)}
+                                onChange={(event) =>
+                                    updateParams({
+                                        q: event.target.value,
+                                    })
+                                }
+                                placeholder="Search by doctor or department"
+                                className="h-10 w-full rounded-lg border border-line bg-canvas pl-10 pr-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary focus:ring-2 focus:ring-primary/20"
                             />
-                        </div>
-                        <div>
-                            <label
-                                className="text-sm font-medium text-fg"
-                                htmlFor="doctor-department"
-                            >
-                                Department
-                            </label>
+                        </label>
+
+                        <label>
+                            <span className="sr-only">
+                                Filter by department
+                            </span>
+
                             <select
-                                id="doctor-department"
-                                className="mt-2 h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-focus focus:ring-2 focus:ring-focus/30"
-                                value={department}
-                                onChange={(event) => setFilter("department", event.target.value)}
+                                value={departmentId}
+                                onChange={(event) =>
+                                    updateParams({
+                                        department:
+                                            event.target.value,
+                                    })
+                                }
+                                className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                             >
-                                <option value="">All departments</option>
-                                {departments.map((name) => (
-                                    <option key={name} value={name}>
-                                        {name}
+                                <option value="">
+                                    All departments
+                                </option>
+
+                                {departments.map((department) => (
+                                    <option
+                                        key={department.id}
+                                        value={String(department.id)}
+                                    >
+                                        {department.name}
                                     </option>
                                 ))}
                             </select>
-                        </div>
-                        <div>
-                            <label className="text-sm font-medium text-fg" htmlFor="doctor-sort">
-                                Sort by
-                            </label>
+                        </label>
+
+                        <label>
+                            <span className="sr-only">
+                                Sort doctors
+                            </span>
+
                             <select
-                                id="doctor-sort"
-                                className="mt-2 h-11 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg outline-none focus:border-focus focus:ring-2 focus:ring-focus/30"
-                                value={sortLabels[sort] ? sort : "name"}
-                                onChange={(event) => setFilter("sort", event.target.value)}
+                                value={sort}
+                                onChange={(event) =>
+                                    updateParams({
+                                        sort: event.target.value,
+                                    })
+                                }
+                                className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                             >
-                                {Object.entries(sortLabels).map(([value, label]) => (
-                                    <option key={value} value={value}>
-                                        {label}
+                                {sortOptions.map((option) => (
+                                    <option
+                                        key={option.value}
+                                        value={option.value}
+                                    >
+                                        {option.label}
                                     </option>
                                 ))}
                             </select>
-                        </div>
-                        <button
-                            className="h-11 rounded-lg border border-line-strong px-4 text-sm font-medium text-fg transition-colors hover:bg-surface-hover"
-                            type="button"
-                            onClick={clearFilters}
-                        >
-                            Clear filters
-                        </button>
+                        </label>
                     </div>
                 </section>
 
-                <div className="mt-8 flex items-center justify-between gap-4">
+                <div className="mt-6 flex items-center justify-between gap-4">
                     <p className="text-sm text-fg-muted">
-                        <span className="font-medium text-fg">{filteredDoctors.length}</span>{" "}
-                        {filteredDoctors.length === 1 ? "doctor" : "doctors"} available
+                        {filteredDoctors.length}{" "}
+                        {filteredDoctors.length === 1
+                            ? "doctor"
+                            : "doctors"}{" "}
+                        found
                     </p>
-                    {pageCount > 1 && (
-                        <p className="text-sm text-fg-subtle">
-                            Page {page} of {pageCount}
-                        </p>
-                    )}
+
+                    {query || departmentId ? (
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setSearchParams(
+                                    new URLSearchParams(),
+                                )
+                            }
+                            className="text-sm font-medium text-primary hover:text-primary-hover"
+                        >
+                            Clear filters
+                        </button>
+                    ) : null}
                 </div>
 
-                {visibleDoctors.length > 0 ? (
-                    <ul className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                        {visibleDoctors.map((doctor) => (
-                            <li key={doctor.id}>
-                                <article className="flex h-full flex-col rounded-xl border border-line bg-surface p-5 shadow-xs transition-transform duration-150 hover:-translate-y-1 hover:shadow-sm">
-                                    <div className="flex items-start justify-between gap-4">
-                                        <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary-soft-fg">
-                                            {doctor.initials}
-                                        </div>
-                                        <span className="rounded-full bg-success-soft px-2.5 py-1 text-xs font-medium text-success-soft-fg">
-                                            Available
-                                        </span>
-                                    </div>
-                                    <h2 className="mt-5 text-lg font-semibold text-fg">
-                                        {doctor.name}
-                                    </h2>
-                                    <p className="mt-1 text-sm text-primary-soft-fg">
-                                        {doctor.speciality}
-                                    </p>
-                                    <p className="mt-3 text-sm leading-6 text-fg-muted">
-                                        {doctor.qualifications}
-                                    </p>
-                                    <div className="mt-5 flex items-center gap-4 border-t border-line pt-4 text-xs text-fg-subtle">
-                                        <span>{doctor.experience} years experience</span>
-                                        <span>{doctor.rating} rating</span>
-                                    </div>
-                                    <div className="mt-5 flex items-center justify-between gap-3">
-                                        <span className="text-sm font-medium text-fg">
-                                            Rs {doctor.fee} consultation
-                                        </span>
-                                        <Link
-                                            className="inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg transition-colors hover:bg-primary-hover"
-                                            to={`/doctors/${doctor.id}`}
-                                        >
-                                            View profile
-                                        </Link>
-                                    </div>
-                                </article>
-                            </li>
-                        ))}
-                    </ul>
-                ) : (
-                    <div className="mt-4 rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center">
-                        <h2 className="text-lg font-semibold text-fg">
-                            No doctors match those filters.
+                {paginatedDoctors.length === 0 ? (
+                    <section className="mt-6 rounded-xl border border-line bg-surface px-6 py-16 text-center shadow-xs">
+                        <h2 className="text-base font-semibold text-fg">
+                            No doctors found
                         </h2>
-                        <p className="mt-2 text-sm text-fg-muted">
-                            Try a broader search or clear the filters.
+
+                        <p className="mt-1 text-sm text-fg-muted">
+                            Try a different name or department.
                         </p>
+
                         <button
-                            className="mt-5 h-10 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg hover:bg-primary-hover"
                             type="button"
-                            onClick={clearFilters}
+                            onClick={() =>
+                                setSearchParams(
+                                    new URLSearchParams(),
+                                )
+                            }
+                            className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs hover:bg-primary-hover"
                         >
-                            Show all doctors
+                            Reset search
                         </button>
+                    </section>
+                ) : (
+                    <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {paginatedDoctors.map((doctor) => {
+                            const department =
+                                departmentForDoctor(doctor);
+
+                            const specialisation =
+                                specialisationById(
+                                    doctor.specialisationId,
+                                );
+
+                            return (
+                                <article
+                                    key={doctor.id}
+                                    className="flex flex-col rounded-xl border border-line bg-surface p-5 shadow-xs transition-shadow hover:shadow-sm"
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <div className="flex items-center gap-3">
+                                            <span
+                                                className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-medium text-primary-soft-fg"
+                                                title={doctor.name}
+                                            >
+                                                {initials(
+                                                    doctor.name,
+                                                )}
+                                            </span>
+
+                                            <div>
+                                                <h2 className="font-semibold text-fg">
+                                                    {doctor.name}
+                                                </h2>
+
+                                                <p className="mt-0.5 text-sm text-fg-muted">
+                                                    {
+                                                        specialisation?.name
+                                                    }
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        {statusBadge(
+                                            doctor.status,
+                                        )}
+                                    </div>
+
+                                    <div className="mt-5 space-y-2 text-sm">
+                                        <div className="flex justify-between gap-4">
+                                            <span className="text-fg-subtle">
+                                                Department
+                                            </span>
+
+                                            <span className="text-right text-fg">
+                                                {
+                                                    department?.name
+                                                }
+                                            </span>
+                                        </div>
+
+                                        <div className="flex justify-between gap-4">
+                                            <span className="text-fg-subtle">
+                                                Experience
+                                            </span>
+
+                                            <span className="text-fg">
+                                                {
+                                                    doctor.yearsExperience
+                                                }{" "}
+                                                years
+                                            </span>
+                                        </div>
+
+                                        <div className="flex justify-between gap-4">
+                                            <span className="text-fg-subtle">
+                                                Consultation
+                                            </span>
+
+                                            <span className="tabular-nums text-fg">
+                                                {formatMinorCurrency(
+                                                    doctor.consultationFeeMinor,
+                                                )}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="mt-5 flex-1">
+                                        <p className="line-clamp-3 text-sm leading-6 text-fg-muted">
+                                            {doctor.bio}
+                                        </p>
+                                    </div>
+
+                                    <Link
+                                        to={`/doctors/${doctor.id}`}
+                                        className="mt-5 inline-flex h-10 items-center justify-center rounded-lg border border-line bg-canvas px-4 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken"
+                                    >
+                                        View profile
+                                    </Link>
+                                </article>
+                            );
+                        })}
                     </div>
                 )}
 
-                {pageCount > 1 && (
+                {totalPages > 1 && (
                     <nav
                         className="mt-8 flex items-center justify-center gap-2"
-                        aria-label="Doctor pages"
+                        aria-label="Doctor directory pagination"
                     >
                         <button
-                            className="h-10 rounded-lg border border-line-strong px-3 text-sm text-fg disabled:cursor-not-allowed disabled:opacity-40"
                             type="button"
-                            disabled={page === 1}
-                            onClick={() => setSearchParams(updatePage(searchParams, page - 1))}
+                            disabled={currentPage <= 1}
+                            onClick={() =>
+                                updateParams({
+                                    page:
+                                        currentPage > 2
+                                            ? String(
+                                                  currentPage - 1,
+                                              )
+                                            : null,
+                                })
+                            }
+                            className="h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken disabled:pointer-events-none disabled:opacity-40"
                         >
                             Previous
                         </button>
-                        {Array.from({ length: pageCount }, (_, index) => index + 1).map(
-                            (pageNumber) => (
-                                <button
-                                    key={pageNumber}
-                                    className={`size-10 rounded-lg text-sm font-medium ${
-                                        pageNumber === page
-                                            ? "bg-primary text-primary-fg"
-                                            : "border border-line-strong text-fg hover:bg-surface-hover"
-                                    }`}
-                                    type="button"
-                                    aria-current={pageNumber === page ? "page" : undefined}
-                                    onClick={() =>
-                                        setSearchParams(updatePage(searchParams, pageNumber))
-                                    }
-                                >
-                                    {pageNumber}
-                                </button>
-                            ),
-                        )}
+
+                        <span className="px-3 text-sm text-fg-muted">
+                            Page {currentPage} of {totalPages}
+                        </span>
+
                         <button
-                            className="h-10 rounded-lg border border-line-strong px-3 text-sm text-fg disabled:cursor-not-allowed disabled:opacity-40"
                             type="button"
-                            disabled={page === pageCount}
-                            onClick={() => setSearchParams(updatePage(searchParams, page + 1))}
+                            disabled={currentPage >= totalPages}
+                            onClick={() =>
+                                updateParams({
+                                    page: String(
+                                        currentPage + 1,
+                                    ),
+                                })
+                            }
+                            className="h-9 rounded-lg border border-line bg-surface px-3 text-sm font-medium text-fg transition-colors hover:bg-surface-sunken disabled:pointer-events-none disabled:opacity-40"
                         >
                             Next
                         </button>
                     </nav>
                 )}
-            </div>
-        </main>
+            </main>
+
+            <SiteFooter />
+        </div>
     );
 }
+```

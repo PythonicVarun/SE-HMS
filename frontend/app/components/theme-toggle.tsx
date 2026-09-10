@@ -25,7 +25,7 @@ export function ThemeToggle({ className = "" }: ThemeToggleProps) {
             onClick={onClick}
             aria-label="Switch between the light and dark theme"
             title="Switch theme"
-            className={`relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface text-fg-muted shadow-xs transition-colors hover:border-line-strong hover:text-fg ${className}`}
+            className={`theme-toggle-button relative inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-surface text-fg-muted shadow-xs transition-colors hover:border-line-strong hover:text-fg ${className}`}
         >
             <svg
                 className={`${iconBase} rotate-90 scale-0 opacity-0 light:rotate-0 light:scale-100 light:opacity-100`}

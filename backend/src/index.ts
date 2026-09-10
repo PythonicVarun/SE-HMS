@@ -1,5 +1,7 @@
 import "dotenv/config";
 import { createApp } from "./app.js";
+import { loadAuthConfig } from "./auth/config.js";
+import { createPrismaClient } from "./db.js";
 
 const DEFAULT_PORT = 4000;
 
@@ -18,6 +20,10 @@ const parsePort = (value: string | undefined): number => {
 
 const port = parsePort(process.env.PORT);
 
-createApp().listen(port, (): void => {
+// Both read the environment and throw if it is not there, so a missing secret or
+// database URL stops the process here rather than on somebody's first login.
+const app = createApp({ prisma: createPrismaClient(), authConfig: loadAuthConfig() });
+
+app.listen(port, (): void => {
     console.log(`HMS API listening on http://localhost:${port}`);
 });

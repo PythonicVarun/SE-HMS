@@ -109,6 +109,7 @@
     --shadow-md: 0 2px 4px -2px var(--tint-shadow-b), 0 6px 12px -3px var(--tint-shadow-a);
     --shadow-lg: 0 4px 8px -4px var(--tint-shadow-b), 0 16px 32px -8px var(--tint-shadow-a);
     --shadow-xl: 0 8px 16px -8px var(--tint-shadow-b), 0 32px 64px -16px var(--tint-shadow-a);
+    --shadow-glow-success: 0 0 6px var(--color-success-400), 0 0 14px var(--color-success-600);
 
     --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
     --ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);
@@ -344,18 +345,43 @@ html.light-theme {
     }
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
+::view-transition-group(hms-theme-out) {
+    animation: none;
+    z-index: 1;
+}
+
+::view-transition-old(hms-theme-out) {
     animation: none;
     mix-blend-mode: normal;
 }
 
-::view-transition-new(root) {
-    z-index: 9999;
+::view-transition-group(hms-theme-in) {
+    z-index: 2;
+    left: calc(var(--reveal-x) - var(--reveal-radius));
+    top: calc(var(--reveal-y) - var(--reveal-radius));
+    width: calc(var(--reveal-radius) * 2);
+    height: calc(var(--reveal-radius) * 2);
+    border-radius: 50%;
+    overflow: hidden;
+    transform-origin: 50% 50%;
+    will-change: transform;
+    animation: theme-reveal-window 650ms linear both;
 }
 
-::view-transition-old(root) {
-    z-index: 1;
+::view-transition-new(hms-theme-in) {
+    position: absolute;
+    left: calc(var(--reveal-radius) - var(--reveal-x));
+    top: calc(var(--reveal-radius) - var(--reveal-y));
+    width: var(--reveal-viewport-width);
+    height: var(--reveal-viewport-height);
+    transform-origin: var(--reveal-x) var(--reveal-y);
+    mix-blend-mode: normal;
+    will-change: transform;
+    animation: theme-reveal-content 650ms linear both;
+}
+
+.theme-toggle-button {
+    touch-action: manipulation;
 }
 
 @media (prefers-reduced-motion: reduce) {

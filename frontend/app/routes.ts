@@ -1,9 +1,13 @@
 import { index, type RouteConfig, route } from "@react-router/dev/routes";
 
 export default [
-    index("routes/home.tsx"), // TODO: Remove this route when the home page is implemented
+    index("routes/home.tsx"),
     route("login", "routes/login.tsx"),
     route("register", "routes/register.tsx"),
+    route("dashboard", "routes/dashboard.tsx"),
+    route("about", "routes/about.tsx"),
+    route("contact", "routes/contact.tsx"),
     route("doctors", "routes/doctors.tsx"),
     route("doctors/:doctorId", "routes/doctors.$doctorId.tsx"),
+    route("book-appointment", "routes/book-appointment.tsx"),
 ] satisfies RouteConfig;
