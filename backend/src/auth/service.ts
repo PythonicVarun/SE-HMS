@@ -94,7 +94,7 @@ const issueSession = async (
     const expiresAt = new Date(Date.now() + config.refreshTokenTtlMs);
 
     await prisma.$transaction(async (tx) => {
-        const created = await tx.refreshTokens.create({
+        const created = await tx.refresh_tokens.create({
             data: { user_id: user.id, token_hash: refresh.hash, expires_at: expiresAt },
         });
 
@@ -102,7 +102,7 @@ const issueSession = async (
             return;
         }
 
-        const spent = await tx.refreshTokens.updateMany({
+        const spent = await tx.refresh_tokens.updateMany({
             where: { id: replaces, revoked_at: null },
             data: { revoked_at: new Date(), replaced_by_id: created.id },
         });
@@ -177,7 +177,7 @@ export const registerPatient = async (prisma: PrismaClient, input: RegisterPatie
 
     const passwordHash = await hashPassword(input.password);
 
-    return prisma.$transaction(async (tx: PrismaClient) => {
+    return prisma.$transaction(async (tx) => {
         /*
          * Create the user account first.
          *
