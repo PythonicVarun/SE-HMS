@@ -63,7 +63,7 @@ cd backend  && bun run dev                  # http://localhost:4000
 rebuild it with `bun run build:shared` from the root, or leave `bun run dev` running
 inside `shared/` to rebuild on save.
 
-The API currently answers on two routes and nothing more:
+The API answers on two routes of its own, plus the auth pair described below:
 
 ```bash
 curl localhost:4000/         # {"service":"hms-api","message":"Hello from the HMS API"}
@@ -145,6 +145,47 @@ Two things differ from Prisma 6, which most tutorials still describe:
 - `PrismaClient` is constructed with an adapter. See `backend/src/db.ts`. Swapping
   Postgres for SQLite in the test run is a change of adapter there, nothing else.
 
+### Authentication
+
+One login endpoint for all seven roles. Nothing in the request picks a role, the row in
+`users` decides, and the role comes back in the response.
+
+| Endpoint             | What it does                                     |
+| -------------------- | ------------------------------------------------ |
+| `POST /auth/login`   | Email and password in, access token and user out |
+| `POST /auth/refresh` | Spends the refresh cookie, issues a new pair     |
+
+```bash
+curl -i -c jar.txt localhost:4000/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"someone@example.invalid","password":"..."}'
+
+curl -b jar.txt -c jar.txt -X POST localhost:4000/auth/refresh
+```
+
+Passwords are Argon2id at OWASP's 19 MiB, two pass, one lane setting. The access token is
+a 15 minute HS256 JWT carrying an id and a role and nothing else, returned in the body for
+the client to keep in memory. The refresh token is 32 random bytes in an httpOnly,
+`SameSite=Strict` cookie scoped to `/auth`, good for 7 days, and only its sha256 reaches
+the database.
+
+Refresh rotates. Every call spends the token it was handed and writes a new one in the
+same transaction. A token that turns up twice revokes every session that user has, since
+a stolen cookie and a browser retry look identical from the server.
+
+`SameSite=Strict` means the API has to be served same-site as the frontend, behind a proxy
+if it is not already, or the browser will not send the cookie at all.
+
+`JWT_SECRET` is required and the process will not start without it. Copy it out of
+`backend/.env.example` and generate a real value with `openssl rand -base64 48`.
+
+Failures all look like `{"error":{"code":"...","message":"..."}}`. Codes so far:
+`VALIDATION_FAILED`, `INVALID_CREDENTIALS`, `ACCOUNT_INACTIVE`, `INVALID_REFRESH_TOKEN`,
+`INTERNAL_ERROR`.
+
+Logout, self-registration and the role-permission matrix are HMS-40 and HMS-39, not here
+yet.
+
 ### Formatting and linting
 
 [Biome](https://biomejs.dev/) handles both, for both packages, from one config at the
@@ -189,12 +230,12 @@ Current, as scaffolded:
 | Contracts | Zod 4 in `@hms/shared`                             |
 | Tooling   | Biome 2 for format and lint, Bun workspaces        |
 | Runtime   | Bun (dev), Node 24 (container)                     |
+| Auth      | JWT access + refresh, Argon2id hashing             |
 
 Planned for the backend, per Section 7 of the report:
 
 | Layer   | Choice                                 |
 | ------- | -------------------------------------- |
-| Auth    | JWT access + refresh, Argon2id hashing |
 | Testing | Vitest + Supertest                     |
 | Test DB | SQLite through a second Prisma adapter |
 

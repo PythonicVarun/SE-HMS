@@ -36,7 +36,9 @@ shared/      @hms/shared, Zod contracts imported by both tiers
    let it propagate.
 5. **Do not add a dependency** without a reason that is written down in the pull request. No
    UI component library, no icon package, no state library, no ORM change. The stack is
-   settled, see the table in `README.md`.
+   settled, see the table in `README.md`. When one is genuinely needed, take the latest
+   published version. If the latest clashes with something already installed, take the newest
+   version that does not, and name the clash in the pull request.
 6. **Never touch `.env` files.** Ask for the variable you need. `backend/.env.example` is the
    only env file that gets committed.
 7. **Patient data is synthetic, always.** Nothing resembling a real person goes into a seed,

@@ -15,15 +15,20 @@
     },
     "dependencies": {
         "@hms/shared": "workspace:*",
-        "@prisma/adapter-pg": "^7.9.1",
-        "@prisma/client": "^7.9.1",
+        "@prisma/adapter-pg": "^7.10.0",
+        "@prisma/client": "^7.10.0",
+        "argon2": "^0.45.1",
+        "cookie-parser": "^1.4.7",
         "dotenv": "^17.4.2",
-        "express": "^5.1.0"
+        "express": "^5.2.1",
+        "jsonwebtoken": "^9.0.3"
     },
     "devDependencies": {
-        "@types/express": "^5.0.0",
-        "@types/node": "^24",
-        "prisma": "^7.9.1",
+        "@types/cookie-parser": "^1.4.10",
+        "@types/express": "^5.0.6",
+        "@types/jsonwebtoken": "^9.0.10",
+        "@types/node": "^24.13.3",
+        "prisma": "^7.10.0",
         "typescript": "^5.9.3"
     }
 }
