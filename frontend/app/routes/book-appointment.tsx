@@ -4,9 +4,9 @@ import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { formatMinorCurrency, initials } from "../lib/format";
 import {
-    type Doctor,
     activeLeaveForDoctor,
     availabilityForDoctor,
+    type Doctor,
     departmentForDoctor,
     departments,
     doctors,
@@ -167,7 +167,10 @@ export default function BookAppointment() {
 
                         {departmentId !== null && (
                             <div className="mt-6 space-y-1.5">
-                                <label className="text-sm font-medium text-fg" htmlFor="specialisation">
+                                <label
+                                    className="text-sm font-medium text-fg"
+                                    htmlFor="specialisation"
+                                >
                                     Specialisation
                                 </label>
                                 <select
@@ -208,8 +211,8 @@ export default function BookAppointment() {
                         <h2 className="text-sm font-semibold text-fg">Choose a doctor</h2>
                         {availableDoctors.length === 0 ? (
                             <p className="mt-4 text-sm text-fg-muted">
-                                No doctors are currently accepting patients in this
-                                specialisation. Try another department.
+                                No doctors are currently accepting patients in this specialisation.
+                                Try another department.
                             </p>
                         ) : (
                             <div className="mt-4 space-y-3">
