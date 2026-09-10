@@ -52,7 +52,7 @@ export function BarChart({
     const barWidth = (width - paddingLeft * 2 - barGap * (data.length - 1)) / data.length;
 
     return (
-        <figure role="group" aria-label={title}>
+        <figure aria-label={title}>
             <svg
                 viewBox={`0 0 ${width} ${height}`}
                 className="h-auto w-full overflow-visible"
