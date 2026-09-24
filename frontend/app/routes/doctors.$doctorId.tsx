@@ -1,4 +1,5 @@
 import { Link, useParams } from "react-router";
+
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { dayOfWeekLabel, formatDate, formatMinorCurrency, initials } from "../lib/format";
@@ -13,8 +14,11 @@ import type { Route } from "./+types/doctors.$doctorId";
 
 export function meta({ params }: Route.MetaArgs) {
     const doctor = doctors.find((candidate) => String(candidate.id) === params.doctorId);
+
     return [
-        { title: doctor ? `${doctor.name} | HMS` : "Doctor not found | HMS" },
+        {
+            title: doctor ? `${doctor.name} | HMS` : "Doctor not found | HMS",
+        },
         {
             name: "description",
             content: doctor
@@ -47,6 +51,7 @@ function statusBadge(status: (typeof doctors)[number]["status"]) {
             </span>
         );
     }
+
     if (status === "ON_LEAVE") {
         return (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-warning-soft px-2.5 py-0.5 text-xs font-medium text-warning-soft-fg ring-1 ring-inset ring-warning-line">
@@ -54,6 +59,7 @@ function statusBadge(status: (typeof doctors)[number]["status"]) {
             </span>
         );
     }
+
     return (
         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-sunken px-2.5 py-0.5 text-xs font-medium text-fg-subtle">
             Not currently available
@@ -65,18 +71,23 @@ function NotFound() {
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
+
             <main className="mx-auto flex w-full max-w-2xl flex-col items-center px-4 py-24 text-center sm:px-6">
                 <p className="text-sm font-medium text-fg">Doctor not found</p>
+
                 <p className="mt-1 text-sm text-fg-muted">
                     This profile may have moved. Try the doctor directory instead.
                 </p>
+
                 <Link
                     to="/doctors"
                     className="mt-6 inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover"
                 >
-                    Back to directory <Arrow />
+                    Back to directory
+                    <Arrow />
                 </Link>
             </main>
+
             <SiteFooter />
         </div>
     );
@@ -84,6 +95,7 @@ function NotFound() {
 
 export default function DoctorProfile() {
     const params = useParams();
+
     const doctor = doctors.find((candidate) => String(candidate.id) === params.doctorId);
 
     if (!doctor) {
@@ -99,6 +111,7 @@ export default function DoctorProfile() {
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
+
             <main className="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
                 <Link
                     to="/doctors"
@@ -131,14 +144,18 @@ export default function DoctorProfile() {
                                 >
                                     {initials(doctor.name)}
                                 </span>
+
                                 <div>
                                     <h1 className="text-xl font-semibold tracking-tight text-fg">
                                         {doctor.name}
                                     </h1>
+
                                     <p className="text-sm text-fg-muted">{specialisation?.name}</p>
+
                                     <p className="text-xs text-fg-subtle">{department?.name}</p>
                                 </div>
                             </div>
+
                             {statusBadge(doctor.status)}
                         </div>
 
@@ -160,6 +177,7 @@ export default function DoctorProfile() {
                                     <circle cx="12" cy="12" r="9" />
                                     <path d="M12 10v5M12 7h.01" />
                                 </svg>
+
                                 <p>
                                     On leave from {formatDate(leave.startDate)} to{" "}
                                     {formatDate(leave.endDate)} ({leave.reason}). Booking reopens
@@ -177,28 +195,35 @@ export default function DoctorProfile() {
                                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
                                     Qualification
                                 </dt>
+
                                 <dd className="mt-1 text-sm text-fg">{doctor.qualification}</dd>
                             </div>
+
                             <div>
                                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
                                     Registration no.
                                 </dt>
+
                                 <dd className="mt-1 font-mono text-sm uppercase text-fg">
                                     {doctor.registrationNo}
                                 </dd>
                             </div>
+
                             <div>
                                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
                                     Experience
                                 </dt>
+
                                 <dd className="mt-1 text-sm text-fg">
                                     {doctor.yearsExperience} years
                                 </dd>
                             </div>
+
                             <div>
                                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
                                     Consultation fee
                                 </dt>
+
                                 <dd className="mt-1 tabular-nums text-sm text-fg">
                                     {formatMinorCurrency(doctor.consultationFeeMinor)}
                                 </dd>
@@ -209,6 +234,7 @@ export default function DoctorProfile() {
                     <aside className="space-y-6">
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
                             <h2 className="text-sm font-semibold text-fg">Weekly availability</h2>
+
                             {availability.length === 0 ? (
                                 <p className="mt-3 text-sm text-fg-muted">
                                     No recurring slots on file.
@@ -223,6 +249,7 @@ export default function DoctorProfile() {
                                             <span className="text-fg">
                                                 {dayOfWeekLabel(slot.dayOfWeek)}
                                             </span>
+
                                             <span className="font-mono text-xs text-fg-muted">
                                                 {slot.startTime}–{slot.endTime}
                                             </span>
@@ -234,11 +261,13 @@ export default function DoctorProfile() {
 
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
                             <h2 className="text-sm font-semibold text-fg">Book a visit</h2>
+
                             <p className="mt-2 text-sm text-fg-muted">
                                 {canBook
                                     ? "Pick an open slot and confirm your reason for the visit."
                                     : "This doctor isn't taking new bookings right now."}
                             </p>
+
                             <Link
                                 to={canBook ? `/book-appointment?doctor=${doctor.id}` : "#"}
                                 aria-disabled={!canBook}
@@ -248,12 +277,14 @@ export default function DoctorProfile() {
                                         : "pointer-events-none bg-primary text-primary-fg opacity-50"
                                 }`}
                             >
-                                Book appointment <Arrow />
+                                Book appointment
+                                <Arrow />
                             </Link>
                         </div>
                     </aside>
                 </div>
             </main>
+
             <SiteFooter />
         </div>
     );
