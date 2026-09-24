@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "@dotenvx/dotenvx/config";
 import { createApp } from "./app.js";
 import { loadAuthConfig } from "./auth/config.js";
 import { createPrismaClient } from "./db.js";

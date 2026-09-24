@@ -251,7 +251,7 @@ export default function DoctorProfile() {
                                             </span>
 
                                             <span className="font-mono text-xs text-fg-muted">
-                                                {slot.startTime}–{slot.endTime}
+                                                {slot.startTime}-{slot.endTime}
                                             </span>
                                         </li>
                                     ))}

@@ -60,7 +60,7 @@ export default function About() {
                         HMS General Hospital brings registration, appointments, consultation,
                         pharmacy, lab work, in-patient admission and billing onto a single platform.
                         This site is a demo environment built for a software engineering course
-                        project — every doctor, figure and record you see here is synthetic.
+                        project - every doctor, figure and record you see here is synthetic.
                     </p>
 
                     <div className="mt-10 grid gap-4 sm:grid-cols-3">
