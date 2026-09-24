@@ -77,7 +77,7 @@ export const setAccessToken = (token: string | null, expiresInSeconds?: number):
     if (token !== null && expiresInSeconds !== undefined) {
         // Buffer by 30 seconds to refresh before actual expiration
         tokenExpiresAt = Date.now() + Math.max(0, (expiresInSeconds - 30) * 1000);
-        storage.setItem(SESSION_TOKEN_KEY, JSON.stringify({token, tokenExpiresAt}));
+        storage.setItem(SESSION_TOKEN_KEY, JSON.stringify({ token, tokenExpiresAt }));
     } else {
         tokenExpiresAt = null;
     }
@@ -191,8 +191,8 @@ export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
             const session = {
                 accessToken: getAccessToken(),
                 tokenExpiresAt: tokenExpiresAt,
-                user: getSession()
-            }
+                user: getSession(),
+            };
             return authSessionResponseSchema.parse(session);
         }
 
