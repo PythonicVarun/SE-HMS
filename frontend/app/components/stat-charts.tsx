@@ -1,4 +1,4 @@
-// Small chart primitives built from inline SVG rather than a charting library — AGENTS.md rule
+// Small chart primitives built from inline SVG rather than a charting library - AGENTS.md rule
 // 5 asks for a written reason before any new dependency, and these are simple enough (a bar
 // chart, a stat card, a status breakdown) that hand-rolling them keeps the bundle unchanged.
 // Every value is also rendered as text per DESIGN.md section 11: colour is never the only

@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "@dotenvx/dotenvx/config";
 import { parseArgs } from "node:util";
 import { hashPassword } from "../auth/password.js";
 import { createPrismaClient } from "../db.js";
@@ -62,38 +62,18 @@ const resolveOptions = (): AdminOptions | null => {
         return null;
     }
 
-    const email =
-        values.email ??
-        positionals[0] ??
-        process.env.ADMIN_EMAIL ??
-        "admin@hospital.org";
+    const email = values.email ?? positionals[0] ?? process.env.ADMIN_EMAIL ?? "admin@hospital.org";
 
     const password =
-        values.password ??
-        positionals[1] ??
-        process.env.ADMIN_PASSWORD ??
-        "AdminPassword123!";
+        values.password ?? positionals[1] ?? process.env.ADMIN_PASSWORD ?? "AdminPassword123!";
 
-    const name =
-        values.name ??
-        positionals[2] ??
-        process.env.ADMIN_NAME ??
-        "Hospital Admin";
+    const name = values.name ?? positionals[2] ?? process.env.ADMIN_NAME ?? "Hospital Admin";
 
-    const employeeId =
-        values["employee-id"] ??
-        process.env.ADMIN_EMPLOYEE_ID ??
-        "ADM-0001";
+    const employeeId = values["employee-id"] ?? process.env.ADMIN_EMPLOYEE_ID ?? "ADM-0001";
 
-    const role = parseRole(
-        values.role ??
-        process.env.ADMIN_ROLE ??
-        "SUPER_ADMIN",
-    );
+    const role = parseRole(values.role ?? process.env.ADMIN_ROLE ?? "SUPER_ADMIN");
 
-    const designation =
-        values.designation ??
-        "System Administrator";
+    const designation = values.designation ?? "System Administrator";
 
     return { email, password, name, employeeId, role, designation };
 };
@@ -116,7 +96,9 @@ const run = async (): Promise<void> => {
     const prisma = createPrismaClient();
 
     try {
-        const existingUsers = await prisma.$queryRaw<Array<{ id: number; email: string; role: string }>>`
+        const existingUsers = await prisma.$queryRaw<
+            Array<{ id: number; email: string; role: string }>
+        >`
             SELECT id, email, role
             FROM users
             WHERE LOWER(email) = ${normalizedEmail}
@@ -181,6 +163,9 @@ const run = async (): Promise<void> => {
 };
 
 run().catch((error: unknown) => {
-    console.error("Failed to create admin account:", error instanceof Error ? error.message : error);
+    console.error(
+        "Failed to create admin account:",
+        error instanceof Error ? error.message : error,
+    );
     process.exit(1);
 });

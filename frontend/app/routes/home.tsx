@@ -330,7 +330,7 @@ export default function Home() {
                                     <span className="text-primary-soft-fg">connected.</span>
                                 </h1>
                                 <p className="mt-6 max-w-prose text-base leading-7 text-fg-muted">
-                                    HMS brings your hospital’s people, patients and processes into
+                                    HMS brings your hospital's people, patients and processes into
                                     one clear workspace, so every handoff feels informed and every
                                     day runs with less friction.
                                 </p>
@@ -423,7 +423,7 @@ export default function Home() {
                                 </h2>
                             </div>
                             <p className="max-w-sm text-sm leading-6 text-fg-muted">
-                                A synthetic snapshot — this demo has no live database yet, so these
+                                A synthetic snapshot - this demo has no live database yet, so these
                                 numbers are illustrative, not real-time.
                             </p>
                         </div>

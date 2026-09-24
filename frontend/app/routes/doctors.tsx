@@ -26,7 +26,7 @@ export function meta(_args: Route.MetaArgs) {
 type SortKey = "name" | "experience" | "fee";
 
 const sortOptions: { value: SortKey; label: string }[] = [
-    { value: "name", label: "Name (A–Z)" },
+    { value: "name", label: "Name (A-Z)" },
     { value: "experience", label: "Experience (most first)" },
     { value: "fee", label: "Consultation fee (lowest first)" },
 ];
