@@ -1,7 +1,7 @@
 .DS_Store
-.env
 /node_modules/
 /dist/
+.env.keys
 
 # Prisma client is generated; run `bun run db:generate`
 /src/generated/

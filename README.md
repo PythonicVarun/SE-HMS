@@ -119,8 +119,18 @@ well as by Node.
 Prisma 7 with PostgreSQL. The schema is bare on purpose: a generator and a datasource,
 no entities. Models come from Section 8 of the report.
 
-Copy `backend/.env.example` to `backend/.env` and point `DATABASE_URL` at a Postgres
-instance. `.env` is gitignored and must stay that way.
+The backend environment is committed as a dotenvx-encrypted `backend/.env`. To run it,
+install dependencies and export the private key shared by the team:
+
+```bash
+export DOTENV_PRIVATE_KEY="..."
+bun install
+```
+
+Keep `DOTENV_PRIVATE_KEY` out of git and your shell history. If you need a new local
+environment, copy `backend/.env.example` to `backend/.env` and run
+`bunx @dotenvx/dotenvx encrypt -f backend/.env`; share the generated private key through
+your team secret manager, never through the repository.
 
 ```bash
 cd backend

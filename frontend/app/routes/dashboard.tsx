@@ -104,7 +104,7 @@ export default function Dashboard() {
                     <p className="text-sm font-medium text-fg">Session active</p>
                     <p className="mx-auto mt-2 max-w-md text-sm text-fg-muted">
                         {roleWelcome[session.role]} The role-specific screens haven't been built yet
-                        — this page confirms sign-in is working.
+                        - this page confirms sign-in is working.
                     </p>
                     <Link
                         to="/doctors"

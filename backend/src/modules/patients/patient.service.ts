@@ -30,7 +30,7 @@ export async function createPatient(prisma: PrismaClient, input: CreatePatientIn
          * before creating the record.
          *
          * We therefore use a temporary unique MRN, obtain the generated ID,
-         * generate the real MRN, and update the record — all inside the same
+         * generate the real MRN, and update the record - all inside the same
          * transaction.
          */
         const temporaryMrn = `TEMP-${randomUUID()}`;

@@ -9,7 +9,7 @@ export type DaySlots = {
 
 const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
-/** `doctor_availability.day_of_week` is 1 (Monday) through 7 (Sunday). `Date#getDay` is 0–6, Sunday first. */
+/** `doctor_availability.day_of_week` is 1 (Monday) through 7 (Sunday). `Date#getDay` is 0-6, Sunday first. */
 function schemaDayOfWeek(date: Date): number {
     const jsDay = date.getDay();
     return jsDay === 0 ? 7 : jsDay;
