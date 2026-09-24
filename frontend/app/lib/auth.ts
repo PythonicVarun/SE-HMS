@@ -35,23 +35,49 @@ export class AuthApiError extends Error {
 }
 
 const SESSION_STORAGE_KEY = "hms-session";
+const SESSION_TOKEN_KEY = "hms-token";
 
 let inMemoryAccessToken: string | null = null;
 let tokenExpiresAt: number | null = null;
 
+export const isTokenExpired = (): boolean => {
+    return tokenExpiresAt !== null && Date.now() >= tokenExpiresAt;
+};
+
 export const getAccessToken = (): string | null => {
+    const storage = readStorage();
+    if (!storage) {
+        return null;
+    }
     if (tokenExpiresAt !== null && Date.now() >= tokenExpiresAt) {
         inMemoryAccessToken = null;
         tokenExpiresAt = null;
     }
+    const raw = storage.getItem(SESSION_TOKEN_KEY);
+    if (raw) {
+        const { token, tokenExpiresAt: _tokenExpiresAt } = JSON.parse(raw);
+        if (Date.now() >= _tokenExpiresAt) {
+            inMemoryAccessToken = null;
+            tokenExpiresAt = null;
+            storage.removeItem(SESSION_TOKEN_KEY);
+        } else {
+            inMemoryAccessToken = token;
+            tokenExpiresAt = _tokenExpiresAt;
+        }
+    }
     return inMemoryAccessToken;
 };
 
-export const setAccessToken = (token: string | null, expiresInSeconds?: number): void => {
+export const setAccessToken = (token: string | null, expiresInSeconds?: number): void | null => {
+    const storage = readStorage();
+    if (!storage) {
+        return null;
+    }
     inMemoryAccessToken = token;
     if (token !== null && expiresInSeconds !== undefined) {
         // Buffer by 30 seconds to refresh before actual expiration
         tokenExpiresAt = Date.now() + Math.max(0, (expiresInSeconds - 30) * 1000);
+        storage.setItem(SESSION_TOKEN_KEY, JSON.stringify({ token, tokenExpiresAt }));
     } else {
         tokenExpiresAt = null;
     }
@@ -144,8 +170,12 @@ export const login = async (input: LoginRequest): Promise<AuthSessionResponse> =
     const data: unknown = await response.json();
     const sessionResponse = authSessionResponseSchema.parse(data);
 
+    console.log(sessionResponse);
+    // debugger;
+
     setAccessToken(sessionResponse.accessToken, sessionResponse.expiresIn);
     saveSession(sessionResponse.user);
+    // debugger;
 
     return sessionResponse;
 };
@@ -157,6 +187,15 @@ export const signIn = async (email: string, password: string): Promise<Session> 
 
 export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
     try {
+        if (!isTokenExpired()) {
+            const session = {
+                accessToken: getAccessToken(),
+                tokenExpiresAt: tokenExpiresAt,
+                user: getSession(),
+            };
+            return authSessionResponseSchema.parse(session);
+        }
+
         const response = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
             method: "POST",
             credentials: "include",
