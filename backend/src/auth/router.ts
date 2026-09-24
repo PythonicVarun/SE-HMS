@@ -1,9 +1,9 @@
-import { type AuthSessionResponse, loginRequestSchema } from "@hms/shared";
+import { type AuthSessionResponse, loginRequestSchema, registerRequestSchema } from "@hms/shared";
 import { type CookieOptions, type Request, type Response, Router } from "express";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { type AuthConfig, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from "./config.js";
-import { AuthError, type IssuedSession, login, refreshSession } from "./service.js";
+import { AuthError, type IssuedSession, login, refreshSession, register } from "./service.js";
 
 /**
  * Scoped to /auth so the cookie is not attached to every other API call, and
@@ -38,6 +38,18 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
         }
 
         sendSession(res, config, await login(prisma, config, parsed.data));
+    });
+
+    router.post("/register", async (req: Request, res: Response): Promise<void> => {
+        const parsed = registerRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            // The first issue is usually the one the person needs to act on. The
+            // fields are simple enough that a second error rarely hides behind it.
+            const message = parsed.error.issues[0]?.message ?? "Check the details you entered";
+            throw new HttpError(400, "VALIDATION_FAILED", message);
+        }
+
+        sendSession(res, config, await register(prisma, config, parsed.data));
     });
 
     router.post("/refresh", async (req: Request, res: Response): Promise<void> => {

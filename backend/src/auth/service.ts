@@ -1,11 +1,16 @@
-import type { AuthSessionResponse, LoginRequest, UserRole } from "@hms/shared";
-import type { PrismaClient, user_status } from "../generated/prisma/client.js";
+import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserRole } from "@hms/shared";
+import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
+import { createPatientRecord } from "../modules/patients/index.js";
 import type { AuthConfig } from "./config.js";
-import { verifyAgainstDecoy, verifyPassword } from "./password.js";
+import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
 import { createRefreshToken, hashRefreshToken, signAccessToken } from "./tokens.js";
 
-export type AuthErrorCode = "INVALID_CREDENTIALS" | "ACCOUNT_INACTIVE" | "INVALID_REFRESH_TOKEN";
+export type AuthErrorCode =
+    | "INVALID_CREDENTIALS"
+    | "ACCOUNT_INACTIVE"
+    | "INVALID_REFRESH_TOKEN"
+    | "EMAIL_TAKEN";
 
 export class AuthError extends HttpError {
     constructor(code: AuthErrorCode, status: number, message: string) {
@@ -33,6 +38,7 @@ export interface IssuedSession {
 }
 
 const CREDENTIALS_MESSAGE = "Email or password is incorrect";
+const EMAIL_TAKEN_MESSAGE = "An account with this email address already exists";
 
 /**
  * The unique index on users is `LOWER(email)`, so the lookup has to be written the
@@ -134,6 +140,65 @@ export const login = async (
     }
 
     return issueSession(prisma, config, user);
+};
+
+/**
+ * Patient self-registration. Creates the login row (`users`) and the clinical
+ * record (`patients`) together in one transaction, so the app never ends up with
+ * one and not the other, then signs the new account in exactly like `login`
+ * would. Always PATIENT: nobody registers themselves into a staff role.
+ */
+export const register = async (
+    prisma: PrismaClient,
+    config: AuthConfig,
+    input: RegisterRequest,
+): Promise<IssuedSession> => {
+    // A friendly check up front. It is not atomic with the insert below, so it
+    // catches the common case fast without being the only thing standing between
+    // two concurrent signups and a duplicate account.
+    if ((await findUserByEmail(prisma, input.email)) !== undefined) {
+        throw new AuthError("EMAIL_TAKEN", 409, EMAIL_TAKEN_MESSAGE);
+    }
+
+    const passwordHash = await hashPassword(input.password);
+
+    let created: SessionUser;
+    try {
+        created = await prisma.$transaction(async (tx) => {
+            const user = await tx.users.create({
+                data: {
+                    name: input.name,
+                    email: input.email,
+                    password_hash: passwordHash,
+                    role: "PATIENT",
+                },
+            });
+
+            await createPatientRecord(tx, {
+                user_id: user.id,
+                name: input.name,
+                date_of_birth: new Date(input.date_of_birth),
+                gender: input.gender,
+                blood_group: input.blood_group,
+                phone: input.phone,
+                address: input.address,
+                emergency_contact: input.emergency_contact,
+                allergies: input.allergies,
+                chronic_conditions: input.chronic_conditions,
+            });
+
+            return user;
+        });
+    } catch (error) {
+        // The pre-check above lost the race: Postgres caught the same address on
+        // the unique index and Prisma reports it as P2002.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new AuthError("EMAIL_TAKEN", 409, EMAIL_TAKEN_MESSAGE);
+        }
+        throw error;
+    }
+
+    return issueSession(prisma, config, created);
 };
 
 /** Hands back a new pair and spends the old one. AUTH-4. */

@@ -1,6 +1,7 @@
+import type { BloodGroup, Gender } from "@hms/shared";
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { AuthApiError, signIn } from "../lib/auth";
+import { AuthApiError, bloodGroupLabels, genderLabels, signIn, signUp } from "../lib/auth";
 import { ThemeToggle } from "./theme-toggle";
 
 type AuthMode = "sign-in" | "sign-up";
@@ -14,6 +15,14 @@ type FormState = {
     email: string;
     password: string;
     confirmPassword: string;
+    dateOfBirth: string;
+    gender: Gender | "";
+    bloodGroup: BloodGroup | "";
+    phone: string;
+    address: string;
+    emergencyContact: string;
+    allergies: string;
+    chronicConditions: string;
 };
 
 type FormErrors = Partial<Record<keyof FormState, string>>;
@@ -23,7 +32,31 @@ const initialFormState: FormState = {
     email: "",
     password: "",
     confirmPassword: "",
+    dateOfBirth: "",
+    gender: "",
+    bloodGroup: "",
+    phone: "",
+    address: "",
+    emergencyContact: "",
+    allergies: "",
+    chronicConditions: "",
 };
+
+const GENDER_OPTIONS: Gender[] = ["MALE", "FEMALE", "OTHER"];
+const BLOOD_GROUP_OPTIONS: BloodGroup[] = [
+    "A_POSITIVE",
+    "A_NEGATIVE",
+    "B_POSITIVE",
+    "B_NEGATIVE",
+    "AB_POSITIVE",
+    "AB_NEGATIVE",
+    "O_POSITIVE",
+    "O_NEGATIVE",
+];
+
+// Nobody registering today was born in the future, and nobody alive is over 130.
+const MAX_PATIENT_AGE_YEARS = 130;
+const PHONE_PATTERN = /^[0-9+()\-\s]{7,20}$/;
 
 function HospitalMark(): React.ReactNode {
     return (
@@ -43,22 +76,55 @@ function HospitalMark(): React.ReactNode {
     );
 }
 
+function isNotFutureDate(value: string): boolean {
+    return new Date(value).getTime() <= Date.now();
+}
+
+function isPlausibleBirthDate(value: string): boolean {
+    const earliest = new Date();
+    earliest.setFullYear(earliest.getFullYear() - MAX_PATIENT_AGE_YEARS);
+    return new Date(value).getTime() >= earliest.getTime();
+}
+
 function validateForm(values: FormState, mode: AuthMode): FormErrors {
     const errors: FormErrors = {};
+    const isSignUp = mode === "sign-up";
 
-    if (mode === "sign-up" && values.name.trim().length < 2) {
+    if (isSignUp && values.name.trim().length < 2) {
         errors.name = "Enter your full name.";
     }
     if (!/^\S+@\S+\.\S+$/.test(values.email)) {
         errors.email = "Enter a valid email address.";
     }
-    if (mode === "sign-up" && values.password.length < 8) {
+    if (isSignUp && values.password.length < 8) {
         errors.password = "Password must be at least 8 characters.";
-    } else if (mode === "sign-in" && values.password.length === 0) {
+    } else if (isSignUp && !(/[A-Za-z]/.test(values.password) && /[0-9]/.test(values.password))) {
+        errors.password = "Password must contain a letter and a number.";
+    } else if (!isSignUp && values.password.length === 0) {
         errors.password = "Enter your password.";
     }
-    if (mode === "sign-up" && values.password !== values.confirmPassword) {
+    if (isSignUp && values.password !== values.confirmPassword) {
         errors.confirmPassword = "Passwords do not match.";
+    }
+
+    if (!isSignUp) {
+        return errors;
+    }
+
+    if (values.dateOfBirth.length === 0) {
+        errors.dateOfBirth = "Enter your date of birth.";
+    } else if (!isNotFutureDate(values.dateOfBirth)) {
+        errors.dateOfBirth = "Date of birth cannot be in the future.";
+    } else if (!isPlausibleBirthDate(values.dateOfBirth)) {
+        errors.dateOfBirth = "Enter a valid date of birth.";
+    }
+
+    if (values.gender === "") {
+        errors.gender = "Select a gender.";
+    }
+
+    if (!PHONE_PATTERN.test(values.phone)) {
+        errors.phone = "Enter a valid phone number.";
     }
 
     return errors;
@@ -72,10 +138,19 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
     const isSignUp = mode === "sign-up";
     const navigate = useNavigate();
 
-    const updateField = (field: keyof FormState, value: string): void => {
+    const updateField = <Field extends keyof FormState>(
+        field: Field,
+        value: FormState[Field],
+    ): void => {
         setValues((currentValues) => ({ ...currentValues, [field]: value }));
         setErrors((currentErrors) => ({ ...currentErrors, [field]: undefined }));
         setNotice(null);
+    };
+
+    // "" from an empty optional field is sent as undefined, not as an empty string.
+    const trimmedOrUndefined = (value: string): string | undefined => {
+        const trimmed = value.trim();
+        return trimmed.length > 0 ? trimmed : undefined;
     };
 
     const attemptSignIn = async (email: string, password: string): Promise<void> => {
@@ -98,20 +173,60 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         }
     };
 
+    const attemptSignUp = async (current: FormState): Promise<void> => {
+        if (current.gender === "") {
+            return;
+        }
+
+        setIsSubmitting(true);
+        setNotice(null);
+        try {
+            await signUp({
+                name: current.name.trim(),
+                email: current.email,
+                password: current.password,
+                date_of_birth: current.dateOfBirth,
+                gender: current.gender,
+                blood_group: current.bloodGroup === "" ? undefined : current.bloodGroup,
+                phone: current.phone.trim(),
+                address: trimmedOrUndefined(current.address),
+                emergency_contact: trimmedOrUndefined(current.emergencyContact),
+                allergies: trimmedOrUndefined(current.allergies),
+                chronic_conditions: trimmedOrUndefined(current.chronicConditions),
+            });
+            navigate("/dashboard");
+        } catch (error) {
+            setErrors({});
+            if (error instanceof AuthApiError) {
+                setNotice(
+                    error.code === "EMAIL_TAKEN"
+                        ? "An account with this email already exists. Try signing in instead."
+                        : error.message,
+                );
+            } else if (error instanceof Error) {
+                setNotice(error.message);
+            } else {
+                setNotice("An unexpected error occurred. Please try again.");
+            }
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
     const onSubmit = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
         const nextErrors = validateForm(values, mode);
         setErrors(nextErrors);
 
-        if (Object.keys(nextErrors).length === 0) {
-            if (isSignUp) {
-                setNotice(
-                    "Registration is not connected yet. Please sign in with your credentials on the sign-in page instead.",
-                );
-                return;
-            }
-            void attemptSignIn(values.email, values.password);
+        if (Object.keys(nextErrors).length > 0) {
+            return;
         }
+
+        if (isSignUp) {
+            void attemptSignUp(values);
+            return;
+        }
+        void attemptSignIn(values.email, values.password);
     };
 
     const fieldClassName = (hasError: boolean): string =>
@@ -127,7 +242,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
             <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
                 <ThemeToggle />
             </div>
-            <div className="mx-auto flex w-full max-w-md flex-col">
+            <div className={`mx-auto flex w-full flex-col ${isSignUp ? "max-w-2xl" : "max-w-md"}`}>
                 <Link
                     to="/"
                     className="inline-flex w-fit items-center gap-3 rounded-lg text-fg hover:text-primary-soft-fg"
@@ -149,7 +264,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                         </h1>
                         <p className="mt-2 text-sm text-fg-muted">
                             {isSignUp
-                                ? "Set up your secure HMS account to get started."
+                                ? "Set up your secure HMS patient account to get started."
                                 : "Sign in to continue to the Hospital Management System."}
                         </p>
                     </div>
@@ -176,118 +291,336 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                         </div>
                     )}
 
-                    <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
-                        {isSignUp && (
+                    <form className="mt-6 space-y-6" onSubmit={onSubmit} noValidate>
+                        <div className="space-y-4">
+                            {isSignUp && (
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium text-fg" htmlFor="name">
+                                        Full name
+                                    </label>
+                                    <input
+                                        className={fieldClassName(Boolean(errors.name))}
+                                        id="name"
+                                        name="name"
+                                        autoComplete="name"
+                                        value={values.name}
+                                        onChange={(event) => updateField("name", event.target.value)}
+                                        aria-invalid={Boolean(errors.name)}
+                                        aria-describedby={errors.name ? "name-error" : undefined}
+                                    />
+                                    {errors.name && (
+                                        <p id="name-error" className="text-xs text-danger-soft-fg">
+                                            {errors.name}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
                             <div className="space-y-1.5">
-                                <label className="text-sm font-medium text-fg" htmlFor="name">
-                                    Full name
+                                <label className="text-sm font-medium text-fg" htmlFor="email">
+                                    Email address
                                 </label>
                                 <input
-                                    className={fieldClassName(Boolean(errors.name))}
-                                    id="name"
-                                    name="name"
-                                    autoComplete="name"
-                                    value={values.name}
-                                    onChange={(event) => updateField("name", event.target.value)}
-                                    aria-invalid={Boolean(errors.name)}
-                                    aria-describedby={errors.name ? "name-error" : undefined}
+                                    className={fieldClassName(Boolean(errors.email))}
+                                    id="email"
+                                    name="email"
+                                    type="email"
+                                    autoComplete="email"
+                                    placeholder="name@hospital.org"
+                                    value={values.email}
+                                    onChange={(event) => updateField("email", event.target.value)}
+                                    aria-invalid={Boolean(errors.email)}
+                                    aria-describedby={errors.email ? "email-error" : undefined}
                                 />
-                                {errors.name && (
-                                    <p id="name-error" className="text-xs text-danger-soft-fg">
-                                        {errors.name}
+                                {errors.email && (
+                                    <p id="email-error" className="text-xs text-danger-soft-fg">
+                                        {errors.email}
                                     </p>
                                 )}
                             </div>
-                        )}
 
-                        <div className="space-y-1.5">
-                            <label className="text-sm font-medium text-fg" htmlFor="email">
-                                Email address
-                            </label>
-                            <input
-                                className={fieldClassName(Boolean(errors.email))}
-                                id="email"
-                                name="email"
-                                type="email"
-                                autoComplete="email"
-                                placeholder="name@hospital.org"
-                                value={values.email}
-                                onChange={(event) => updateField("email", event.target.value)}
-                                aria-invalid={Boolean(errors.email)}
-                                aria-describedby={errors.email ? "email-error" : undefined}
-                            />
-                            {errors.email && (
-                                <p id="email-error" className="text-xs text-danger-soft-fg">
-                                    {errors.email}
-                                </p>
-                            )}
-                        </div>
+                            <div className={isSignUp ? "grid gap-4 sm:grid-cols-2" : "space-y-1.5"}>
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between gap-4">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="password"
+                                        >
+                                            Password
+                                        </label>
+                                        {!isSignUp && (
+                                            <button
+                                                type="button"
+                                                className="text-sm font-medium text-primary-soft-fg hover:text-fg"
+                                            >
+                                                Forgot password?
+                                            </button>
+                                        )}
+                                    </div>
+                                    <input
+                                        className={fieldClassName(Boolean(errors.password))}
+                                        id="password"
+                                        name="password"
+                                        type="password"
+                                        autoComplete={isSignUp ? "new-password" : "current-password"}
+                                        value={values.password}
+                                        onChange={(event) =>
+                                            updateField("password", event.target.value)
+                                        }
+                                        aria-invalid={Boolean(errors.password)}
+                                        aria-describedby={
+                                            errors.password ? "password-error" : "password-hint"
+                                        }
+                                    />
+                                    {errors.password ? (
+                                        <p id="password-error" className="text-xs text-danger-soft-fg">
+                                            {errors.password}
+                                        </p>
+                                    ) : (
+                                        isSignUp && (
+                                            <p id="password-hint" className="text-xs text-fg-subtle">
+                                                At least 8 characters, with a letter and a number.
+                                            </p>
+                                        )
+                                    )}
+                                </div>
 
-                        <div className="space-y-1.5">
-                            <div className="flex items-center justify-between gap-4">
-                                <label className="text-sm font-medium text-fg" htmlFor="password">
-                                    Password
-                                </label>
-                                {!isSignUp && (
-                                    <button
-                                        type="button"
-                                        className="text-sm font-medium text-primary-soft-fg hover:text-fg"
-                                    >
-                                        Forgot password?
-                                    </button>
+                                {isSignUp && (
+                                    <div className="space-y-1.5">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="confirm-password"
+                                        >
+                                            Confirm password
+                                        </label>
+                                        <input
+                                            className={fieldClassName(Boolean(errors.confirmPassword))}
+                                            id="confirm-password"
+                                            name="confirm-password"
+                                            type="password"
+                                            autoComplete="new-password"
+                                            value={values.confirmPassword}
+                                            onChange={(event) =>
+                                                updateField("confirmPassword", event.target.value)
+                                            }
+                                            aria-invalid={Boolean(errors.confirmPassword)}
+                                            aria-describedby={
+                                                errors.confirmPassword
+                                                    ? "confirm-password-error"
+                                                    : undefined
+                                            }
+                                        />
+                                        {errors.confirmPassword && (
+                                            <p
+                                                id="confirm-password-error"
+                                                className="text-xs text-danger-soft-fg"
+                                            >
+                                                {errors.confirmPassword}
+                                            </p>
+                                        )}
+                                    </div>
                                 )}
                             </div>
-                            <input
-                                className={fieldClassName(Boolean(errors.password))}
-                                id="password"
-                                name="password"
-                                type="password"
-                                autoComplete={isSignUp ? "new-password" : "current-password"}
-                                value={values.password}
-                                onChange={(event) => updateField("password", event.target.value)}
-                                aria-invalid={Boolean(errors.password)}
-                                aria-describedby={errors.password ? "password-error" : undefined}
-                            />
-                            {errors.password && (
-                                <p id="password-error" className="text-xs text-danger-soft-fg">
-                                    {errors.password}
-                                </p>
-                            )}
                         </div>
 
                         {isSignUp && (
-                            <div className="space-y-1.5">
-                                <label
-                                    className="text-sm font-medium text-fg"
-                                    htmlFor="confirm-password"
-                                >
-                                    Confirm password
-                                </label>
-                                <input
-                                    className={fieldClassName(Boolean(errors.confirmPassword))}
-                                    id="confirm-password"
-                                    name="confirm-password"
-                                    type="password"
-                                    autoComplete="new-password"
-                                    value={values.confirmPassword}
-                                    onChange={(event) =>
-                                        updateField("confirmPassword", event.target.value)
-                                    }
-                                    aria-invalid={Boolean(errors.confirmPassword)}
-                                    aria-describedby={
-                                        errors.confirmPassword
-                                            ? "confirm-password-error"
-                                            : undefined
-                                    }
-                                />
-                                {errors.confirmPassword && (
-                                    <p
-                                        id="confirm-password-error"
-                                        className="text-xs text-danger-soft-fg"
-                                    >
-                                        {errors.confirmPassword}
+                            <div className="space-y-4 border-t border-line pt-6">
+                                <div>
+                                    <h2 className="text-sm font-semibold text-fg">Patient details</h2>
+                                    <p className="mt-1 text-xs text-fg-subtle">
+                                        Used to create your medical record and reach you about
+                                        appointments.
                                     </p>
-                                )}
+                                </div>
+
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="date-of-birth"
+                                        >
+                                            Date of birth
+                                        </label>
+                                        <input
+                                            className={fieldClassName(Boolean(errors.dateOfBirth))}
+                                            id="date-of-birth"
+                                            name="date-of-birth"
+                                            type="date"
+                                            autoComplete="bday"
+                                            value={values.dateOfBirth}
+                                            onChange={(event) =>
+                                                updateField("dateOfBirth", event.target.value)
+                                            }
+                                            aria-invalid={Boolean(errors.dateOfBirth)}
+                                            aria-describedby={
+                                                errors.dateOfBirth ? "date-of-birth-error" : undefined
+                                            }
+                                        />
+                                        {errors.dateOfBirth && (
+                                            <p
+                                                id="date-of-birth-error"
+                                                className="text-xs text-danger-soft-fg"
+                                            >
+                                                {errors.dateOfBirth}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <label className="text-sm font-medium text-fg" htmlFor="gender">
+                                            Gender
+                                        </label>
+                                        <select
+                                            className={fieldClassName(Boolean(errors.gender))}
+                                            id="gender"
+                                            name="gender"
+                                            value={values.gender}
+                                            onChange={(event) =>
+                                                updateField("gender", event.target.value as Gender | "")
+                                            }
+                                            aria-invalid={Boolean(errors.gender)}
+                                            aria-describedby={errors.gender ? "gender-error" : undefined}
+                                        >
+                                            <option value="">Select gender</option>
+                                            {GENDER_OPTIONS.map((option) => (
+                                                <option key={option} value={option}>
+                                                    {genderLabels[option]}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        {errors.gender && (
+                                            <p id="gender-error" className="text-xs text-danger-soft-fg">
+                                                {errors.gender}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <label className="text-sm font-medium text-fg" htmlFor="phone">
+                                            Phone number
+                                        </label>
+                                        <input
+                                            className={fieldClassName(Boolean(errors.phone))}
+                                            id="phone"
+                                            name="phone"
+                                            type="tel"
+                                            autoComplete="tel"
+                                            placeholder="+91 98765 43210"
+                                            value={values.phone}
+                                            onChange={(event) => updateField("phone", event.target.value)}
+                                            aria-invalid={Boolean(errors.phone)}
+                                            aria-describedby={errors.phone ? "phone-error" : undefined}
+                                        />
+                                        {errors.phone && (
+                                            <p id="phone-error" className="text-xs text-danger-soft-fg">
+                                                {errors.phone}
+                                            </p>
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="blood-group"
+                                        >
+                                            Blood group{" "}
+                                            <span className="font-normal text-fg-subtle">(optional)</span>
+                                        </label>
+                                        <select
+                                            className={fieldClassName(false)}
+                                            id="blood-group"
+                                            name="blood-group"
+                                            value={values.bloodGroup}
+                                            onChange={(event) =>
+                                                updateField(
+                                                    "bloodGroup",
+                                                    event.target.value as BloodGroup | "",
+                                                )
+                                            }
+                                        >
+                                            <option value="">Not known</option>
+                                            {BLOOD_GROUP_OPTIONS.map((option) => (
+                                                <option key={option} value={option}>
+                                                    {bloodGroupLabels[option]}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className="text-sm font-medium text-fg" htmlFor="address">
+                                        Address{" "}
+                                        <span className="font-normal text-fg-subtle">(optional)</span>
+                                    </label>
+                                    <input
+                                        className={fieldClassName(false)}
+                                        id="address"
+                                        name="address"
+                                        autoComplete="street-address"
+                                        value={values.address}
+                                        onChange={(event) => updateField("address", event.target.value)}
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label
+                                        className="text-sm font-medium text-fg"
+                                        htmlFor="emergency-contact"
+                                    >
+                                        Emergency contact{" "}
+                                        <span className="font-normal text-fg-subtle">(optional)</span>
+                                    </label>
+                                    <input
+                                        className={fieldClassName(false)}
+                                        id="emergency-contact"
+                                        name="emergency-contact"
+                                        placeholder="Name and phone number"
+                                        value={values.emergencyContact}
+                                        onChange={(event) =>
+                                            updateField("emergencyContact", event.target.value)
+                                        }
+                                    />
+                                </div>
+
+                                <div className="grid gap-4 sm:grid-cols-2">
+                                    <div className="space-y-1.5">
+                                        <label className="text-sm font-medium text-fg" htmlFor="allergies">
+                                            Allergies{" "}
+                                            <span className="font-normal text-fg-subtle">(optional)</span>
+                                        </label>
+                                        <textarea
+                                            className="min-h-20 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
+                                            id="allergies"
+                                            name="allergies"
+                                            placeholder="e.g. Penicillin"
+                                            value={values.allergies}
+                                            onChange={(event) =>
+                                                updateField("allergies", event.target.value)
+                                            }
+                                        />
+                                    </div>
+
+                                    <div className="space-y-1.5">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="chronic-conditions"
+                                        >
+                                            Chronic conditions{" "}
+                                            <span className="font-normal text-fg-subtle">(optional)</span>
+                                        </label>
+                                        <textarea
+                                            className="min-h-20 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
+                                            id="chronic-conditions"
+                                            name="chronic-conditions"
+                                            placeholder="e.g. Type 2 diabetes"
+                                            value={values.chronicConditions}
+                                            onChange={(event) =>
+                                                updateField("chronicConditions", event.target.value)
+                                            }
+                                        />
+                                    </div>
+                                </div>
                             </div>
                         )}
 
@@ -297,7 +630,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                             className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active disabled:pointer-events-none disabled:opacity-50"
                         >
                             {isSubmitting
-                                ? "Signing in..."
+                                ? isSignUp
+                                    ? "Creating account..."
+                                    : "Signing in..."
                                 : isSignUp
                                   ? "Create account"
                                   : "Sign in"}
