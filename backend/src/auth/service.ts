@@ -1,11 +1,22 @@
-import type { AuthSessionResponse, LoginRequest, UserRole } from "@hms/shared";
+import { createHash, randomBytes } from "node:crypto";
+import type {
+    AuthSessionResponse,
+    LoginRequest,
+    ResetPasswordRequest,
+    UserRole,
+} from "@hms/shared";
 import type { PrismaClient, user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import type { AuthConfig } from "./config.js";
-import { verifyAgainstDecoy, verifyPassword } from "./password.js";
+import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
+import { createPasswordResetEmail } from "./password-reset-email.js";
 import { createRefreshToken, hashRefreshToken, signAccessToken } from "./tokens.js";
 
-export type AuthErrorCode = "INVALID_CREDENTIALS" | "ACCOUNT_INACTIVE" | "INVALID_REFRESH_TOKEN";
+export type AuthErrorCode =
+    | "INVALID_CREDENTIALS"
+    | "ACCOUNT_INACTIVE"
+    | "INVALID_REFRESH_TOKEN"
+    | "INVALID_RESET_TOKEN";
 
 export class AuthError extends HttpError {
     constructor(code: AuthErrorCode, status: number, message: string) {
@@ -134,6 +145,87 @@ export const login = async (
     }
 
     return issueSession(prisma, config, user);
+};
+
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
+const PASSWORD_RESET_TOKEN_BYTES = 32;
+const hashResetToken = (token: string): string => createHash("sha256").update(token).digest("hex");
+
+export interface PasswordResetMailer {
+    send(input: {
+        recipientEmail: string;
+        subject: string;
+        text: string;
+        html: string;
+    }): Promise<void>;
+}
+
+export const requestPasswordReset = async (
+    prisma: PrismaClient,
+    config: AuthConfig,
+    mailer: PasswordResetMailer,
+    email: string,
+): Promise<void> => {
+    const rows = await prisma.$queryRaw<Array<{ id: number; name: string; email: string }>>`
+        SELECT id, name, email FROM users WHERE LOWER(email) = ${email} LIMIT 1
+    `;
+    const user = rows[0];
+    if (user === undefined) return;
+
+    const token = randomBytes(PASSWORD_RESET_TOKEN_BYTES).toString("base64url");
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+    await prisma.$transaction(async (tx) => {
+        await tx.password_reset_tokens.updateMany({
+            where: { user_id: user.id, used_at: null },
+            data: { used_at: new Date() },
+        });
+        await tx.password_reset_tokens.create({
+            data: { user_id: user.id, token_hash: hashResetToken(token), expires_at: expiresAt },
+        });
+    });
+    const resetUrl = new URL("/reset-password", config.frontendUrl);
+    resetUrl.searchParams.set("token", token);
+    const emailContent = createPasswordResetEmail({
+        recipientName: user.name,
+        resetUrl: resetUrl.toString(),
+        expiresInMinutes: 30,
+    });
+    await mailer.send({ recipientEmail: user.email, ...emailContent });
+};
+
+export const resetPassword = async (
+    prisma: PrismaClient,
+    input: ResetPasswordRequest,
+): Promise<void> => {
+    const tokenHash = hashResetToken(input.token);
+    const passwordHash = await hashPassword(input.password);
+    await prisma.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ id: number; user_id: number }>>`
+            SELECT id, user_id FROM password_reset_tokens
+            WHERE token_hash = ${tokenHash} AND used_at IS NULL AND expires_at > NOW()
+            FOR UPDATE
+        `;
+        const token = rows[0];
+        if (token === undefined) {
+            throw new AuthError(
+                "INVALID_RESET_TOKEN",
+                400,
+                "This password reset link is invalid or expired",
+            );
+        }
+        await tx.users.update({
+            where: { id: token.user_id },
+            data: { password_hash: passwordHash },
+        });
+        await tx.password_reset_tokens.update({
+            where: { id: token.id },
+            data: { used_at: new Date() },
+        });
+        await tx.refresh_tokens.updateMany({
+            where: { user_id: token.user_id, revoked_at: null },
+            data: { revoked_at: new Date() },
+        });
+    });
 };
 
 /** Hands back a new pair and spends the old one. AUTH-4. */

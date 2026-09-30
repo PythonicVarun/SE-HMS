@@ -1,13 +1,10 @@
 import type { HealthResponse, HelloResponse } from "@hms/shared";
 import cookieParser from "cookie-parser";
-import express, {
-    type Express,
-    type NextFunction,
-    type Request,
-    type Response,
-} from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import type { AuthConfig } from "./auth/config.js";
+import { createPasswordResetMailer } from "./auth/mailer.js";
 import { createAuthRouter } from "./auth/router.js";
+import type { PasswordResetMailer } from "./auth/service.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler } from "./http/errors.js";
 
@@ -15,16 +12,13 @@ import { errorHandler } from "./http/errors.js";
 export interface AppDependencies {
     prisma: PrismaClient;
     authConfig: AuthConfig;
+    passwordResetMailer?: PasswordResetMailer;
 }
 
-const defaultCorsOrigins = new Set([
-    "http://localhost:5173",
-    "http://localhost:5174",
-]);
+const defaultCorsOrigins = new Set(["http://localhost:5173", "http://localhost:5174"]);
 
 const getCorsOrigins = (): Set<string> => {
-    const configuredOrigins = process.env.CORS_ORIGINS
-        ?.split(",")
+    const configuredOrigins = process.env.CORS_ORIGINS?.split(",")
         .map((origin) => origin.trim())
         .filter((origin) => origin.length > 0);
 
@@ -59,7 +53,11 @@ const corsMiddleware = (req: Request, res: Response, next: NextFunction): void =
 /**
  * Builds the Express application without starting a server.
  */
-export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
+export const createApp = ({
+    prisma,
+    authConfig,
+    passwordResetMailer = createPasswordResetMailer(),
+}: AppDependencies): Express => {
     const app = express();
 
     app.use(corsMiddleware);
@@ -77,7 +75,7 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
         res.json({ status: "ok", uptime: process.uptime() } satisfies HealthResponse);
     });
 
-    app.use("/auth", createAuthRouter(prisma, authConfig));
+    app.use("/auth", createAuthRouter(prisma, authConfig, passwordResetMailer));
 
     // Last, or it never sees anything.
     app.use(errorHandler);
