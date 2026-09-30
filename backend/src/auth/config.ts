@@ -20,6 +20,16 @@ export interface AuthConfig {
     refreshTokenTtlMs: number;
     /** Off in local dev, because there is no TLS on localhost. */
     cookieSecure: boolean;
+    mail:
+        | {
+              host: string;
+              port: number;
+              user: string;
+              password: string;
+              from: string;
+              resetUrl: string;
+          }
+        | undefined;
 }
 
 const requireSecret = (): string => {
@@ -43,4 +53,20 @@ export const loadAuthConfig = (): AuthConfig => ({
     accessTokenTtlSeconds: ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlMs: REFRESH_TOKEN_TTL_MS,
     cookieSecure: process.env.NODE_ENV === "production",
+    mail:
+        process.env.SMTP_HOST &&
+        process.env.SMTP_PORT &&
+        process.env.SMTP_USER &&
+        process.env.SMTP_PASSWORD &&
+        process.env.MAIL_FROM &&
+        process.env.PASSWORD_RESET_URL
+            ? {
+                  host: process.env.SMTP_HOST,
+                  port: Number(process.env.SMTP_PORT),
+                  user: process.env.SMTP_USER,
+                  password: process.env.SMTP_PASSWORD,
+                  from: process.env.MAIL_FROM,
+                  resetUrl: process.env.PASSWORD_RESET_URL,
+              }
+            : undefined,
 });
