@@ -1,9 +1,15 @@
 import type { AuthSessionResponse, LoginRequest, UserRole } from "@hms/shared";
+import { createTransport } from "nodemailer";
 import type { PrismaClient, user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import type { AuthConfig } from "./config.js";
-import { verifyAgainstDecoy, verifyPassword } from "./password.js";
-import { createRefreshToken, hashRefreshToken, signAccessToken } from "./tokens.js";
+import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
+import {
+    createPasswordResetToken,
+    createRefreshToken,
+    hashRefreshToken,
+    signAccessToken,
+} from "./tokens.js";
 
 export type AuthErrorCode = "INVALID_CREDENTIALS" | "ACCOUNT_INACTIVE" | "INVALID_REFRESH_TOKEN";
 
@@ -33,6 +39,7 @@ export interface IssuedSession {
 }
 
 const CREDENTIALS_MESSAGE = "Email or password is incorrect";
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 
 /**
  * The unique index on users is `LOWER(email)`, so the lookup has to be written the
@@ -168,4 +175,87 @@ export const refreshSession = async (
     }
 
     return issueSession(prisma, config, stored.users, stored.id);
+};
+
+export const requestPasswordReset = async (
+    prisma: PrismaClient,
+    config: AuthConfig,
+    email: string,
+): Promise<void> => {
+    if (config.mail === undefined) {
+        throw new Error(
+            "SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM and PASSWORD_RESET_URL are required",
+        );
+    }
+
+    const link = new URL(config.mail.resetUrl);
+    const users = await prisma.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1
+    `;
+    const user = users[0];
+    if (user === undefined) return;
+
+    const token = createPasswordResetToken();
+    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+    await prisma.$transaction(async (tx) => {
+        await tx.password_reset_tokens.updateMany({
+            where: { user_id: user.id, used_at: null },
+            data: { used_at: new Date() },
+        });
+        await tx.password_reset_tokens.create({
+            data: { user_id: user.id, token_hash: token.hash, expires_at: expiresAt },
+        });
+    });
+
+    link.searchParams.set("token", token.token);
+    const transporter = createTransport({
+        host: config.mail.host,
+        port: config.mail.port,
+        secure: config.mail.port === 465,
+        auth: { user: config.mail.user, pass: config.mail.password },
+    });
+    await transporter.sendMail({
+        from: config.mail.from,
+        to: email,
+        subject: "Reset your HMS password",
+        text: `Use this link to reset your password. It expires in 15 minutes:\n\n${link}`,
+    });
+};
+
+export const resetPassword = async (
+    prisma: PrismaClient,
+    token: string,
+    password: string,
+): Promise<void> => {
+    const checkedAt = new Date();
+    const stored = await prisma.password_reset_tokens.findUnique({
+        where: { token_hash: hashRefreshToken(token) },
+    });
+    if (stored === null || stored.used_at !== null || stored.expires_at <= checkedAt) {
+        throw new HttpError(400, "INVALID_RESET_TOKEN", "Reset link is invalid or expired");
+    }
+
+    const passwordHash = await hashPassword(password);
+    const now = new Date();
+    await prisma.$transaction(async (tx) => {
+        const spent = await tx.password_reset_tokens.updateMany({
+            where: { id: stored.id, used_at: null, expires_at: { gt: now } },
+            data: { used_at: now },
+        });
+        if (spent.count !== 1) {
+            throw new HttpError(400, "INVALID_RESET_TOKEN", "Reset link is invalid or expired");
+        }
+        await tx.users.update({
+            where: { id: stored.user_id },
+            data: { password_hash: passwordHash },
+        });
+        await tx.refresh_tokens.updateMany({
+            where: { user_id: stored.user_id, revoked_at: null },
+            data: { revoked_at: now },
+        });
+        await tx.password_reset_tokens.updateMany({
+            where: { user_id: stored.user_id, used_at: null },
+            data: { used_at: now },
+        });
+    });
 };
