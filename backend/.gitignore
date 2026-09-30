@@ -2,6 +2,6 @@
 .env
 /node_modules/
 /dist/
-
+.env.Keys
 # Prisma client is generated; run `bun run db:generate`
 /src/generated/
