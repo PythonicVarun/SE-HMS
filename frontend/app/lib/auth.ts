@@ -4,12 +4,24 @@ import {
     apiErrorResponseSchema,
     authenticatedUserSchema,
     authSessionResponseSchema,
+    type BloodGroup,
+    type Gender,
     type LoginRequest,
     loginRequestSchema,
+    type RegisterRequest,
+    registerRequestSchema,
     type UserRole,
 } from "@hms/shared";
 
-export type { AuthenticatedUser, AuthSessionResponse, LoginRequest, UserRole };
+export type {
+    AuthenticatedUser,
+    AuthSessionResponse,
+    BloodGroup,
+    Gender,
+    LoginRequest,
+    RegisterRequest,
+    UserRole,
+};
 export type Session = AuthenticatedUser;
 
 export const roleLabels: Record<UserRole, string> = {
@@ -20,6 +32,23 @@ export const roleLabels: Record<UserRole, string> = {
     LAB_TECHNICIAN: "Lab Technician",
     PHARMACIST: "Pharmacist",
     SUPER_ADMIN: "Super Admin",
+};
+
+export const genderLabels: Record<Gender, string> = {
+    MALE: "Male",
+    FEMALE: "Female",
+    OTHER: "Other",
+};
+
+export const bloodGroupLabels: Record<BloodGroup, string> = {
+    A_POSITIVE: "A+",
+    A_NEGATIVE: "A−",
+    B_POSITIVE: "B+",
+    B_NEGATIVE: "B−",
+    AB_POSITIVE: "AB+",
+    AB_NEGATIVE: "AB−",
+    O_POSITIVE: "O+",
+    O_NEGATIVE: "O−",
 };
 
 export class AuthApiError extends Error {
@@ -68,7 +97,10 @@ export const getAccessToken = (): string | null => {
     return inMemoryAccessToken;
 };
 
-export const setAccessToken = (token: string | null, expiresInSeconds?: number): void | null => {
+export const setAccessToken = (
+    token: string | null,
+    expiresInSeconds?: number,
+): undefined | null => {
     const storage = readStorage();
     if (!storage) {
         return null;
@@ -182,6 +214,34 @@ export const login = async (input: LoginRequest): Promise<AuthSessionResponse> =
 
 export const signIn = async (email: string, password: string): Promise<Session> => {
     const sessionResponse = await login({ email, password });
+    return sessionResponse.user;
+};
+
+export const register = async (input: RegisterRequest): Promise<AuthSessionResponse> => {
+    const validated = registerRequestSchema.parse(input);
+    const response = await fetch(`${getApiBaseUrl()}/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(validated),
+    });
+
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+
+    const data: unknown = await response.json();
+    const sessionResponse = authSessionResponseSchema.parse(data);
+
+    setAccessToken(sessionResponse.accessToken, sessionResponse.expiresIn);
+    saveSession(sessionResponse.user);
+
+    return sessionResponse;
+};
+
+export const signUp = async (input: RegisterRequest): Promise<Session> => {
+    const sessionResponse = await register(input);
     return sessionResponse.user;
 };
 
