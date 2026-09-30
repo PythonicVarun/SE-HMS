@@ -4,7 +4,7 @@
 // scaffolded"), so nothing here comes from the API yet. Every shape below mirrors a table in
 // backend/prisma/schema.prisma (named in each comment) so swapping this module for real fetch
 // calls later is a like-for-like replacement, not a redesign. All names, numbers and bios are
-// synthetic per AGENTS.md rule 7 — no real hospital, doctor or patient is represented.
+// synthetic per AGENTS.md rule 7 - no real hospital, doctor or patient is represented.
 
 export type Department = {
     id: number;
@@ -291,7 +291,7 @@ export function activeLeaveForDoctor(doctorId: number): DoctorLeave | undefined 
 }
 
 // ------------------------------------------------------------------------------------------
-// Live stats — home page
+// Live stats - home page
 //
 // Synthetic counters shaped after the tables that would back them once the API exists:
 // `appointments` (status + a 7-day volume trend), `beds`/`wards` (occupancy), `payments`

@@ -1,3 +1,4 @@
+import "@dotenvx/dotenvx/config";
 import path from "node:path";
 import { defineConfig, env } from "prisma/config";
 

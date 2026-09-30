@@ -1,9 +1,21 @@
-import { type AuthSessionResponse, loginRequestSchema } from "@hms/shared";
+import {
+    type AuthSessionResponse,
+    loginRequestSchema,
+    passwordResetConfirmSchema,
+    passwordResetRequestSchema,
+} from "@hms/shared";
 import { type CookieOptions, type Request, type Response, Router } from "express";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { type AuthConfig, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from "./config.js";
-import { AuthError, type IssuedSession, login, refreshSession } from "./service.js";
+import {
+    AuthError,
+    type IssuedSession,
+    login,
+    refreshSession,
+    requestPasswordReset,
+    resetPassword,
+} from "./service.js";
 
 /**
  * Scoped to /auth so the cookie is not attached to every other API call, and
@@ -54,6 +66,24 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
             res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
             throw error;
         }
+    });
+
+    router.post("/password-reset/request", async (req: Request, res: Response): Promise<void> => {
+        const parsed = passwordResetRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+            throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid email address");
+        }
+        await requestPasswordReset(prisma, config, parsed.data.email);
+        res.sendStatus(202);
+    });
+
+    router.post("/password-reset/confirm", async (req: Request, res: Response): Promise<void> => {
+        const parsed = passwordResetConfirmSchema.safeParse(req.body);
+        if (!parsed.success) {
+            throw new HttpError(400, "VALIDATION_FAILED", "Enter a reset token and a new password");
+        }
+        await resetPassword(prisma, parsed.data.token, parsed.data.password);
+        res.sendStatus(204);
     });
 
     return router;
