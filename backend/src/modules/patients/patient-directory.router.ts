@@ -3,7 +3,7 @@ import {
     patientListResponseSchema,
     patientProfileResponseSchema,
 } from "@hms/shared";
-import { Router, type Request, type Response } from "express";
+import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../../auth/config.js";
 import { requireAuthentication } from "../../auth/middleware.js";
 import type { PrismaClient } from "../../generated/prisma/client.js";

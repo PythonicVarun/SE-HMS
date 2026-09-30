@@ -97,10 +97,7 @@ export const getAccessToken = (): string | null => {
     return inMemoryAccessToken;
 };
 
-export const setAccessToken = (
-    token: string | null,
-    expiresInSeconds?: number,
-): void => {
+export const setAccessToken = (token: string | null, expiresInSeconds?: number): void => {
     const storage = readStorage();
     if (!storage) {
         return;
