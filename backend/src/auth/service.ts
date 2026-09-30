@@ -1,10 +1,21 @@
-import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserRole } from "@hms/shared";
+import type {
+    AuthSessionResponse,
+    LoginRequest,
+    RegisterRequest,
+    UserRole,
+} from "@hms/shared";
 import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
+import { createTransport } from "nodemailer";
 import { HttpError } from "../http/errors.js";
 import { createPatientRecord } from "../modules/patients/index.js";
 import type { AuthConfig } from "./config.js";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
-import { createRefreshToken, hashRefreshToken, signAccessToken } from "./tokens.js";
+import {
+    createPasswordResetToken,
+    createRefreshToken,
+    hashRefreshToken,
+    signAccessToken,
+} from "./tokens.js";
 
 export type AuthErrorCode =
     | "INVALID_CREDENTIALS"
@@ -39,29 +50,27 @@ export interface IssuedSession {
 
 const CREDENTIALS_MESSAGE = "Email or password is incorrect";
 const EMAIL_TAKEN_MESSAGE = "An account with this email address already exists";
+const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 
-/**
- * The unique index on users is `LOWER(email)`, so the lookup has to be written the
- * same way or Postgres skips it and scans the table. Zod has already lowercased
- * what comes in.
- */
 const findUserByEmail = async (
     prisma: PrismaClient,
     email: string,
-): Promise<StoredUser | undefined> => {
-    const rows = await prisma.$queryRaw<StoredUser[]>`
-        SELECT id, name, email, role, status, password_hash
-        FROM users
-        WHERE LOWER(email) = ${email}
-        LIMIT 1
-    `;
-    return rows[0];
-};
+): Promise<StoredUser | undefined> =>
+    (await prisma.users.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            status: true,
+            password_hash: true,
+        },
+    })) ?? undefined;
 
 /**
- * Mints an access token and stores a fresh refresh token. Pass `replaces` to
- * rotate: the old row is spent in the same transaction, and if something else got
- * there first the whole thing rolls back so no second live token is left behind.
+ * Mints an access token and stores a fresh refresh token.
+ * Pass `replaces` to rotate the old refresh token.
  */
 const issueSession = async (
     prisma: PrismaClient,
@@ -74,7 +83,11 @@ const issueSession = async (
 
     await prisma.$transaction(async (tx) => {
         const created = await tx.refresh_tokens.create({
-            data: { user_id: user.id, token_hash: refresh.hash, expires_at: expiresAt },
+            data: {
+                user_id: user.id,
+                token_hash: refresh.hash,
+                expires_at: expiresAt,
+            },
         });
 
         if (replaces === undefined) {
@@ -82,8 +95,14 @@ const issueSession = async (
         }
 
         const spent = await tx.refresh_tokens.updateMany({
-            where: { id: replaces, revoked_at: null },
-            data: { revoked_at: new Date(), replaced_by_id: created.id },
+            where: {
+                id: replaces,
+                revoked_at: null,
+            },
+            data: {
+                revoked_at: new Date(),
+                replaced_by_id: created.id,
+            },
         });
 
         if (spent.count === 0) {
@@ -97,25 +116,43 @@ const issueSession = async (
 
     return {
         body: {
-            accessToken: signAccessToken({ userId: user.id, role: user.role }, config),
+            accessToken: signAccessToken(
+                {
+                    userId: user.id,
+                    role: user.role,
+                },
+                config,
+            ),
             expiresIn: config.accessTokenTtlSeconds,
-            user: { id: user.id, name: user.name, email: user.email, role: user.role },
+            user: {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+            },
         },
         refreshToken: refresh.token,
         refreshExpiresAt: expiresAt,
     };
 };
 
-const revokeEverySession = async (prisma: PrismaClient, userId: number): Promise<void> => {
+const revokeEverySession = async (
+    prisma: PrismaClient,
+    userId: number,
+): Promise<void> => {
     await prisma.refresh_tokens.updateMany({
-        where: { user_id: userId, revoked_at: null },
-        data: { revoked_at: new Date() },
+        where: {
+            user_id: userId,
+            revoked_at: null,
+        },
+        data: {
+            revoked_at: new Date(),
+        },
     });
 };
 
 /**
- * One entry point for all seven roles. Nothing in the request says which role the
- * caller wants, the row decides.
+ * Login for all roles.
  */
 export const login = async (
     prisma: PrismaClient,
@@ -126,43 +163,57 @@ export const login = async (
 
     if (user === undefined) {
         await verifyAgainstDecoy(input.password);
-        throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
+
+        throw new AuthError(
+            "INVALID_CREDENTIALS",
+            401,
+            CREDENTIALS_MESSAGE,
+        );
     }
 
     if (!(await verifyPassword(user.password_hash, input.password))) {
-        throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
+        throw new AuthError(
+            "INVALID_CREDENTIALS",
+            401,
+            CREDENTIALS_MESSAGE,
+        );
     }
 
-    // Checked after the password on purpose. Say it out loud first and anyone can
-    // find out which accounts are suspended without knowing a single password.
     if (user.status !== "ACTIVE") {
-        throw new AuthError("ACCOUNT_INACTIVE", 403, "This account is not active");
+        throw new AuthError(
+            "ACCOUNT_INACTIVE",
+            403,
+            "This account is not active",
+        );
     }
 
     return issueSession(prisma, config, user);
 };
 
 /**
- * Patient self-registration. Creates the login row (`users`) and the clinical
- * record (`patients`) together in one transaction, so the app never ends up with
- * one and not the other, then signs the new account in exactly like `login`
- * would. Always PATIENT: nobody registers themselves into a staff role.
+ * Patient self-registration.
+ *
+ * Creates the users row and patients row in the same transaction.
+ * A patient can only register as PATIENT.
  */
 export const register = async (
     prisma: PrismaClient,
     config: AuthConfig,
     input: RegisterRequest,
 ): Promise<IssuedSession> => {
-    // A friendly check up front. It is not atomic with the insert below, so it
-    // catches the common case fast without being the only thing standing between
-    // two concurrent signups and a duplicate account.
+    // Friendly check for the common case.
     if ((await findUserByEmail(prisma, input.email)) !== undefined) {
-        throw new AuthError("EMAIL_TAKEN", 409, EMAIL_TAKEN_MESSAGE);
+        throw new AuthError(
+            "EMAIL_TAKEN",
+            409,
+            EMAIL_TAKEN_MESSAGE,
+        );
     }
 
     const passwordHash = await hashPassword(input.password);
 
     let created: SessionUser;
+
     try {
         created = await prisma.$transaction(async (tx) => {
             const user = await tx.users.create({
@@ -190,47 +241,247 @@ export const register = async (
             return user;
         });
     } catch (error) {
-        // The pre-check above lost the race: Postgres caught the same address on
-        // the unique index and Prisma reports it as P2002.
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-            throw new AuthError("EMAIL_TAKEN", 409, EMAIL_TAKEN_MESSAGE);
+        // Handles a concurrent registration with the same email.
+        if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002"
+        ) {
+            throw new AuthError(
+                "EMAIL_TAKEN",
+                409,
+                EMAIL_TAKEN_MESSAGE,
+            );
         }
+
         throw error;
     }
 
+    // Automatically log the newly registered patient in.
     return issueSession(prisma, config, created);
 };
 
-/** Hands back a new pair and spends the old one. AUTH-4. */
+/**
+ * Refreshes an access token and rotates the refresh token.
+ */
 export const refreshSession = async (
     prisma: PrismaClient,
     config: AuthConfig,
     presented: string,
 ): Promise<IssuedSession> => {
     const stored = await prisma.refresh_tokens.findUnique({
-        where: { token_hash: hashRefreshToken(presented) },
-        include: { users: true },
+        where: {
+            token_hash: hashRefreshToken(presented),
+        },
+        include: {
+            users: true,
+        },
     });
 
     if (stored === null) {
-        throw new AuthError("INVALID_REFRESH_TOKEN", 401, "Refresh token is not valid");
+        throw new AuthError(
+            "INVALID_REFRESH_TOKEN",
+            401,
+            "Refresh token is not valid",
+        );
     }
 
-    // A token that was already spent is either a browser retrying or someone using
-    // a copy of the cookie, and there is no telling which from here. Drop every
-    // session the user has and let them log in again.
     if (stored.revoked_at !== null) {
         await revokeEverySession(prisma, stored.user_id);
-        throw new AuthError("INVALID_REFRESH_TOKEN", 401, "Refresh token has already been used");
+
+        throw new AuthError(
+            "INVALID_REFRESH_TOKEN",
+            401,
+            "Refresh token has already been used",
+        );
     }
 
     if (stored.expires_at.getTime() <= Date.now()) {
-        throw new AuthError("INVALID_REFRESH_TOKEN", 401, "Refresh token has expired");
+        throw new AuthError(
+            "INVALID_REFRESH_TOKEN",
+            401,
+            "Refresh token has expired",
+        );
     }
 
     if (stored.users.status !== "ACTIVE") {
-        throw new AuthError("ACCOUNT_INACTIVE", 403, "This account is not active");
+        throw new AuthError(
+            "ACCOUNT_INACTIVE",
+            403,
+            "This account is not active",
+        );
     }
 
-    return issueSession(prisma, config, stored.users, stored.id);
+    return issueSession(
+        prisma,
+        config,
+        stored.users,
+        stored.id,
+    );
+};
+
+/**
+ * Creates a password reset token and sends the reset email.
+ */
+export const requestPasswordReset = async (
+    prisma: PrismaClient,
+    config: AuthConfig,
+    email: string,
+): Promise<void> => {
+    if (config.mail === undefined) {
+        throw new Error(
+            "SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM and PASSWORD_RESET_URL are required",
+        );
+    }
+
+    const link = new URL(config.mail.resetUrl);
+
+    const user = await prisma.users.findFirst({
+        where: {
+            email: {
+                equals: email,
+                mode: "insensitive",
+            },
+        },
+        select: {
+            id: true,
+        },
+    });
+
+    // Don't reveal whether an account exists.
+    if (user === null) {
+        return;
+    }
+
+    const token = createPasswordResetToken();
+    const expiresAt = new Date(
+        Date.now() + RESET_TOKEN_TTL_MS,
+    );
+
+    await prisma.$transaction(async (tx) => {
+        // Invalidate previous unused reset tokens.
+        await tx.password_reset_tokens.updateMany({
+            where: {
+                user_id: user.id,
+                used_at: null,
+            },
+            data: {
+                used_at: new Date(),
+            },
+        });
+
+        await tx.password_reset_tokens.create({
+            data: {
+                user_id: user.id,
+                token_hash: token.hash,
+                expires_at: expiresAt,
+            },
+        });
+    });
+
+    link.searchParams.set("token", token.token);
+
+    const transporter = createTransport({
+        host: config.mail.host,
+        port: config.mail.port,
+        secure: config.mail.port === 465,
+        auth: {
+            user: config.mail.user,
+            pass: config.mail.password,
+        },
+    });
+
+    await transporter.sendMail({
+        from: config.mail.from,
+        to: email,
+        subject: "Reset your HMS password",
+        text: `Use this link to reset your password. It expires in 15 minutes:\n\n${link}`,
+    });
+};
+
+/**
+ * Resets a user's password using a valid reset token.
+ */
+export const resetPassword = async (
+    prisma: PrismaClient,
+    token: string,
+    password: string,
+): Promise<void> => {
+    const checkedAt = new Date();
+
+    const stored = await prisma.password_reset_tokens.findUnique({
+        where: {
+            token_hash: hashRefreshToken(token),
+        },
+    });
+
+    if (
+        stored === null ||
+        stored.used_at !== null ||
+        stored.expires_at <= checkedAt
+    ) {
+        throw new HttpError(
+            400,
+            "INVALID_RESET_TOKEN",
+            "Reset link is invalid or expired",
+        );
+    }
+
+    const passwordHash = await hashPassword(password);
+    const now = new Date();
+
+    await prisma.$transaction(async (tx) => {
+        // Atomically consume the reset token.
+        const spent = await tx.password_reset_tokens.updateMany({
+            where: {
+                id: stored.id,
+                used_at: null,
+                expires_at: {
+                    gt: now,
+                },
+            },
+            data: {
+                used_at: now,
+            },
+        });
+
+        if (spent.count !== 1) {
+            throw new HttpError(
+                400,
+                "INVALID_RESET_TOKEN",
+                "Reset link is invalid or expired",
+            );
+        }
+
+        // Change password.
+        await tx.users.update({
+            where: {
+                id: stored.user_id,
+            },
+            data: {
+                password_hash: passwordHash,
+            },
+        });
+
+        // Invalidate existing sessions.
+        await tx.refresh_tokens.updateMany({
+            where: {
+                user_id: stored.user_id,
+                revoked_at: null,
+            },
+            data: {
+                revoked_at: now,
+            },
+        });
+
+        // Invalidate any other reset tokens.
+        await tx.password_reset_tokens.updateMany({
+            where: {
+                user_id: stored.user_id,
+                used_at: null,
+            },
+            data: {
+                used_at: now,
+            },
+        });
+    });
 };

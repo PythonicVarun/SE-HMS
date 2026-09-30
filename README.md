@@ -119,8 +119,18 @@ well as by Node.
 Prisma 7 with PostgreSQL. The schema is bare on purpose: a generator and a datasource,
 no entities. Models come from Section 8 of the report.
 
-Copy `backend/.env.example` to `backend/.env` and point `DATABASE_URL` at a Postgres
-instance. `.env` is gitignored and must stay that way.
+The backend environment is committed as a dotenvx-encrypted `backend/.env`. To run it,
+install dependencies and export the private key shared by the team:
+
+```bash
+export DOTENV_PRIVATE_KEY="..."
+bun install
+```
+
+Keep `DOTENV_PRIVATE_KEY` out of git and your shell history. If you need a new local
+environment, copy `backend/.env.example` to `backend/.env` and run
+`bunx @dotenvx/dotenvx encrypt -f backend/.env`; share the generated private key through
+your team secret manager, never through the repository.
 
 ```bash
 cd backend
@@ -154,6 +164,8 @@ One login endpoint for all seven roles. Nothing in the request picks a role, the
 | -------------------- | ------------------------------------------------ |
 | `POST /auth/login`   | Email and password in, access token and user out |
 | `POST /auth/refresh` | Spends the refresh cookie, issues a new pair     |
+| `POST /auth/password-reset/request` | Emails a short-lived reset link |
+| `POST /auth/password-reset/confirm` | Changes the password using the reset token |
 
 ```bash
 curl -i -c jar.txt localhost:4000/auth/login \
@@ -162,6 +174,11 @@ curl -i -c jar.txt localhost:4000/auth/login \
 
 curl -b jar.txt -c jar.txt -X POST localhost:4000/auth/refresh
 ```
+
+Password reset email uses SMTP. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
+`MAIL_FROM`, and `PASSWORD_RESET_URL` in the backend environment. The URL points to the
+frontend page that accepts the `token` query parameter. Reset tokens expire after 15 minutes
+and can only be used once.
 
 Passwords are Argon2id at OWASP's 19 MiB, two pass, one lane setting. The access token is
 a 15 minute HS256 JWT carrying an id and a role and nothing else, returned in the body for

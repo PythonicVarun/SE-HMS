@@ -39,8 +39,8 @@ function validate(values: ContactFormState): ContactFormErrors {
 }
 
 const contactPoints = [
-    ["Front desk", "+91 40 2345 6780", "08:00 – 20:00, every day"],
-    ["Appointments", "+91 40 2345 6781", "08:00 – 18:00, Monday to Saturday"],
+    ["Front desk", "+91 40 2345 6780", "08:00 - 20:00, every day"],
+    ["Appointments", "+91 40 2345 6781", "08:00 - 18:00, Monday to Saturday"],
     ["Emergency", "+91 40 2345 6799", "24 hours"],
 ] as const;
 

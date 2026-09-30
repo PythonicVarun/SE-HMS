@@ -5,6 +5,7 @@ import type { AuthConfig } from "./config.js";
 
 const ALGORITHM = "HS256";
 const REFRESH_TOKEN_BYTES = 32;
+const PASSWORD_RESET_TOKEN_BYTES = 32;
 
 export interface AccessTokenClaims {
     userId: number;
@@ -63,5 +64,10 @@ export const hashRefreshToken = (token: string): string =>
  */
 export const createRefreshToken = (): RefreshToken => {
     const token = randomBytes(REFRESH_TOKEN_BYTES).toString("base64url");
+    return { token, hash: hashRefreshToken(token) };
+};
+
+export const createPasswordResetToken = (): RefreshToken => {
+    const token = randomBytes(PASSWORD_RESET_TOKEN_BYTES).toString("base64url");
     return { token, hash: hashRefreshToken(token) };
 };
