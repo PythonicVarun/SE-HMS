@@ -69,9 +69,7 @@ describe("registerRequestSchema", () => {
     });
 
     test("rejects a password shorter than eight characters", () => {
-        expect(() =>
-            registerRequestSchema.parse({ ...validPayload, password: "Ab1" }),
-        ).toThrow();
+        expect(() => registerRequestSchema.parse({ ...validPayload, password: "Ab1" })).toThrow();
     });
 
     test("rejects a password with no letter", () => {

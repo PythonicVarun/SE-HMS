@@ -14,9 +14,9 @@ import {
     type IssuedSession,
     login,
     refreshSession,
+    register,
     requestPasswordReset,
     resetPassword,
-    register,
 } from "./service.js";
 
 /**
@@ -49,11 +49,7 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
         const parsed = loginRequestSchema.safeParse(req.body);
 
         if (!parsed.success) {
-            throw new HttpError(
-                400,
-                "VALIDATION_FAILED",
-                "Enter an email address and a password",
-            );
+            throw new HttpError(400, "VALIDATION_FAILED", "Enter an email address and a password");
         }
 
         sendSession(res, config, await login(prisma, config, parsed.data));
@@ -63,96 +59,53 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
         const parsed = registerRequestSchema.safeParse(req.body);
 
         if (!parsed.success) {
-            const message =
-                parsed.error.issues[0]?.message ??
-                "Check the details you entered";
+            const message = parsed.error.issues[0]?.message ?? "Check the details you entered";
 
-            throw new HttpError(
-                400,
-                "VALIDATION_FAILED",
-                message,
-            );
+            throw new HttpError(400, "VALIDATION_FAILED", message);
         }
 
-        sendSession(
-            res,
-            config,
-            await register(prisma, config, parsed.data),
-        );
+        sendSession(res, config, await register(prisma, config, parsed.data));
     });
 
     router.post("/refresh", async (req: Request, res: Response): Promise<void> => {
         const presented: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
 
         if (typeof presented !== "string" || presented.length === 0) {
-            throw new AuthError(
-                "INVALID_REFRESH_TOKEN",
-                401,
-                "No refresh token was sent",
-            );
+            throw new AuthError("INVALID_REFRESH_TOKEN", 401, "No refresh token was sent");
         }
 
         try {
-            sendSession(
-                res,
-                config,
-                await refreshSession(prisma, config, presented),
-            );
+            sendSession(res, config, await refreshSession(prisma, config, presented));
         } catch (error) {
-            res.clearCookie(
-                REFRESH_COOKIE_NAME,
-                { path: REFRESH_COOKIE_PATH },
-            );
+            res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
 
             throw error;
         }
     });
 
-    router.post(
-        "/password-reset/request",
-        async (req: Request, res: Response): Promise<void> => {
-            const parsed = passwordResetRequestSchema.safeParse(req.body);
+    router.post("/password-reset/request", async (req: Request, res: Response): Promise<void> => {
+        const parsed = passwordResetRequestSchema.safeParse(req.body);
 
-            if (!parsed.success) {
-                throw new HttpError(
-                    400,
-                    "VALIDATION_FAILED",
-                    "Enter a valid email address",
-                );
-            }
+        if (!parsed.success) {
+            throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid email address");
+        }
 
-            await requestPasswordReset(
-                prisma,
-                config,
-                parsed.data.email,
-            );
+        await requestPasswordReset(prisma, config, parsed.data.email);
 
-            res.sendStatus(202);
-        },
-    );
+        res.sendStatus(202);
+    });
 
-    router.post(
-        "/password-reset/confirm",
-        async (req: Request, res: Response): Promise<void> => {
-            const parsed = passwordResetConfirmSchema.safeParse(req.body);
+    router.post("/password-reset/confirm", async (req: Request, res: Response): Promise<void> => {
+        const parsed = passwordResetConfirmSchema.safeParse(req.body);
 
-            if (!parsed.success) {
-                throw new HttpError(
-                    400,
-                    "VALIDATION_FAILED",
-                    "Enter a reset token and a new password",
-                );
-            }
+        if (!parsed.success) {
+            throw new HttpError(400, "VALIDATION_FAILED", "Enter a reset token and a new password");
+        }
 
-            await resetPassword(
-                prisma,
-                parsed.data.token,
-                parsed.data.password,
-            );
+        await resetPassword(prisma, parsed.data.token, parsed.data.password);
 
-            res.sendStatus(204);
-        },
-    );
+        res.sendStatus(204);
+    });
 
     return router;
 };

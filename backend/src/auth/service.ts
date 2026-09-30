@@ -1,11 +1,6 @@
-import type {
-    AuthSessionResponse,
-    LoginRequest,
-    RegisterRequest,
-    UserRole,
-} from "@hms/shared";
-import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
+import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserRole } from "@hms/shared";
 import { createTransport } from "nodemailer";
+import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { createPatientRecord } from "../modules/patients/index.js";
 import type { AuthConfig } from "./config.js";
@@ -136,10 +131,7 @@ const issueSession = async (
     };
 };
 
-const revokeEverySession = async (
-    prisma: PrismaClient,
-    userId: number,
-): Promise<void> => {
+const revokeEverySession = async (prisma: PrismaClient, userId: number): Promise<void> => {
     await prisma.refresh_tokens.updateMany({
         where: {
             user_id: userId,
@@ -164,27 +156,15 @@ export const login = async (
     if (user === undefined) {
         await verifyAgainstDecoy(input.password);
 
-        throw new AuthError(
-            "INVALID_CREDENTIALS",
-            401,
-            CREDENTIALS_MESSAGE,
-        );
+        throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
 
     if (!(await verifyPassword(user.password_hash, input.password))) {
-        throw new AuthError(
-            "INVALID_CREDENTIALS",
-            401,
-            CREDENTIALS_MESSAGE,
-        );
+        throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
 
     if (user.status !== "ACTIVE") {
-        throw new AuthError(
-            "ACCOUNT_INACTIVE",
-            403,
-            "This account is not active",
-        );
+        throw new AuthError("ACCOUNT_INACTIVE", 403, "This account is not active");
     }
 
     return issueSession(prisma, config, user);
@@ -203,11 +183,7 @@ export const register = async (
 ): Promise<IssuedSession> => {
     // Friendly check for the common case.
     if ((await findUserByEmail(prisma, input.email)) !== undefined) {
-        throw new AuthError(
-            "EMAIL_TAKEN",
-            409,
-            EMAIL_TAKEN_MESSAGE,
-        );
+        throw new AuthError("EMAIL_TAKEN", 409, EMAIL_TAKEN_MESSAGE);
     }
 
     const passwordHash = await hashPassword(input.password);
@@ -242,15 +218,8 @@ export const register = async (
         });
     } catch (error) {
         // Handles a concurrent registration with the same email.
-        if (
-            error instanceof Prisma.PrismaClientKnownRequestError &&
-            error.code === "P2002"
-        ) {
-            throw new AuthError(
-                "EMAIL_TAKEN",
-                409,
-                EMAIL_TAKEN_MESSAGE,
-            );
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new AuthError("EMAIL_TAKEN", 409, EMAIL_TAKEN_MESSAGE);
         }
 
         throw error;
@@ -278,45 +247,24 @@ export const refreshSession = async (
     });
 
     if (stored === null) {
-        throw new AuthError(
-            "INVALID_REFRESH_TOKEN",
-            401,
-            "Refresh token is not valid",
-        );
+        throw new AuthError("INVALID_REFRESH_TOKEN", 401, "Refresh token is not valid");
     }
 
     if (stored.revoked_at !== null) {
         await revokeEverySession(prisma, stored.user_id);
 
-        throw new AuthError(
-            "INVALID_REFRESH_TOKEN",
-            401,
-            "Refresh token has already been used",
-        );
+        throw new AuthError("INVALID_REFRESH_TOKEN", 401, "Refresh token has already been used");
     }
 
     if (stored.expires_at.getTime() <= Date.now()) {
-        throw new AuthError(
-            "INVALID_REFRESH_TOKEN",
-            401,
-            "Refresh token has expired",
-        );
+        throw new AuthError("INVALID_REFRESH_TOKEN", 401, "Refresh token has expired");
     }
 
     if (stored.users.status !== "ACTIVE") {
-        throw new AuthError(
-            "ACCOUNT_INACTIVE",
-            403,
-            "This account is not active",
-        );
+        throw new AuthError("ACCOUNT_INACTIVE", 403, "This account is not active");
     }
 
-    return issueSession(
-        prisma,
-        config,
-        stored.users,
-        stored.id,
-    );
+    return issueSession(prisma, config, stored.users, stored.id);
 };
 
 /**
@@ -353,9 +301,7 @@ export const requestPasswordReset = async (
     }
 
     const token = createPasswordResetToken();
-    const expiresAt = new Date(
-        Date.now() + RESET_TOKEN_TTL_MS,
-    );
+    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
 
     await prisma.$transaction(async (tx) => {
         // Invalidate previous unused reset tokens.
@@ -414,16 +360,8 @@ export const resetPassword = async (
         },
     });
 
-    if (
-        stored === null ||
-        stored.used_at !== null ||
-        stored.expires_at <= checkedAt
-    ) {
-        throw new HttpError(
-            400,
-            "INVALID_RESET_TOKEN",
-            "Reset link is invalid or expired",
-        );
+    if (stored === null || stored.used_at !== null || stored.expires_at <= checkedAt) {
+        throw new HttpError(400, "INVALID_RESET_TOKEN", "Reset link is invalid or expired");
     }
 
     const passwordHash = await hashPassword(password);
@@ -445,11 +383,7 @@ export const resetPassword = async (
         });
 
         if (spent.count !== 1) {
-            throw new HttpError(
-                400,
-                "INVALID_RESET_TOKEN",
-                "Reset link is invalid or expired",
-            );
+            throw new HttpError(400, "INVALID_RESET_TOKEN", "Reset link is invalid or expired");
         }
 
         // Change password.

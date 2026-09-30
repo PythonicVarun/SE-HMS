@@ -134,11 +134,7 @@ const optionalText = (maxLength: number) =>
         .transform((value) => (value === undefined || value.length === 0 ? undefined : value));
 
 export const registerRequestSchema = z.object({
-    name: z
-        .string()
-        .trim()
-        .min(NAME_MIN_LENGTH, "Enter your full name")
-        .max(NAME_MAX_LENGTH),
+    name: z.string().trim().min(NAME_MIN_LENGTH, "Enter your full name").max(NAME_MAX_LENGTH),
     email: emailSchema,
     password: passwordSchema,
     // "YYYY-MM-DD", matching an <input type="date">.

@@ -304,7 +304,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                         name="name"
                                         autoComplete="name"
                                         value={values.name}
-                                        onChange={(event) => updateField("name", event.target.value)}
+                                        onChange={(event) =>
+                                            updateField("name", event.target.value)
+                                        }
                                         aria-invalid={Boolean(errors.name)}
                                         aria-describedby={errors.name ? "name-error" : undefined}
                                     />
@@ -362,7 +364,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                         id="password"
                                         name="password"
                                         type="password"
-                                        autoComplete={isSignUp ? "new-password" : "current-password"}
+                                        autoComplete={
+                                            isSignUp ? "new-password" : "current-password"
+                                        }
                                         value={values.password}
                                         onChange={(event) =>
                                             updateField("password", event.target.value)
@@ -373,12 +377,18 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                         }
                                     />
                                     {errors.password ? (
-                                        <p id="password-error" className="text-xs text-danger-soft-fg">
+                                        <p
+                                            id="password-error"
+                                            className="text-xs text-danger-soft-fg"
+                                        >
                                             {errors.password}
                                         </p>
                                     ) : (
                                         isSignUp && (
-                                            <p id="password-hint" className="text-xs text-fg-subtle">
+                                            <p
+                                                id="password-hint"
+                                                className="text-xs text-fg-subtle"
+                                            >
                                                 At least 8 characters, with a letter and a number.
                                             </p>
                                         )
@@ -394,7 +404,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             Confirm password
                                         </label>
                                         <input
-                                            className={fieldClassName(Boolean(errors.confirmPassword))}
+                                            className={fieldClassName(
+                                                Boolean(errors.confirmPassword),
+                                            )}
                                             id="confirm-password"
                                             name="confirm-password"
                                             type="password"
@@ -426,7 +438,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                         {isSignUp && (
                             <div className="space-y-4 border-t border-line pt-6">
                                 <div>
-                                    <h2 className="text-sm font-semibold text-fg">Patient details</h2>
+                                    <h2 className="text-sm font-semibold text-fg">
+                                        Patient details
+                                    </h2>
                                     <p className="mt-1 text-xs text-fg-subtle">
                                         Used to create your medical record and reach you about
                                         appointments.
@@ -453,7 +467,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             }
                                             aria-invalid={Boolean(errors.dateOfBirth)}
                                             aria-describedby={
-                                                errors.dateOfBirth ? "date-of-birth-error" : undefined
+                                                errors.dateOfBirth
+                                                    ? "date-of-birth-error"
+                                                    : undefined
                                             }
                                         />
                                         {errors.dateOfBirth && (
@@ -467,7 +483,10 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label className="text-sm font-medium text-fg" htmlFor="gender">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="gender"
+                                        >
                                             Gender
                                         </label>
                                         <select
@@ -476,10 +495,15 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             name="gender"
                                             value={values.gender}
                                             onChange={(event) =>
-                                                updateField("gender", event.target.value as Gender | "")
+                                                updateField(
+                                                    "gender",
+                                                    event.target.value as Gender | "",
+                                                )
                                             }
                                             aria-invalid={Boolean(errors.gender)}
-                                            aria-describedby={errors.gender ? "gender-error" : undefined}
+                                            aria-describedby={
+                                                errors.gender ? "gender-error" : undefined
+                                            }
                                         >
                                             <option value="">Select gender</option>
                                             {GENDER_OPTIONS.map((option) => (
@@ -489,14 +513,20 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             ))}
                                         </select>
                                         {errors.gender && (
-                                            <p id="gender-error" className="text-xs text-danger-soft-fg">
+                                            <p
+                                                id="gender-error"
+                                                className="text-xs text-danger-soft-fg"
+                                            >
                                                 {errors.gender}
                                             </p>
                                         )}
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <label className="text-sm font-medium text-fg" htmlFor="phone">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="phone"
+                                        >
                                             Phone number
                                         </label>
                                         <input
@@ -507,12 +537,19 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             autoComplete="tel"
                                             placeholder="+91 98765 43210"
                                             value={values.phone}
-                                            onChange={(event) => updateField("phone", event.target.value)}
+                                            onChange={(event) =>
+                                                updateField("phone", event.target.value)
+                                            }
                                             aria-invalid={Boolean(errors.phone)}
-                                            aria-describedby={errors.phone ? "phone-error" : undefined}
+                                            aria-describedby={
+                                                errors.phone ? "phone-error" : undefined
+                                            }
                                         />
                                         {errors.phone && (
-                                            <p id="phone-error" className="text-xs text-danger-soft-fg">
+                                            <p
+                                                id="phone-error"
+                                                className="text-xs text-danger-soft-fg"
+                                            >
                                                 {errors.phone}
                                             </p>
                                         )}
@@ -524,7 +561,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             htmlFor="blood-group"
                                         >
                                             Blood group{" "}
-                                            <span className="font-normal text-fg-subtle">(optional)</span>
+                                            <span className="font-normal text-fg-subtle">
+                                                (optional)
+                                            </span>
                                         </label>
                                         <select
                                             className={fieldClassName(false)}
@@ -549,9 +588,14 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                 </div>
 
                                 <div className="space-y-1.5">
-                                    <label className="text-sm font-medium text-fg" htmlFor="address">
+                                    <label
+                                        className="text-sm font-medium text-fg"
+                                        htmlFor="address"
+                                    >
                                         Address{" "}
-                                        <span className="font-normal text-fg-subtle">(optional)</span>
+                                        <span className="font-normal text-fg-subtle">
+                                            (optional)
+                                        </span>
                                     </label>
                                     <input
                                         className={fieldClassName(false)}
@@ -559,7 +603,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                         name="address"
                                         autoComplete="street-address"
                                         value={values.address}
-                                        onChange={(event) => updateField("address", event.target.value)}
+                                        onChange={(event) =>
+                                            updateField("address", event.target.value)
+                                        }
                                     />
                                 </div>
 
@@ -569,7 +615,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                         htmlFor="emergency-contact"
                                     >
                                         Emergency contact{" "}
-                                        <span className="font-normal text-fg-subtle">(optional)</span>
+                                        <span className="font-normal text-fg-subtle">
+                                            (optional)
+                                        </span>
                                     </label>
                                     <input
                                         className={fieldClassName(false)}
@@ -585,9 +633,14 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
 
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="space-y-1.5">
-                                        <label className="text-sm font-medium text-fg" htmlFor="allergies">
+                                        <label
+                                            className="text-sm font-medium text-fg"
+                                            htmlFor="allergies"
+                                        >
                                             Allergies{" "}
-                                            <span className="font-normal text-fg-subtle">(optional)</span>
+                                            <span className="font-normal text-fg-subtle">
+                                                (optional)
+                                            </span>
                                         </label>
                                         <textarea
                                             className="min-h-20 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
@@ -607,7 +660,9 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             htmlFor="chronic-conditions"
                                         >
                                             Chronic conditions{" "}
-                                            <span className="font-normal text-fg-subtle">(optional)</span>
+                                            <span className="font-normal text-fg-subtle">
+                                                (optional)
+                                            </span>
                                         </label>
                                         <textarea
                                             className="min-h-20 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
