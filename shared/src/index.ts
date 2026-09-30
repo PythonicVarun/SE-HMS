@@ -161,6 +161,110 @@ export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 // login does.
 export type RegisterResponse = AuthSessionResponse;
 
+export const patientListQuerySchema = z.object({
+    q: z.string().trim().max(120).optional(),
+    gender: genderSchema.optional(),
+    sort: z.enum(["name", "mrn", "created_at"]).default("name"),
+    order: z.enum(["asc", "desc"]).default("asc"),
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type PatientListQuery = z.infer<typeof patientListQuerySchema>;
+
+export const patientListResponseSchema = z.object({
+    patients: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            mrn: z.string().min(1),
+            name: z.string().min(1),
+            date_of_birth: z.string(),
+            gender: genderSchema,
+            phone: z.string().nullable(),
+        }),
+    ),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+});
+
+export type PatientListResponse = z.infer<typeof patientListResponseSchema>;
+
+export const patientProfileResponseSchema = z.object({
+    patient: z.object({
+        id: z.number().int().positive(),
+        mrn: z.string().min(1),
+        name: z.string().min(1),
+        date_of_birth: z.string(),
+        gender: genderSchema,
+        blood_group: bloodGroupSchema.nullable().optional(),
+        phone: z.string().nullable(),
+        address: z.string().nullable(),
+        emergency_contact: z.string().nullable(),
+        allergies: z.string().nullable().optional(),
+        chronic_conditions: z.string().nullable().optional(),
+    }),
+    permissions: z.object({
+        clinical: z.boolean(),
+        billing: z.boolean(),
+    }),
+    appointments: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            starts_at: z.string(),
+            ends_at: z.string(),
+            status: z.string(),
+            doctor_name: z.string(),
+        }),
+    ),
+    consultations: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            chief_complaint: z.string(),
+            findings: z.string().nullable(),
+            diagnosis: z.string().nullable(),
+            advice: z.string().nullable(),
+            follow_up_date: z.string().nullable(),
+            completed_at: z.string().nullable(),
+        }),
+    ),
+    lab_reports: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            status: z.string(),
+            ordered_at: z.string(),
+            items: z.array(
+                z.object({
+                    test_name: z.string(),
+                    value: z.string().nullable(),
+                    unit: z.string().nullable(),
+                    reference_range: z.string().nullable(),
+                    abnormal_flag: z.boolean(),
+                    report_file_url: z.string().nullable(),
+                }),
+            ),
+        }),
+    ),
+    invoices: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            number: z.string(),
+            status: z.string(),
+            total_minor: z.string(),
+            issued_at: z.string().nullable(),
+            payments: z.array(
+                z.object({
+                    amount_minor: z.string(),
+                    method: z.string(),
+                    received_at: z.string(),
+                }),
+            ),
+        }),
+    ),
+});
+
+export type PatientProfileResponse = z.infer<typeof patientProfileResponseSchema>;
+
 // Every failure the API returns looks like this, so the client parses one shape
 // whatever went wrong. code is for branching, message is for reading.
 export const apiErrorResponseSchema = z.object({

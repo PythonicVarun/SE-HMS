@@ -5,6 +5,7 @@ import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler } from "./http/errors.js";
+import { createPatientDirectoryRouter } from "./modules/patients/patient-directory.router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
 export interface AppDependencies {
@@ -33,6 +34,7 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     });
 
     app.use("/auth", createAuthRouter(prisma, authConfig));
+    app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
 
     // Last, or it never sees anything.
     app.use(errorHandler);
