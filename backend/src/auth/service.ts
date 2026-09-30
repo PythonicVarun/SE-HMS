@@ -41,23 +41,21 @@ export interface IssuedSession {
 const CREDENTIALS_MESSAGE = "Email or password is incorrect";
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 
-/**
- * The unique index on users is `LOWER(email)`, so the lookup has to be written the
- * same way or Postgres skips it and scans the table. Zod has already lowercased
- * what comes in.
- */
 const findUserByEmail = async (
     prisma: PrismaClient,
     email: string,
-): Promise<StoredUser | undefined> => {
-    const rows = await prisma.$queryRaw<StoredUser[]>`
-        SELECT id, name, email, role, status, password_hash
-        FROM users
-        WHERE LOWER(email) = ${email}
-        LIMIT 1
-    `;
-    return rows[0];
-};
+): Promise<StoredUser | undefined> =>
+    (await prisma.users.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+        select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            status: true,
+            password_hash: true,
+        },
+    })) ?? undefined;
 
 /**
  * Mints an access token and stores a fresh refresh token. Pass `replaces` to
@@ -189,11 +187,11 @@ export const requestPasswordReset = async (
     }
 
     const link = new URL(config.mail.resetUrl);
-    const users = await prisma.$queryRaw<Array<{ id: number }>>`
-        SELECT id FROM users WHERE LOWER(email) = ${email} LIMIT 1
-    `;
-    const user = users[0];
-    if (user === undefined) return;
+    const user = await prisma.users.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+        select: { id: true },
+    });
+    if (user === null) return;
 
     const token = createPasswordResetToken();
     const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
