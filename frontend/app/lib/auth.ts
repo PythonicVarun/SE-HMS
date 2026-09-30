@@ -181,6 +181,30 @@ export const signIn = async (email: string, password: string): Promise<Session> 
     return sessionResponse.user;
 };
 
+export const requestPasswordReset = async (email: string): Promise<void> => {
+    const response = await fetch(`${getApiBaseUrl()}/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+};
+
+export const submitPasswordReset = async (token: string, password: string): Promise<void> => {
+    const response = await fetch(`${getApiBaseUrl()}/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password }),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+};
+
 export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
     try {
         if (!isTokenExpired()) {

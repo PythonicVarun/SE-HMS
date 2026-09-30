@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { ThemeToggle } from "../components/theme-toggle";
+import { AuthApiError, requestPasswordReset } from "../lib/auth";
 
 type FormState = {
     email: string;
@@ -57,6 +58,7 @@ export default function ForgotPassword(): React.ReactNode {
     const [values, setValues] = useState<FormState>(initialFormState);
     const [error, setError] = useState<string | null>(null);
     const [isSubmitted, setIsSubmitted] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const onSubmit = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
@@ -68,7 +70,17 @@ export default function ForgotPassword(): React.ReactNode {
         }
 
         setError(null);
-        setIsSubmitted(true);
+        setIsSubmitting(true);
+        void requestPasswordReset(email)
+            .then(() => setIsSubmitted(true))
+            .catch((failure: unknown) => {
+                setError(
+                    failure instanceof AuthApiError
+                        ? failure.message
+                        : "Unable to send the reset link. Please try again.",
+                );
+            })
+            .finally(() => setIsSubmitting(false));
     };
 
     const updateEmail = (email: string): void => {
@@ -184,9 +196,10 @@ export default function ForgotPassword(): React.ReactNode {
                                 </div>
                                 <button
                                     type="submit"
+                                    disabled={isSubmitting}
                                     className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover active:bg-primary-active"
                                 >
-                                    Send reset link
+                                    {isSubmitting ? "Sending..." : "Send reset link"}
                                     <svg
                                         className="size-4"
                                         viewBox="0 0 24 24"
