@@ -146,11 +146,7 @@ const parseApiError = async (response: Response): Promise<{ code: string; messag
 };
 
 const getApiBaseUrl = (): string => {
-    if (typeof window !== "undefined") {
-        const metaEnv = (import.meta as { env?: { VITE_API_URL?: string } }).env;
-        return metaEnv?.VITE_API_URL ?? "http://localhost:4000";
-    }
-    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:4000";
+    return "http://localhost:4000";
 };
 
 export const login = async (input: LoginRequest): Promise<AuthSessionResponse> => {
