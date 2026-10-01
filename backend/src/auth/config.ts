@@ -53,6 +53,7 @@ export const loadAuthConfig = (): AuthConfig => ({
     accessTokenTtlSeconds: ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlMs: REFRESH_TOKEN_TTL_MS,
     cookieSecure: process.env.NODE_ENV === "production",
+<<<<<<< HEAD
     mail:
         process.env.SMTP_HOST &&
         process.env.SMTP_PORT &&
@@ -70,3 +71,7 @@ export const loadAuthConfig = (): AuthConfig => ({
               }
             : undefined,
 });
+=======
+    frontendUrl: process.env.FRONTEND_URL ?? "http://localhost:5173",
+});
+>>>>>>> main
