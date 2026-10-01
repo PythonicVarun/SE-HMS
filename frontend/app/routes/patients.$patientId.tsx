@@ -1,3 +1,4 @@
+import { toTitleCase } from "@hms/shared";
 import type { PatientProfileResponse } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
@@ -118,7 +119,7 @@ export default function PatientProfile(): JSX.Element {
                                 {profile.patient.name}
                             </h1>
                             <p className="mt-2 text-sm text-fg-muted">
-                                {profile.patient.gender.toLowerCase()} · Born{" "}
+                                {toTitleCase(profile.patient.gender)} · Born{" "}
                                 {formatDate(profile.patient.date_of_birth)}
                             </p>
                         </header>

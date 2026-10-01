@@ -1,3 +1,4 @@
+import { toTitleCase } from "@hms/shared";
 import type { PatientListResponse } from "@hms/shared";
 import { type JSX, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -243,7 +244,7 @@ export default function Patients(): JSX.Element {
                                                     {formatDate(patient.date_of_birth)}
                                                 </td>
                                                 <td className="px-4 py-3">
-                                                    {patient.gender.toLowerCase()}
+                                                    {toTitleCase(patient.gender)}
                                                 </td>
                                                 <td className="whitespace-nowrap px-4 py-3">
                                                     {patient.phone ?? "Not provided"}
