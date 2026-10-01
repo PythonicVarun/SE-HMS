@@ -2,7 +2,7 @@ import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserRole } fro
 import { createTransport } from "nodemailer";
 import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
-import { createPatientRecord } from "../modules/patients/index.js";
+import { createPatientRecord } from "../patients/index.js";
 import type { AuthConfig } from "./config.js";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
 import {

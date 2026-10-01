@@ -47,4 +47,7 @@ export const fetchPatients = async (query: URLSearchParams): Promise<PatientList
     requestPatientData(`/api/patients?${query.toString()}`, patientListResponseSchema);
 
 export const fetchPatientProfile = async (identifier: string): Promise<PatientProfileResponse> =>
-    requestPatientData(`/api/patients/${encodeURIComponent(identifier)}`, patientProfileResponseSchema);
+    requestPatientData(
+        `/api/patients/${encodeURIComponent(identifier)}`,
+        patientProfileResponseSchema,
+    );

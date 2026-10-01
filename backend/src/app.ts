@@ -5,7 +5,7 @@ import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler } from "./http/errors.js";
-import { createPatientDirectoryRouter } from "./modules/patients/patient-directory.router.js";
+import { createPatientDirectoryRouter } from "./patients/patient-directory.router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
 export interface AppDependencies {

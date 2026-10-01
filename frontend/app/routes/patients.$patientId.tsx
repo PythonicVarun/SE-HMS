@@ -1,5 +1,5 @@
-import { toTitleCase } from "@hms/shared";
 import type { PatientProfileResponse } from "@hms/shared";
+import { toTitleCase } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
