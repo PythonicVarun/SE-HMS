@@ -32,6 +32,24 @@ const SERVICES: Record<string, ServiceConfig> = {
             "dev",
         ],
     },
+    mailpit: {
+        name: "mailpit",
+        label: "[mailpit] ",
+        color: "\u001b[33m", // Yellow
+        cwd: "",
+        command: "podman",
+        args: [
+            "run",
+            "--rm",
+            "-p",
+            "1025:1025",
+            "-p",
+            "8025:8025",
+            "--name",
+            "hms-mailpit",
+            "docker.io/axllent/mailpit",
+        ],
+    },
 };
 
 const RESET = "\u001b[0m";
@@ -67,10 +85,14 @@ const main = (): void => {
         selectedServices = [SERVICES.backend];
     } else if (target === "frontend") {
         selectedServices = [SERVICES.frontend];
+    } else if (target === "mailpit") {
+        selectedServices = [SERVICES.mailpit];
     } else if (target === "all") {
-        selectedServices = [SERVICES.backend, SERVICES.frontend];
+        selectedServices = [SERVICES.backend, SERVICES.frontend, SERVICES.mailpit];
     } else {
-        console.error(`Unknown target "${target}". Expected "all", "backend", or "frontend".`);
+        console.error(
+            `Unknown target "${target}". Expected "all", "backend", "frontend", or "mailpit".`,
+        );
         process.exit(1);
     }
 

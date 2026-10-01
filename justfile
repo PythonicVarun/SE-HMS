@@ -73,3 +73,7 @@ db-migrate:
 # Open Prisma Studio web interface
 db-studio:
     bun run --filter backend db:studio
+
+# Run Mailpit SMTP server for local email testing
+mailpit:
+    podman run --rm -p 1025:1025 -p 8025:8025 --name hms-mailpit docker.io/axllent/mailpit
