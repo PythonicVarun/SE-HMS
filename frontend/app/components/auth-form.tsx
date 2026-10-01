@@ -328,7 +328,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                     name="email"
                                     type="email"
                                     autoComplete="email"
-                                    placeholder="name@hospital.org"
+                                    placeholder="john@gmail.com"
                                     value={values.email}
                                     onChange={(event) => updateField("email", event.target.value)}
                                     aria-invalid={Boolean(errors.email)}
