@@ -135,6 +135,8 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
     const [errors, setErrors] = useState<FormErrors>({});
     const [notice, setNotice] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+    const [isConfirmPasswordVisible, setIsConfirmPasswordVisible] = useState(false);
     const isSignUp = mode === "sign-up";
     const navigate = useNavigate();
 
@@ -328,7 +330,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                     name="email"
                                     type="email"
                                     autoComplete="email"
-                                    placeholder="name@hospital.org"
+                                    placeholder="john@gmail.com"
                                     value={values.email}
                                     onChange={(event) => updateField("email", event.target.value)}
                                     aria-invalid={Boolean(errors.email)}
@@ -359,23 +361,57 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             </button>
                                         )}
                                     </div>
-                                    <input
-                                        className={fieldClassName(Boolean(errors.password))}
-                                        id="password"
-                                        name="password"
-                                        type="password"
-                                        autoComplete={
-                                            isSignUp ? "new-password" : "current-password"
-                                        }
-                                        value={values.password}
-                                        onChange={(event) =>
-                                            updateField("password", event.target.value)
-                                        }
-                                        aria-invalid={Boolean(errors.password)}
-                                        aria-describedby={
-                                            errors.password ? "password-error" : "password-hint"
-                                        }
-                                    />
+                                    <div className="relative">
+                                        <input
+                                            className={`${fieldClassName(Boolean(errors.password))} pr-12`}
+                                            id="password"
+                                            name="password"
+                                            type={isPasswordVisible ? "text" : "password"}
+                                            autoComplete={
+                                                isSignUp ? "new-password" : "current-password"
+                                            }
+                                            value={values.password}
+                                            onChange={(event) =>
+                                                updateField("password", event.target.value)
+                                            }
+                                            aria-invalid={Boolean(errors.password)}
+                                            aria-describedby={
+                                                errors.password ? "password-error" : "password-hint"
+                                            }
+                                        />
+                                        <button
+                                            type="button"
+                                            className="absolute inset-y-0 right-1 inline-flex size-9 items-center justify-center self-center rounded-lg text-fg-muted hover:bg-surface-hover hover:text-fg"
+                                            onClick={() => setIsPasswordVisible(!isPasswordVisible)}
+                                            aria-label={`${isPasswordVisible ? "Hide" : "Show"} password`}
+                                            title={`${isPasswordVisible ? "Hide" : "Show"} password`}
+                                        >
+                                            <svg
+                                                className="size-[18px]"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                strokeWidth="1.75"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                aria-hidden="true"
+                                            >
+                                                {isPasswordVisible ? (
+                                                    <>
+                                                        <path d="M3 3l18 18" />
+                                                        <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                                        <path d="M9.9 5.2A11 11 0 0 1 12 5c5 0 8.5 4.2 9.5 7a10.8 10.8 0 0 1-3.2 4.5" />
+                                                        <path d="M6.2 6.2A11 11 0 0 0 2.5 12c1 2.8 4.5 7 9.5 7a10 10 0 0 0 3.2-.5" />
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                                        <circle cx="12" cy="12" r="3" />
+                                                    </>
+                                                )}
+                                            </svg>
+                                        </button>
+                                    </div>
                                     {errors.password ? (
                                         <p
                                             id="password-error"
@@ -403,25 +439,68 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                         >
                                             Confirm password
                                         </label>
-                                        <input
-                                            className={fieldClassName(
-                                                Boolean(errors.confirmPassword),
-                                            )}
-                                            id="confirm-password"
-                                            name="confirm-password"
-                                            type="password"
-                                            autoComplete="new-password"
-                                            value={values.confirmPassword}
-                                            onChange={(event) =>
-                                                updateField("confirmPassword", event.target.value)
-                                            }
-                                            aria-invalid={Boolean(errors.confirmPassword)}
-                                            aria-describedby={
-                                                errors.confirmPassword
-                                                    ? "confirm-password-error"
-                                                    : undefined
-                                            }
-                                        />
+                                        <div className="relative">
+                                            <input
+                                                className={`${fieldClassName(
+                                                    Boolean(errors.confirmPassword),
+                                                )} pr-12`}
+                                                id="confirm-password"
+                                                name="confirm-password"
+                                                type={
+                                                    isConfirmPasswordVisible ? "text" : "password"
+                                                }
+                                                autoComplete="new-password"
+                                                value={values.confirmPassword}
+                                                onChange={(event) =>
+                                                    updateField(
+                                                        "confirmPassword",
+                                                        event.target.value,
+                                                    )
+                                                }
+                                                aria-invalid={Boolean(errors.confirmPassword)}
+                                                aria-describedby={
+                                                    errors.confirmPassword
+                                                        ? "confirm-password-error"
+                                                        : undefined
+                                                }
+                                            />
+                                            <button
+                                                type="button"
+                                                className="absolute inset-y-0 right-1 inline-flex size-9 items-center justify-center self-center rounded-lg text-fg-muted hover:bg-surface-hover hover:text-fg"
+                                                onClick={() =>
+                                                    setIsConfirmPasswordVisible(
+                                                        !isConfirmPasswordVisible,
+                                                    )
+                                                }
+                                                aria-label={`${isConfirmPasswordVisible ? "Hide" : "Show"} confirm password`}
+                                                title={`${isConfirmPasswordVisible ? "Hide" : "Show"} confirm password`}
+                                            >
+                                                <svg
+                                                    className="size-[18px]"
+                                                    viewBox="0 0 24 24"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    strokeWidth="1.75"
+                                                    strokeLinecap="round"
+                                                    strokeLinejoin="round"
+                                                    aria-hidden="true"
+                                                >
+                                                    {isConfirmPasswordVisible ? (
+                                                        <>
+                                                            <path d="M3 3l18 18" />
+                                                            <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                                                            <path d="M9.9 5.2A11 11 0 0 1 12 5c5 0 8.5 4.2 9.5 7a10.8 10.8 0 0 1-3.2 4.5" />
+                                                            <path d="M6.2 6.2A11 11 0 0 0 2.5 12c1 2.8 4.5 7 9.5 7a10 10 0 0 0 3.2-.5" />
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+                                                            <circle cx="12" cy="12" r="3" />
+                                                        </>
+                                                    )}
+                                                </svg>
+                                            </button>
+                                        </div>
                                         {errors.confirmPassword && (
                                             <p
                                                 id="confirm-password-error"
@@ -437,16 +516,6 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
 
                         {isSignUp && (
                             <div className="space-y-4 border-t border-line pt-6">
-                                <div>
-                                    <h2 className="text-sm font-semibold text-fg">
-                                        Patient details
-                                    </h2>
-                                    <p className="mt-1 text-xs text-fg-subtle">
-                                        Used to create your medical record and reach you about
-                                        appointments.
-                                    </p>
-                                </div>
-
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="space-y-1.5">
                                         <label
