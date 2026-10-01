@@ -41,20 +41,6 @@ export const loginRequestSchema = z.object({
 
 export type LoginRequest = z.infer<typeof loginRequestSchema>;
 
-export const forgotPasswordRequestSchema = z.object({
-    email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
-});
-export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
-
-export const resetPasswordRequestSchema = z.object({
-    token: z.string().min(1).max(128),
-    password: z.string().min(8).max(256),
-});
-export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
-
-export const passwordResetResponseSchema = z.object({ message: z.string().min(1) });
-export type PasswordResetResponse = z.infer<typeof passwordResetResponseSchema>;
-
 export const authenticatedUserSchema = z.object({
     id: z.number().int().positive(),
     name: z.string().min(1),

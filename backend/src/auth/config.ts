@@ -20,7 +20,6 @@ export interface AuthConfig {
     refreshTokenTtlMs: number;
     /** Off in local dev, because there is no TLS on localhost. */
     cookieSecure: boolean;
-    frontendUrl: string;
 }
 
 const requireSecret = (): string => {
@@ -44,5 +43,4 @@ export const loadAuthConfig = (): AuthConfig => ({
     accessTokenTtlSeconds: ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlMs: REFRESH_TOKEN_TTL_MS,
     cookieSecure: process.env.NODE_ENV === "production",
-    frontendUrl: process.env.FRONTEND_URL ?? "http://localhost:5173",
 });

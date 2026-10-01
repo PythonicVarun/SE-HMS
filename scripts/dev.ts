@@ -26,11 +26,7 @@ const SERVICES: Record<string, ServiceConfig> = {
         color: "\u001b[35m", // Magenta
         cwd: "frontend",
         command: "bun",
-        args: [
-            "--conditions=development",
-            "./node_modules/@react-router/dev/dist/cli/index.js",
-            "dev",
-        ],
+        args: ["run", "dev"],
     },
 };
 
@@ -117,24 +113,14 @@ const main = (): void => {
     });
 
     for (const service of selectedServices) {
-        const childEnv = { ...process.env };
-        delete childEnv.REACT_ROUTER_DEV_RESTARTED;
-        const serviceEnv = {
-            ...childEnv,
-            FORCE_COLOR: "1",
-        };
-
-        if (service.name === "frontend") {
-            serviceEnv.NODE_OPTIONS = [childEnv.NODE_OPTIONS, "--conditions=development"]
-                .filter(Boolean)
-                .join(" ");
-            serviceEnv.REACT_ROUTER_DEV_RESTARTED = "true";
-        }
-
         const child = spawn(service.command, service.args, {
             cwd: service.cwd,
             stdio: ["ignore", "pipe", "pipe"],
-            env: serviceEnv,
+            detached: true,
+            env: {
+                ...process.env,
+                FORCE_COLOR: "1",
+            },
         });
 
         runningChildren.push(child);
