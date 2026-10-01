@@ -46,7 +46,7 @@ SECURITY NOTICE:
 - For your security, never forward or share this link with anyone.
 
 
-Hospital Management System`;
+Hospital Management System (HMS)`;
 
     const html = `<!doctype html>
 <html lang="en">
@@ -135,7 +135,7 @@ Hospital Management System`;
                 </tr>
                 <tr>
                     <td style="border-top: 1px solid #e5e8eb; background-color: #f9fafb; padding: 22px 28px; text-align: center;">
-                        <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 600; color: #4d555d;">HMS · Hospital Management System</p>
+                        <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: 600; color: #4d555d;">HMS / Hospital Management System</p>
                         <p style="margin: 0; font-size: 11px; line-height: 1.5; color: #9aa1a9;">This is an automated system email. Please do not reply directly to this message.</p>
                     </td>
 
