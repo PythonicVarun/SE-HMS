@@ -146,11 +146,7 @@ const parseApiError = async (response: Response): Promise<{ code: string; messag
 };
 
 const getApiBaseUrl = (): string => {
-    if (typeof window !== "undefined") {
-        const metaEnv = (import.meta as { env?: { VITE_API_URL?: string } }).env;
-        return metaEnv?.VITE_API_URL ?? "";
-    }
-    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:4000";
+    return "http://localhost:4000";
 };
 
 export const login = async (input: LoginRequest): Promise<AuthSessionResponse> => {
@@ -183,6 +179,30 @@ export const login = async (input: LoginRequest): Promise<AuthSessionResponse> =
 export const signIn = async (email: string, password: string): Promise<Session> => {
     const sessionResponse = await login({ email, password });
     return sessionResponse.user;
+};
+
+export const requestPasswordReset = async (email: string): Promise<void> => {
+    const response = await fetch(`${getApiBaseUrl()}/auth/forgot-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+};
+
+export const submitPasswordReset = async (token: string, password: string): Promise<void> => {
+    const response = await fetch(`${getApiBaseUrl()}/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, password }),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
 };
 
 export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
