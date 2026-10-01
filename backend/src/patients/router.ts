@@ -2,7 +2,7 @@ import {
     patientListQuerySchema,
     patientListResponseSchema,
     patientProfileResponseSchema,
-    userRoleSchema
+    userRoleSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
