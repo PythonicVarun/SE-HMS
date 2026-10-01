@@ -4,6 +4,7 @@ import type { PrismaClient, user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import type { AuthConfig } from "./config.js";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
+import { createPasswordResetEmail } from "./password-reset-email.js";
 import {
     createPasswordResetToken,
     createRefreshToken,
@@ -189,7 +190,7 @@ export const requestPasswordReset = async (
     const link = new URL(config.mail.resetUrl);
     const user = await prisma.users.findFirst({
         where: { email: { equals: email, mode: "insensitive" } },
-        select: { id: true },
+        select: { id: true, name: true, email: true },
     });
     if (user === null) return;
 
@@ -212,11 +213,17 @@ export const requestPasswordReset = async (
         secure: config.mail.port === 465,
         auth: { user: config.mail.user, pass: config.mail.password },
     });
+    const emailContent = createPasswordResetEmail({
+        recipientName: user.name,
+        resetUrl: link.toString(),
+        expiresInMinutes: RESET_TOKEN_TTL_MS / (60 * 1000),
+    });
     await transporter.sendMail({
         from: config.mail.from,
-        to: email,
-        subject: "Reset your HMS password",
-        text: `Use this link to reset your password. It expires in 15 minutes:\n\n${link}`,
+        to: user.email,
+        subject: emailContent.subject,
+        text: emailContent.text,
+        html: emailContent.html,
     });
 };
 

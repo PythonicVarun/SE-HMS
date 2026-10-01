@@ -6,6 +6,8 @@ import {
     authSessionResponseSchema,
     type LoginRequest,
     loginRequestSchema,
+    passwordResetConfirmSchema,
+    passwordResetRequestSchema,
     type UserRole,
 } from "@hms/shared";
 
@@ -186,6 +188,32 @@ export const login = async (input: LoginRequest): Promise<AuthSessionResponse> =
 export const signIn = async (email: string, password: string): Promise<Session> => {
     const sessionResponse = await login({ email, password });
     return sessionResponse.user;
+};
+
+export const requestPasswordReset = async (email: string): Promise<void> => {
+    const body = passwordResetRequestSchema.parse({ email });
+    const response = await fetch(`${getApiBaseUrl()}/auth/password-reset/request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+};
+
+export const submitPasswordReset = async (token: string, password: string): Promise<void> => {
+    const body = passwordResetConfirmSchema.parse({ token, password });
+    const response = await fetch(`${getApiBaseUrl()}/auth/password-reset/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
 };
 
 export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
