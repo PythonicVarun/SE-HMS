@@ -437,16 +437,6 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
 
                         {isSignUp && (
                             <div className="space-y-4 border-t border-line pt-6">
-                                <div>
-                                    <h2 className="text-sm font-semibold text-fg">
-                                        Patient details
-                                    </h2>
-                                    <p className="mt-1 text-xs text-fg-subtle">
-                                        Used to create your medical record and reach you about
-                                        appointments.
-                                    </p>
-                                </div>
-
                                 <div className="grid gap-4 sm:grid-cols-2">
                                     <div className="space-y-1.5">
                                         <label
