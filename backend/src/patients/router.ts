@@ -21,7 +21,7 @@ export const createPatientDirectoryRouter = (
 
     router.get(
         "/",
-        requireRole([userRoleSchema.enum.ADMIN, userRoleSchema.enum.DOCTOR]),
+        requireRole([userRoleSchema.enum.ADMIN, userRoleSchema.enum.SUPER_ADMIN, userRoleSchema.enum.DOCTOR]),
         async (req: Request, res: Response): Promise<void> => {
             const parsed = patientListQuerySchema.safeParse(req.query);
 
@@ -38,7 +38,7 @@ export const createPatientDirectoryRouter = (
 
     router.get(
         "/:identifier",
-        requireRole([userRoleSchema.enum.ADMIN, userRoleSchema.enum.DOCTOR]),
+        requireRole([userRoleSchema.enum.ADMIN, userRoleSchema.enum.SUPER_ADMIN, userRoleSchema.enum.DOCTOR]),
         async (req: Request, res: Response): Promise<void> => {
             const identifier = req.params.identifier;
 
