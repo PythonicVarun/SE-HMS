@@ -360,14 +360,6 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                                 Forgot password?
                                             </Link>
                                         )}
-                                        {!isSignUp && (
-                                            <button
-                                                type="button"
-                                                className="text-sm font-medium text-primary-soft-fg hover:text-fg"
-                                            >
-                                                Forgot password?
-                                            </button>
-                                        )}
                                     </div>
                                     <div className="relative">
                                         <input
