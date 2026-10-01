@@ -1,7 +1,7 @@
 import type { PatientListQuery, PatientProfileResponse, UserRole } from "@hms/shared";
-import type { AuthenticatedPrincipal } from "../../auth/middleware.js";
-import type { Prisma, PrismaClient } from "../../generated/prisma/client.js";
-import { HttpError } from "../../http/errors.js";
+import type { AuthenticatedPrincipal } from "../auth/middleware.js";
+import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
+import { HttpError } from "../http/errors.js";
 
 export interface PatientRecordPolicy {
     scope: "self" | "assigned" | "all";

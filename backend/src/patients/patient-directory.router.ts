@@ -4,10 +4,10 @@ import {
     patientProfileResponseSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
-import type { AuthConfig } from "../../auth/config.js";
-import { requireAuthentication } from "../../auth/middleware.js";
-import type { PrismaClient } from "../../generated/prisma/client.js";
-import { HttpError } from "../../http/errors.js";
+import type { AuthConfig } from "../auth/config.js";
+import { requireAuthentication } from "../auth/middleware.js";
+import type { PrismaClient } from "../generated/prisma/client.js";
+import { HttpError } from "../http/errors.js";
 import { getPatientProfile, listPatients } from "./patient-directory.service.js";
 
 export const createPatientDirectoryRouter = (
