@@ -96,22 +96,14 @@ const run = async (): Promise<void> => {
     const prisma = createPrismaClient();
 
     try {
-        const existingUsers = await prisma.$queryRaw<
-            Array<{ id: number; email: string; role: string }>
-        >`
-            SELECT id, email, role
-            FROM users
-            WHERE LOWER(email) = ${normalizedEmail}
-            LIMIT 1
-        `;
+        const existingUser = await prisma.users.findFirst({
+            where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+            select: { id: true, email: true, role: true },
+        });
 
-        if (existingUsers.length > 0) {
-            const user = existingUsers[0];
-            if (user === undefined) {
-                throw new Error("Failed to read user details");
-            }
+        if (existingUser !== null) {
             console.log(
-                `An account with email "${normalizedEmail}" already exists (User ID: ${user.id}, Role: ${user.role}).`,
+                `An account with email "${normalizedEmail}" already exists (User ID: ${existingUser.id}, Role: ${existingUser.role}).`,
             );
             return;
         }
