@@ -1,6 +1,6 @@
 .DS_Store
 .env
-.env.Keys
+.env.keys
 /node_modules/
 /dist/
 
