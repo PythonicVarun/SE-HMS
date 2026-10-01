@@ -13,15 +13,6 @@ import {
     type UserRole,
 } from "@hms/shared";
 
-export type {
-    AuthenticatedUser,
-    AuthSessionResponse,
-    BloodGroup,
-    Gender,
-    LoginRequest,
-    RegisterRequest,
-    UserRole,
-};
 export type Session = AuthenticatedUser;
 
 export const roleLabels: Record<UserRole, string> = {
