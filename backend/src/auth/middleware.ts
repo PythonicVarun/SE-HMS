@@ -57,3 +57,23 @@ export const requireAuthentication =
         res.locals.authenticatedUser = { userId, role: user.role };
         next();
     };
+
+export const requireRole =
+    (allowedRoles: UserRole[]) =>
+    (_req: Request, res: Response, next: NextFunction): void => {
+        const user = res.locals.authenticatedUser;
+
+        if (user === undefined) {
+            throw new HttpError(401, "UNAUTHENTICATED", "Sign in to access this resource");
+        }
+
+        if (!allowedRoles.includes(user.role)) {
+            throw new HttpError(
+                403,
+                "FORBIDDEN",
+                "You do not have permission to access this resource",
+            );
+        }
+
+        next();
+    };
