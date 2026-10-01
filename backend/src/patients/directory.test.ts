@@ -1,6 +1,6 @@
 // @ts-expect-error Bun's test module is available when running the test with Bun.
 import { describe, expect, test } from "bun:test";
-import { patientRecordPolicyForRole } from "./patient-directory.service.js";
+import { patientRecordPolicyForRole } from "./directory.service.js";
 
 describe("patientRecordPolicyForRole", () => {
     test("limits patient records to the patient's own account", () => {

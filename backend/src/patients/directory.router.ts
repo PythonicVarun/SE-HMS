@@ -8,7 +8,7 @@ import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication } from "../auth/middleware.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
-import { getPatientProfile, listPatients } from "./patient-directory.service.js";
+import { getPatientProfile, listPatients } from "./directory.service.js";
 
 export const createPatientDirectoryRouter = (
     prisma: PrismaClient,
