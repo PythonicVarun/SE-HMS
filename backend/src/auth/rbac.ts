@@ -1,0 +1,22 @@
+import type { UserRole } from "@hms/shared";
+
+export type Resource = "patient_demographic" | "medical_record" | "prescription";
+
+export type Action = "read" | "write";
+
+type PermissionMatrix = Record<Resource, Record<Action, UserRole[]>>;
+
+export const ROLE_PERMISSIONS: PermissionMatrix = {
+    patient_demographic: {
+        read: ["PATIENT", "DOCTOR", "RECEPTIONIST", "ADMIN", "SUPER_ADMIN"],
+        write: ["PATIENT", "RECEPTIONIST", "ADMIN", "SUPER_ADMIN"],
+    },
+    medical_record: {
+        read: ["PATIENT", "DOCTOR"],
+        write: ["DOCTOR"],
+    },
+    prescription: {
+        read: ["PATIENT", "DOCTOR"],
+        write: ["DOCTOR"],
+    },
+};
