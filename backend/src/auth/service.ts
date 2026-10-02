@@ -268,6 +268,18 @@ export const refreshSession = async (
     return issueSession(prisma, config, stored.users, stored.id);
 };
 
+export const logout = async (prisma: PrismaClient, presented: string): Promise<void> => {
+    await prisma.refresh_tokens.updateMany({
+        where: {
+            token_hash: hashRefreshToken(presented),
+            revoked_at: null,
+        },
+        data: {
+            revoked_at: new Date(),
+        },
+    });
+};
+
 /**
  * Creates a password reset token and sends the reset email.
  */

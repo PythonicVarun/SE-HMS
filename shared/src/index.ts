@@ -274,6 +274,21 @@ export const apiErrorResponseSchema = z.object({
     }),
 });
 
+export const createStaffRequestSchema = z.object({
+    name: z.string().trim().min(2).max(120),
+    email: emailSchema,
+    password: passwordSchema,
+    role: z.enum(["DOCTOR", "RECEPTIONIST", "ADMIN"]),
+});
+
+export type CreateStaffRequest = z.infer<typeof createStaffRequestSchema>;
+
+export const updateAccountStatusSchema = z.object({
+    status: z.enum(["ACTIVE", "SUSPENDED"]),
+});
+
+export type UpdateAccountStatusRequest = z.infer<typeof updateAccountStatusSchema>;
+
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 
 export const toTitleCase = (str: string): string => {

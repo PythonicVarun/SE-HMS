@@ -13,6 +13,7 @@ import {
     AuthError,
     type IssuedSession,
     login,
+    logout,
     refreshSession,
     register,
     requestPasswordReset,
@@ -81,6 +82,17 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
 
             throw error;
         }
+    });
+
+    router.post("/logout", async (req: Request, res: Response): Promise<void> => {
+        const presented: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
+
+        if (typeof presented === "string" && presented.length > 0) {
+            await logout(prisma, presented);
+        }
+
+        res.clearCookie(REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
+        res.sendStatus(204);
     });
 
     router.post("/password-reset/request", async (req: Request, res: Response): Promise<void> => {
