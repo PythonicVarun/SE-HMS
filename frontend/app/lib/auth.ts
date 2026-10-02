@@ -90,13 +90,10 @@ export const getAccessToken = (): string | null => {
     return inMemoryAccessToken;
 };
 
-export const setAccessToken = (
-    token: string | null,
-    expiresInSeconds?: number,
-): undefined | null => {
+export const setAccessToken = (token: string | null, expiresInSeconds?: number): void => {
     const storage = readStorage();
     if (!storage) {
-        return null;
+        return;
     }
     inMemoryAccessToken = token;
     if (token !== null && expiresInSeconds !== undefined) {
@@ -170,7 +167,7 @@ const parseApiError = async (response: Response): Promise<{ code: string; messag
     };
 };
 
-const getApiBaseUrl = (): string => {
+export const getApiBaseUrl = (): string => {
     if (typeof window !== "undefined") {
         const metaEnv = (import.meta as { env?: { VITE_API_URL?: string } }).env;
         return metaEnv?.VITE_API_URL ?? "http://localhost:5173";

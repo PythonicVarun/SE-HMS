@@ -9,9 +9,24 @@ const currencyFormatter = new Intl.NumberFormat("en-IN", {
     maximumFractionDigits: 2,
 });
 
+const wholeCurrencyFormatter = new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+});
+
 /** `consultation_fee_minor` and similar columns are stored in paise. */
 export function formatMinorCurrency(minorAmount: number): string {
     return currencyFormatter.format(minorAmount / 100);
+}
+
+export function formatMinorCurrencyString(minorAmount: string): string {
+    const amount = BigInt(minorAmount);
+    const absoluteAmount = amount < 0n ? -amount : amount;
+    const wholeAmount = wholeCurrencyFormatter.format(absoluteAmount / 100n);
+    const fractionalAmount = String(absoluteAmount % 100n).padStart(2, "0");
+    return `${amount < 0n ? "-" : ""}${wholeAmount}.${fractionalAmount}`;
 }
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {

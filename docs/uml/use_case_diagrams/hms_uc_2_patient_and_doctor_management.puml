@@ -1,0 +1,65 @@
+@startuml HMS_UC_2_Patient_and_Doctor_Management
+title HMS Use Case Diagram 2 of 6: Patient and Doctor Management
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 40
+skinparam ranksep 120
+skinparam ArrowColor #444444
+skinparam actor {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam rectangle {
+    BackgroundColor #FAFAFA
+    BorderColor #888888
+}
+
+actor "Patient" as Patient
+actor "Doctor" as Doctor
+actor "Receptionist" as Receptionist
+actor "Admin" as Admin
+
+rectangle "Hospital Management System" {
+    usecase "Register Walk-in\nPatient" as UC_RegWalk
+    usecase "Search Patient\nDirectory" as UC_SearchPat
+    usecase "View Patient Profile" as UC_ViewPat
+    usecase "Update Patient\nDetails" as UC_UpdPat
+    usecase "Manage Doctor\nProfiles" as UC_Doctors
+    usecase "Manage Specialisations\nand Departments" as UC_Catalog
+    usecase "Manage Weekly\nAvailability" as UC_Avail
+    usecase "Record Leave" as UC_Leave
+}
+
+Patient -- UC_ViewPat
+Patient -- UC_UpdPat
+Doctor -- UC_SearchPat
+Doctor -- UC_ViewPat
+Doctor -- UC_Doctors
+Doctor -- UC_Avail
+Doctor -- UC_Leave
+
+UC_RegWalk -- Receptionist
+UC_SearchPat -- Receptionist
+UC_ViewPat -- Receptionist
+UC_UpdPat -- Receptionist
+UC_SearchPat -- Admin
+UC_ViewPat -- Admin
+UC_UpdPat -- Admin
+UC_Doctors -- Admin
+UC_Catalog -- Admin
+UC_Avail -- Admin
+
+legend right
+  <b>Access limits</b>
+  Patient: own profile only; cannot search other patients.
+  Doctor: only patients who have an appointment with
+  that doctor; own biography and availability only.
+  Admin and Receptionist: demographic and billing data,
+  never clinical notes (Charter Section 3.3).
+endlegend
+@enduml

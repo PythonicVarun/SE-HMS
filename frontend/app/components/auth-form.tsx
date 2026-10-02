@@ -387,7 +387,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             title={`${isPasswordVisible ? "Hide" : "Show"} password`}
                                         >
                                             <svg
-                                                className="size-[18px]"
+                                                className="size-4.5"
                                                 viewBox="0 0 24 24"
                                                 fill="none"
                                                 stroke="currentColor"
@@ -476,7 +476,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                                 title={`${isConfirmPasswordVisible ? "Hide" : "Show"} confirm password`}
                                             >
                                                 <svg
-                                                    className="size-[18px]"
+                                                    className="size-4.5"
                                                     viewBox="0 0 24 24"
                                                     fill="none"
                                                     stroke="currentColor"

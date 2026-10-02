@@ -1,0 +1,48 @@
+@startuml HMS_UC_6_Wards_and_Administration
+title HMS Use Case Diagram 6 of 6: Wards, Admissions and Administration
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 40
+skinparam ranksep 120
+skinparam ArrowColor #444444
+skinparam actor {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam rectangle {
+    BackgroundColor #FAFAFA
+    BorderColor #888888
+}
+
+actor "Doctor" as Doctor
+actor "Receptionist" as Receptionist
+actor "Admin" as Admin
+
+rectangle "Hospital Management System" {
+    usecase "Admit Patient" as UC_Admit
+    usecase "View Bed Occupancy" as UC_Beds
+    usecase "Discharge Patient" as UC_Discharge
+    usecase "Manage Wards\nand Beds" as UC_Wards
+    usecase "Manage User\nAccounts" as UC_Accounts
+    usecase "View Operational\nReports" as UC_Reports
+    usecase "View Audit Log" as UC_Audit
+}
+
+Doctor -- UC_Admit
+Doctor -- UC_Discharge
+
+UC_Admit -- Receptionist
+UC_Admit -- Admin
+UC_Discharge -- Admin
+UC_Wards -- Admin
+UC_Accounts -- Admin
+UC_Reports -- Admin
+UC_Audit -- Admin
+
+UC_Admit .> UC_Beds : <<include>>
+@enduml

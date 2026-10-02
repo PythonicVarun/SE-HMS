@@ -106,12 +106,20 @@ export default function Dashboard() {
                         {roleWelcome[session.role]} The role-specific screens haven't been built yet
                         - this page confirms sign-in is working.
                     </p>
-                    <Link
-                        to="/doctors"
-                        className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover"
-                    >
-                        Browse the doctor directory
-                    </Link>
+                    <div className="mt-5 flex flex-wrap justify-center gap-3">
+                        <Link
+                            to="/patients"
+                            className="inline-flex h-9 items-center justify-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
+                        >
+                            Open patient directory
+                        </Link>
+                        <Link
+                            to="/doctors"
+                            className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover"
+                        >
+                            Browse the doctor directory
+                        </Link>
+                    </div>
                 </div>
             </main>
             <SiteFooter />

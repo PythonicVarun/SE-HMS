@@ -1,0 +1,43 @@
+@startuml HMS_UC_5_Billing
+title HMS Use Case Diagram 5 of 6: Billing
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 40
+skinparam ranksep 120
+skinparam ArrowColor #444444
+skinparam actor {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam rectangle {
+    BackgroundColor #FAFAFA
+    BorderColor #888888
+}
+
+actor "Patient" as Patient
+actor "Receptionist" as Receptionist
+actor "Admin" as Admin
+
+rectangle "Hospital Management System" {
+    usecase "Generate Invoice" as UC_GenInv
+    usecase "Record Payment" as UC_Pay
+    usecase "View Invoices" as UC_ViewInv
+    usecase "Download Invoice PDF" as UC_InvPdf
+}
+
+Patient -- UC_ViewInv
+
+UC_GenInv -- Receptionist
+UC_Pay -- Receptionist
+UC_ViewInv -- Receptionist
+UC_GenInv -- Admin
+UC_Pay -- Admin
+UC_ViewInv -- Admin
+
+UC_InvPdf .> UC_ViewInv : <<extend>>
+@enduml
