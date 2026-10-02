@@ -1,0 +1,2 @@
+/auth/*  BACKEND_URL_PLACEHOLDER/auth/:splat  200
+/api/*   BACKEND_URL_PLACEHOLDER/:splat       200
