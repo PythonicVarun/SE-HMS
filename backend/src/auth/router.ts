@@ -9,6 +9,7 @@ import { type CookieOptions, type Request, type Response, Router } from "express
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { type AuthConfig, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from "./config.js";
+import { requireAuthentication } from "./middleware.js";
 import {
     AuthError,
     type IssuedSession,
@@ -118,6 +119,25 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
 
         res.sendStatus(204);
     });
+
+    router.get(
+        "/me",
+        requireAuthentication(prisma, config),
+        async (_req: Request, res: Response): Promise<void> => {
+            const { userId } = res.locals.authenticatedUser;
+
+            const user = await prisma.users.findUnique({
+                where: { id: userId },
+                select: { id: true, name: true, email: true, role: true, status: true },
+            });
+
+            if (user === null) {
+                throw new HttpError(404, "NOT_FOUND", "Account not found");
+            }
+
+            res.json({ user });
+        },
+    );
 
     return router;
 };
