@@ -4,7 +4,7 @@
     "type": "module",
     "scripts": {
         "dev": "bun --watch src/index.ts",
-        "build": "tsc",
+        "build": "bun db:generate && tsc",
         "start": "node dist/src/index.js",
         "typecheck": "tsc --noEmit",
         "test": "bun test",
