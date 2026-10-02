@@ -289,15 +289,27 @@ export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
     }
 };
 
-export const signOut = async (): Promise<void> => {
-    clearSession();
+export const logout = async (): Promise<void> => {
     try {
-        await fetch(`${getApiBaseUrl()}/auth/logout`, {
+        const response = await fetch(`${getApiBaseUrl()}/auth/logout`, {
             method: "POST",
             credentials: "include",
         });
+
+        if (!response.ok) {
+            const { code, message } = await parseApiError(response);
+            throw new AuthApiError(code, message, response.status);
+        }
+    } finally {
+        clearSession();
+    }
+};
+
+export const signOut = async (): Promise<void> => {
+    try {
+        await logout();
     } catch {
-        // Backend /auth/logout may not exist yet; client-side session is already cleared.
+        // Client-side session is already cleared in finally block.
     }
 };
 
