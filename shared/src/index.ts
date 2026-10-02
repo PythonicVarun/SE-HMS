@@ -50,7 +50,7 @@ export const passwordResetRequestSchema = z.object({
 
 export const passwordResetConfirmSchema = z.object({
     token: z.string().min(1).max(128),
-    password: z.string().min(1).max(256),
+    password: z.string().min(8).max(256),
 });
 
 export const authenticatedUserSchema = z.object({

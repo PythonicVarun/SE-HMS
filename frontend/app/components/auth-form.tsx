@@ -353,12 +353,12 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                                             Password
                                         </label>
                                         {!isSignUp && (
-                                            <button
-                                                type="button"
+                                            <Link
+                                                to="/forgot-password"
                                                 className="text-sm font-medium text-primary-soft-fg hover:text-fg"
                                             >
                                                 Forgot password?
-                                            </button>
+                                            </Link>
                                         )}
                                     </div>
                                     <div className="relative">

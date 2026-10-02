@@ -8,6 +8,8 @@ import {
     type Gender,
     type LoginRequest,
     loginRequestSchema,
+    passwordResetConfirmSchema,
+    passwordResetRequestSchema,
     type RegisterRequest,
     registerRequestSchema,
     type UserRole,
@@ -171,9 +173,9 @@ const parseApiError = async (response: Response): Promise<{ code: string; messag
 const getApiBaseUrl = (): string => {
     if (typeof window !== "undefined") {
         const metaEnv = (import.meta as { env?: { VITE_API_URL?: string } }).env;
-        return metaEnv?.VITE_API_URL ?? "";
+        return metaEnv?.VITE_API_URL ?? "http://localhost:5173";
     }
-    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:4000";
+    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:5173";
 };
 
 export const login = async (input: LoginRequest): Promise<AuthSessionResponse> => {
@@ -193,19 +195,40 @@ export const login = async (input: LoginRequest): Promise<AuthSessionResponse> =
     const data: unknown = await response.json();
     const sessionResponse = authSessionResponseSchema.parse(data);
 
-    console.log(sessionResponse);
-    // debugger;
-
     setAccessToken(sessionResponse.accessToken, sessionResponse.expiresIn);
     saveSession(sessionResponse.user);
-    // debugger;
-
     return sessionResponse;
 };
 
 export const signIn = async (email: string, password: string): Promise<Session> => {
     const sessionResponse = await login({ email, password });
     return sessionResponse.user;
+};
+
+export const requestPasswordReset = async (email: string): Promise<void> => {
+    const body = passwordResetRequestSchema.parse({ email });
+    const response = await fetch(`${getApiBaseUrl()}/auth/password-reset/request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+};
+
+export const submitPasswordReset = async (token: string, password: string): Promise<void> => {
+    const body = passwordResetConfirmSchema.parse({ token, password });
+    const response = await fetch(`${getApiBaseUrl()}/auth/password-reset/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
 };
 
 export const register = async (input: RegisterRequest): Promise<AuthSessionResponse> => {
