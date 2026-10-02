@@ -30,7 +30,6 @@ export interface AuthConfig {
               resetUrl: string;
           }
         | undefined;
-    frontendUrl: string;
 }
 
 const requireSecret = (): string => {
@@ -70,5 +69,4 @@ export const loadAuthConfig = (): AuthConfig => ({
                   resetUrl: process.env.PASSWORD_RESET_URL,
               }
             : undefined,
-    frontendUrl: process.env.FRONTEND_URL ?? "http://localhost:5173",
 });
