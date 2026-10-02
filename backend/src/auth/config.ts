@@ -29,7 +29,7 @@ export interface AuthConfig {
               from: string;
               resetUrl: string;
           }
-          | undefined;
+        | undefined;
     frontendUrl: string;
 }
 
