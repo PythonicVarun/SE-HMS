@@ -1,12 +1,12 @@
 import type { HealthResponse, HelloResponse } from "@hms/shared";
 import cookieParser from "cookie-parser";
 import express, { type Express, type Request, type Response } from "express";
+import { createAdminRouter } from "./admin/router.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler } from "./http/errors.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
-import { createAdminRouter } from "./admin/router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
 export interface AppDependencies {
