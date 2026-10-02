@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import type { AuthConfig } from "./config.js";
+import { type Action, type Resource, ROLE_PERMISSIONS } from "./rbac.js";
 import { verifyAccessToken } from "./tokens.js";
 
 export interface AuthenticatedPrincipal {
@@ -58,14 +59,16 @@ export const requireAuthentication =
         next();
     };
 
-export const requireRole =
-    (allowedRoles: UserRole[]) =>
+export const requirePermission =
+    (resource: Resource, action: Action) =>
     (_req: Request, res: Response, next: NextFunction): void => {
         const user = res.locals.authenticatedUser;
 
         if (user === undefined) {
             throw new HttpError(401, "UNAUTHENTICATED", "Sign in to access this resource");
         }
+
+        const allowedRoles = ROLE_PERMISSIONS[resource][action];
 
         if (!allowedRoles.includes(user.role)) {
             throw new HttpError(

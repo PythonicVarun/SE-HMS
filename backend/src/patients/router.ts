@@ -2,11 +2,10 @@ import {
     patientListQuerySchema,
     patientListResponseSchema,
     patientProfileResponseSchema,
-    userRoleSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
-import { requireAuthentication, requireRole } from "../auth/middleware.js";
+import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { getPatientProfile, listPatients } from "./directory.service.js";
@@ -21,12 +20,7 @@ export const createPatientDirectoryRouter = (
 
     router.get(
         "/",
-        requireRole([
-            userRoleSchema.enum.ADMIN,
-            userRoleSchema.enum.SUPER_ADMIN,
-            userRoleSchema.enum.DOCTOR,
-            userRoleSchema.enum.RECEPTIONIST,
-        ]),
+        requirePermission("patient_demographic", "read"),
         async (req: Request, res: Response): Promise<void> => {
             const parsed = patientListQuerySchema.safeParse(req.query);
 
@@ -43,12 +37,7 @@ export const createPatientDirectoryRouter = (
 
     router.get(
         "/:identifier",
-        requireRole([
-            userRoleSchema.enum.ADMIN,
-            userRoleSchema.enum.SUPER_ADMIN,
-            userRoleSchema.enum.DOCTOR,
-            userRoleSchema.enum.RECEPTIONIST,
-        ]),
+        requirePermission("patient_demographic", "read"),
         async (req: Request, res: Response): Promise<void> => {
             const identifier = req.params.identifier;
 
