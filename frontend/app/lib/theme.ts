@@ -19,6 +19,18 @@ export const themeInitScript = `(function(){try{var s=localStorage.getItem(${JSO
     THEME_STORAGE_KEY,
 )});if(s!=="dark"){document.documentElement.classList.add("${LIGHT_CLASS}");}}catch(e){document.documentElement.classList.add("${LIGHT_CLASS}");}})();`;
 
+export const syncTheme = (): void => {
+    try {
+        document.documentElement.classList.toggle(
+            LIGHT_CLASS,
+            localStorage.getItem(THEME_STORAGE_KEY) !== "dark",
+        );
+    } catch (error) {
+        document.documentElement.classList.add(LIGHT_CLASS);
+        console.warn("Could not read the saved theme", error);
+    }
+};
+
 export const getTheme = (): Theme =>
     document.documentElement.classList.contains(LIGHT_CLASS) ? "light" : "dark";
 
