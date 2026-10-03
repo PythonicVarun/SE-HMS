@@ -73,6 +73,18 @@ curl localhost:4000/health   # {"status":"ok","uptime":1.56}
 Set `PORT` to move the API off 4000. An unparseable value fails at startup rather than
 silently falling back.
 
+### Podman Compose
+
+Start the frontend, API, and Postgres with a generated local signing secret:
+
+```bash
+JWT_SECRET="$(openssl rand -base64 48)" podman compose up --build
+```
+
+Open http://localhost:8080. Caddy routes API requests through the same origin so the
+authentication cookie works in the browser. Postgres data persists in the
+`postgres-data` volume; `podman compose down -v` removes it.
+
 ### Scripts
 
 Every package uses the same script names, run from its own directory.
