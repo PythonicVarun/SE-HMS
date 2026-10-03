@@ -1,22 +1,23 @@
-FROM node:24-alpine AS development-dependencies-env
-COPY . /app
-WORKDIR /app
-RUN npm ci
+FROM oven/bun:1 AS build
 
-FROM node:24-alpine AS production-dependencies-env
-COPY ./package.json package-lock.json /app/
 WORKDIR /app
-RUN npm ci --omit=dev
+COPY . .
 
-FROM node:24-alpine AS build-env
-COPY . /app/
-COPY --from=development-dependencies-env /app/node_modules /app/node_modules
-WORKDIR /app
-RUN npm run build
+ARG VITE_API_URL=""
+ENV VITE_API_URL=${VITE_API_URL}
+
+RUN bun install --frozen-lockfile && bun run --filter frontend build
 
 FROM node:24-alpine
-COPY ./package.json package-lock.json /app/
-COPY --from=production-dependencies-env /app/node_modules /app/node_modules
-COPY --from=build-env /app/build /app/build
+
 WORKDIR /app
-CMD ["npm", "run", "start"]
+ENV NODE_ENV=production
+ENV PORT=3000
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/frontend/node_modules ./frontend/node_modules
+COPY --from=build /app/frontend/package.json ./frontend/package.json
+COPY --from=build /app/frontend/build ./frontend/build
+COPY --from=build /app/shared ./shared
+
+EXPOSE 3000
+CMD ["node", "frontend/node_modules/.bin/react-router-serve", "frontend/build/server/index.js"]
