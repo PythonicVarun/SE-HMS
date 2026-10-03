@@ -77,3 +77,12 @@ db-studio:
 # Run Mailpit SMTP server for local email testing
 mailpit:
     podman run --rm -p 1025:1025 -p 8025:8025 --name hms-mailpit docker.io/axllent/mailpit
+
+# Run Redis server for local caching
+redis:
+    podman run --rm -p 6379:6379 --name tma-redis docker.io/redis:alpine
+
+# Run Redis Insights for local Redis monitoring
+# Accessible at http://127.0.0.1:5540
+redis-insights:
+    podman run --rm -p 5540:5540 --name tma-redisinsight --network=pasta:-T,6379 docker.io/redis/redisinsight:latest

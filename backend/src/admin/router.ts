@@ -10,6 +10,7 @@ import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import { hashPassword } from "../auth/password.js";
+import { invalidateCachedUser } from "../auth/user-cache.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
@@ -224,6 +225,7 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                 where: { id },
                 data: { status: parsed.data.status },
             });
+            await invalidateCachedUser(id);
 
             if (parsed.data.status === "SUSPENDED") {
                 await prisma.refresh_tokens.updateMany({

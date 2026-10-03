@@ -75,7 +75,7 @@ silently falling back.
 
 ### Podman Compose
 
-Start the frontend, API, and Postgres with a generated local signing secret:
+Start the frontend, API, Postgres, and Redis cache with a generated local signing secret:
 
 ```bash
 JWT_SECRET="$(openssl rand -base64 48)" podman compose up --build
@@ -83,7 +83,8 @@ JWT_SECRET="$(openssl rand -base64 48)" podman compose up --build
 
 Open http://localhost:8080. Caddy routes API requests through the same origin so the
 authentication cookie works in the browser. Postgres data persists in the
-`postgres-data` volume; `podman compose down -v` removes it.
+`postgres-data` volume; Redis holds short lived auth cache entries. `podman compose down -v`
+removes the database volume.
 
 ### Scripts
 
