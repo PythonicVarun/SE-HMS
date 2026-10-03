@@ -119,6 +119,14 @@ export default function Dashboard() {
                         >
                             Browse the doctor directory
                         </Link>
+                        {(session.role === "ADMIN" || session.role === "SUPER_ADMIN") && (
+                            <Link
+                                to="/admin/doctors"
+                                className="inline-flex h-9 items-center justify-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
+                            >
+                                Manage doctors
+                            </Link>
+                        )}
                     </div>
                 </div>
             </main>

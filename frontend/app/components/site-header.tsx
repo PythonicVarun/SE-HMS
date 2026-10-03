@@ -184,7 +184,7 @@ export function SiteHeader() {
                         </span>
                     </Link>
                     <nav
-                        className="flex items-center gap-1 overflow-x-auto"
+                        className="flex items-center gap-0 overflow-x-auto sm:gap-1"
                         aria-label="Main navigation"
                     >
                         {navLinks.map(([label, href]) => (
@@ -192,7 +192,7 @@ export function SiteHeader() {
                                 key={href}
                                 to={href}
                                 className={({ isActive }) =>
-                                    `whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors hover:bg-surface-hover hover:text-fg ${
+                                    `whitespace-nowrap rounded-lg px-1.5 py-2 text-sm transition-colors hover:bg-surface-hover hover:text-fg sm:px-3 ${
                                         isActive
                                             ? "bg-primary-soft font-medium text-primary-soft-fg"
                                             : "text-fg-muted"
