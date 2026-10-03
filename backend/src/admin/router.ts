@@ -20,7 +20,7 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
 
     router.get(
         "/doctors",
-        requirePermission("account", "write"),
+        requirePermission("account", "read"),
         async (req: Request, res: Response): Promise<void> => {
             const parsed = adminDoctorListQuerySchema.safeParse(req.query);
 
