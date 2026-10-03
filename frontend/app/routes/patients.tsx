@@ -7,6 +7,7 @@ import { SiteHeader } from "../components/site-header";
 import { getSession } from "../lib/auth";
 import { formatDate } from "../lib/format";
 import { fetchPatients, PatientApiError } from "../lib/patients";
+import { useDebouncedValue } from "../lib/use-debounced-value";
 import type { Route } from "./+types/patients";
 
 export function meta(_args: Route.MetaArgs) {
@@ -25,6 +26,8 @@ export default function Patients(): JSX.Element {
     const queryString = searchParams.toString();
     const query = new URLSearchParams(queryString);
     const search = query.get("q") ?? "";
+    const [searchInput, setSearchInput] = useState(search);
+    const debouncedSearch = useDebouncedValue(searchInput);
     const gender = query.get("gender") ?? "";
     const sort = query.get("sort") ?? "name";
     const order = query.get("order") ?? "asc";
@@ -34,6 +37,17 @@ export default function Patients(): JSX.Element {
     )
         ? Number.parseInt(query.get("pageSize") ?? "20", 10)
         : 20;
+
+    useEffect(() => setSearchInput(search), [search]);
+    useEffect(() => {
+        if (debouncedSearch !== search) {
+            const next = new URLSearchParams(searchParams);
+            if (debouncedSearch) next.set("q", debouncedSearch);
+            else next.delete("q");
+            next.delete("page");
+            setSearchParams(next);
+        }
+    }, [debouncedSearch, search, searchParams, setSearchParams]);
 
     useEffect(() => {
         if (getSession() === null) {
@@ -120,8 +134,8 @@ export default function Patients(): JSX.Element {
                         <span className="text-sm font-medium text-fg">Search</span>
                         <input
                             type="search"
-                            value={search}
-                            onChange={(event) => updateParams({ q: event.target.value })}
+                            value={searchInput}
+                            onChange={(event) => setSearchInput(event.target.value)}
                             placeholder="MRN, name, or phone"
                             className="h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-fg-subtle focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
                         />

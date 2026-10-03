@@ -6,6 +6,7 @@ import { SiteHeader } from "../components/site-header";
 import { AdminDoctorApiError, fetchAdminDoctors } from "../lib/admin-doctors";
 import { getSession } from "../lib/auth";
 import { formatMinorCurrencyString } from "../lib/format";
+import { useDebouncedValue } from "../lib/use-debounced-value";
 import type { Route } from "./+types/admin.doctors";
 
 export function meta(_args: Route.MetaArgs) {
@@ -40,6 +41,8 @@ export default function AdminDoctors(): JSX.Element {
     const queryString = searchParams.toString();
     const query = new URLSearchParams(queryString);
     const search = query.get("q") ?? "";
+    const [searchInput, setSearchInput] = useState(search);
+    const debouncedSearch = useDebouncedValue(searchInput);
     const specialisationId = query.get("specialisation_id") ?? "";
     const status = query.get("status") ?? "";
     const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
@@ -49,6 +52,17 @@ export default function AdminDoctors(): JSX.Element {
     )
         ? requestedPageSize
         : 20;
+
+    useEffect(() => setSearchInput(search), [search]);
+    useEffect(() => {
+        if (debouncedSearch !== search) {
+            const next = new URLSearchParams(searchParams);
+            if (debouncedSearch) next.set("q", debouncedSearch);
+            else next.delete("q");
+            next.delete("page");
+            setSearchParams(next);
+        }
+    }, [debouncedSearch, search, searchParams, setSearchParams]);
 
     useEffect(() => {
         const session = getSession();
@@ -151,8 +165,8 @@ export default function AdminDoctors(): JSX.Element {
                         <input
                             type="search"
                             maxLength={120}
-                            value={search}
-                            onChange={(event) => updateParams({ q: event.target.value })}
+                            value={searchInput}
+                            onChange={(event) => setSearchInput(event.target.value)}
                             placeholder="Name, registration, or qualification"
                             className="h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg placeholder:text-fg-subtle focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
                         />
