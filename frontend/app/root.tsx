@@ -11,7 +11,7 @@ import {
 } from "react-router";
 import type { Route } from "./+types/root";
 import { getSession } from "./lib/auth";
-import { syncTheme, themeInitScript } from "./lib/theme";
+import { themeInitScript } from "./lib/theme";
 import "./app.css";
 
 export const links: Route.LinksFunction = () => [
@@ -63,10 +63,6 @@ export default function App() {
             "/terms-and-conditions",
         ].includes(path);
     const isAuthPage = path === "/login" || path === "/register";
-
-    useEffect(() => {
-        syncTheme();
-    }, []);
 
     useEffect(() => {
         if (!getSession()) {
