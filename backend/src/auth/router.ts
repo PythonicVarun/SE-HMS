@@ -20,6 +20,7 @@ import {
     requestPasswordReset,
     resetPassword,
 } from "./service.js";
+import { getCachedUser, setCachedUser } from "./user-cache.js";
 
 /**
  * Scoped to /auth so the cookie is not attached to every other API call, and
@@ -133,6 +134,19 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
         requireAuthentication(prisma, config),
         async (_req: Request, res: Response): Promise<void> => {
             const { userId } = res.locals.authenticatedUser;
+            const cachedUser = await getCachedUser(userId);
+
+            if (cachedUser?.name !== undefined && cachedUser.email !== undefined) {
+                res.json({
+                    user: {
+                        id: userId,
+                        name: cachedUser.name,
+                        email: cachedUser.email,
+                        role: cachedUser.role,
+                    },
+                });
+                return;
+            }
 
             const user = await prisma.users.findUnique({
                 where: { id: userId },
@@ -142,6 +156,8 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
             if (user === null) {
                 throw new HttpError(404, "NOT_FOUND", "Account not found");
             }
+
+            await setCachedUser(userId, user);
 
             res.json({ user });
         },
