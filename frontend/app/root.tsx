@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
     isRouteErrorResponse,
     Links,
@@ -5,8 +6,11 @@ import {
     Outlet,
     Scripts,
     ScrollRestoration,
+    useLocation,
+    useNavigate,
 } from "react-router";
 import type { Route } from "./+types/root";
+import { getSession } from "./lib/auth";
 import { themeInitScript } from "./lib/theme";
 import "./app.css";
 
@@ -46,6 +50,41 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const path = location.pathname;
+    const isPublic =
+        path === "/" ||
+        [
+            "/login",
+            "/register",
+            "/forgot-password",
+            "/privacy-policy",
+            "/terms-and-conditions",
+        ].includes(path);
+    const isAuthPage = path === "/login" || path === "/register";
+
+    useEffect(() => {
+        if (!getSession()) {
+            if (!isPublic) {
+                const requestedPath = `${location.pathname}${location.search}${location.hash}`;
+                navigate(`/login?redirect=${encodeURIComponent(requestedPath)}`, { replace: true });
+            }
+            return;
+        }
+        if (isAuthPage || path === "/") {
+            navigate("/dashboard", { replace: true });
+        }
+    }, [isAuthPage, isPublic, location.hash, location.pathname, location.search, navigate, path]);
+
+    if (!isPublic && !getSession()) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-canvas">
+                <div className="size-8 animate-pulse rounded-full bg-line" aria-hidden="true" />
+            </div>
+        );
+    }
+
     return <Outlet />;
 }
 

@@ -55,7 +55,7 @@ export default function Dashboard() {
         <div className="flex min-h-screen flex-col bg-canvas text-fg">
             <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur-sm">
                 <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-                    <Link to="/" className="text-sm font-semibold tracking-tight text-fg">
+                    <Link to="/dashboard" className="text-sm font-semibold tracking-tight text-fg">
                         HMS
                     </Link>
                     <div className="flex items-center gap-3">

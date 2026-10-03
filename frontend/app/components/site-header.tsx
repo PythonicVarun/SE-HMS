@@ -174,7 +174,7 @@ export function SiteHeader() {
             <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur-sm">
                 <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
                     <Link
-                        to="/"
+                        to="/dashboard"
                         className="flex shrink-0 items-center gap-2.5 text-fg"
                         aria-label="HMS home"
                     >
