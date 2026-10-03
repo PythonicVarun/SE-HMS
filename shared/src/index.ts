@@ -283,6 +283,24 @@ export const createStaffRequestSchema = z.object({
 
 export type CreateStaffRequest = z.infer<typeof createStaffRequestSchema>;
 
+export const createDoctorRequestSchema = z.object({
+    user_id: z.number().int().positive(),
+    specialisation_id: z.number().int().positive(),
+    qualification: z.string().trim().min(2).max(120),
+    registration_no: z.string().trim().min(1).max(100),
+    years_experience: z.number().int().min(0).max(100),
+    consultation_fee_minor: z.number().int().nonnegative(),
+    bio: optionalText(1000),
+});
+
+export type CreateDoctorRequest = z.infer<typeof createDoctorRequestSchema>;
+
+export const createDoctorResponseSchema = z.object({
+    id: z.number().int().positive(),
+});
+
+export type CreateDoctorResponse = z.infer<typeof createDoctorResponseSchema>;
+
 export const updateAccountStatusSchema = z.object({
     status: z.enum(["ACTIVE", "SUSPENDED"]),
 });
