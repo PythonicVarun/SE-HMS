@@ -1,6 +1,6 @@
 import type { BloodGroup, Gender } from "@hms/shared";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { AuthApiError, bloodGroupLabels, genderLabels, signIn, signUp } from "../lib/auth";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -139,6 +139,12 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
     const [isConfirmPasswordVisible, setIsConfirmPasswordVisible] = useState(false);
     const isSignUp = mode === "sign-up";
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
+    const requestedPath = searchParams.get("redirect");
+    const destination =
+        requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+            ? requestedPath
+            : "/dashboard";
 
     const updateField = <Field extends keyof FormState>(
         field: Field,
@@ -160,7 +166,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         setNotice(null);
         try {
             await signIn(email, password);
-            navigate("/dashboard");
+            navigate(destination, { replace: true });
         } catch (error) {
             setErrors({});
             if (error instanceof AuthApiError) {
@@ -196,7 +202,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
                 allergies: trimmedOrUndefined(current.allergies),
                 chronic_conditions: trimmedOrUndefined(current.chronicConditions),
             });
-            navigate("/dashboard");
+            navigate(destination, { replace: true });
         } catch (error) {
             setErrors({});
             if (error instanceof AuthApiError) {

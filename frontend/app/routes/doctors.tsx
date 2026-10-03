@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { SiteFooter } from "../components/site-footer";
@@ -11,6 +11,7 @@ import {
     doctors,
     specialisationById,
 } from "../lib/placeholder-data";
+import { useDebouncedValue } from "../lib/use-debounced-value";
 import type { Route } from "./+types/doctors";
 
 export function meta(_args: Route.MetaArgs) {
@@ -93,9 +94,22 @@ export default function Doctors() {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const query = searchParams.get("q") ?? "";
+    const [searchInput, setSearchInput] = useState(query);
+    const debouncedSearch = useDebouncedValue(searchInput);
     const departmentId = searchParams.get("department") ?? "";
     const sort = (searchParams.get("sort") as SortKey) || "name";
     const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
+
+    useEffect(() => setSearchInput(query), [query]);
+    useEffect(() => {
+        if (debouncedSearch !== query) {
+            const next = new URLSearchParams(searchParams);
+            if (debouncedSearch) next.set("q", debouncedSearch);
+            else next.delete("q");
+            next.delete("page");
+            setSearchParams(next);
+        }
+    }, [debouncedSearch, query, searchParams, setSearchParams]);
 
     const filteredDoctors = useMemo(() => {
         const normalizedQuery = query.trim().toLowerCase();
@@ -173,12 +187,8 @@ export default function Doctors() {
 
                             <input
                                 type="search"
-                                value={query}
-                                onChange={(event) =>
-                                    updateParams({
-                                        q: event.target.value,
-                                    })
-                                }
+                                value={searchInput}
+                                onChange={(event) => setSearchInput(event.target.value)}
                                 placeholder="Search by doctor or department"
                                 className="h-10 w-full rounded-lg border border-line bg-canvas pl-10 pr-3 text-sm text-fg outline-none placeholder:text-fg-subtle focus:border-primary focus:ring-2 focus:ring-primary/20"
                             />

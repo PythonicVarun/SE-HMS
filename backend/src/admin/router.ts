@@ -1,4 +1,6 @@
 import {
+    adminDoctorListQuerySchema,
+    adminDoctorListResponseSchema,
     createDoctorRequestSchema,
     createDoctorResponseSchema,
     createStaffRequestSchema,
@@ -8,13 +10,96 @@ import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import { hashPassword } from "../auth/password.js";
-import type { PrismaClient } from "../generated/prisma/client.js";
+import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
 export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig): Router => {
     const router = Router();
 
     router.use(requireAuthentication(prisma, authConfig));
+
+    router.get(
+        "/doctors",
+        requirePermission("account", "read"),
+        async (req: Request, res: Response): Promise<void> => {
+            const parsed = adminDoctorListQuerySchema.safeParse(req.query);
+
+            if (!parsed.success) {
+                throw new HttpError(400, "VALIDATION_FAILED", "Check the doctor list filters");
+            }
+
+            const { q, specialisation_id, status, page, pageSize } = parsed.data;
+            const where: Prisma.doctorsWhereInput = {
+                ...(specialisation_id === undefined ? {} : { specialisation_id }),
+                ...(status === undefined ? {} : { status }),
+                ...(q === undefined || q.length === 0
+                    ? {}
+                    : {
+                          OR: [
+                              { registration_no: { contains: q, mode: "insensitive" } },
+                              { qualification: { contains: q, mode: "insensitive" } },
+                              { users: { is: { name: { contains: q, mode: "insensitive" } } } },
+                              {
+                                  specialisations: {
+                                      is: { name: { contains: q, mode: "insensitive" } },
+                                  },
+                              },
+                          ],
+                      }),
+            };
+
+            const [records, total, specialisations] = await Promise.all([
+                prisma.doctors.findMany({
+                    where,
+                    orderBy: [{ users: { name: "asc" } }, { id: "asc" }],
+                    skip: (page - 1) * pageSize,
+                    take: pageSize,
+                    select: {
+                        id: true,
+                        qualification: true,
+                        registration_no: true,
+                        years_experience: true,
+                        consultation_fee_minor: true,
+                        status: true,
+                        users: { select: { name: true } },
+                        specialisations: {
+                            select: {
+                                id: true,
+                                name: true,
+                                departments: { select: { name: true } },
+                            },
+                        },
+                    },
+                }),
+                prisma.doctors.count({ where }),
+                prisma.specialisations.findMany({
+                    orderBy: { name: "asc" },
+                    select: { id: true, name: true },
+                }),
+            ]);
+
+            res.json(
+                adminDoctorListResponseSchema.parse({
+                    doctors: records.map((doctor) => ({
+                        id: doctor.id,
+                        name: doctor.users.name,
+                        specialisation_id: doctor.specialisations.id,
+                        specialisation: doctor.specialisations.name,
+                        department: doctor.specialisations.departments.name,
+                        qualification: doctor.qualification,
+                        registration_no: doctor.registration_no,
+                        years_experience: doctor.years_experience,
+                        consultation_fee_minor: doctor.consultation_fee_minor.toString(),
+                        status: doctor.status,
+                    })),
+                    specialisations,
+                    page,
+                    pageSize,
+                    total,
+                }),
+            );
+        },
+    );
 
     router.post(
         "/doctors",
