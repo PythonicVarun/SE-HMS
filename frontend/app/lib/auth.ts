@@ -289,6 +289,21 @@ export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
     }
 };
 
+export const checkSession = async (): Promise<boolean> => {
+    const response = await authFetch(`${getApiBaseUrl()}/auth/check`);
+
+    if (response.status === 401) {
+        clearSession();
+        return false;
+    }
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+
+    return true;
+};
+
 export const logout = async (): Promise<void> => {
     try {
         const response = await fetch(`${getApiBaseUrl()}/auth/logout`, {
