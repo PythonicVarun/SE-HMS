@@ -1,4 +1,9 @@
-import { createStaffRequestSchema, updateAccountStatusSchema } from "@hms/shared";
+import {
+    createDoctorRequestSchema,
+    createDoctorResponseSchema,
+    createStaffRequestSchema,
+    updateAccountStatusSchema,
+} from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
@@ -10,6 +15,75 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
     const router = Router();
 
     router.use(requireAuthentication(prisma, authConfig));
+
+    router.post(
+        "/doctors",
+        requirePermission("account", "write"),
+        async (req: Request, res: Response): Promise<void> => {
+            const parsed = createDoctorRequestSchema.safeParse(req.body);
+
+            if (!parsed.success) {
+                throw new HttpError(
+                    400,
+                    "VALIDATION_FAILED",
+                    "Check the doctor details you entered",
+                );
+            }
+
+            const { user_id, specialisation_id, registration_no } = parsed.data;
+            const [user, specialisation, existingDoctor] = await Promise.all([
+                prisma.users.findUnique({
+                    where: { id: user_id },
+                    select: { role: true, doctors: { select: { id: true } } },
+                }),
+                prisma.specialisations.findUnique({ where: { id: specialisation_id } }),
+                prisma.doctors.findUnique({ where: { registration_no } }),
+            ]);
+
+            if (user === null) {
+                throw new HttpError(404, "NOT_FOUND", "Doctor account not found");
+            }
+
+            if (user.role !== "DOCTOR") {
+                throw new HttpError(409, "INVALID_DOCTOR_ACCOUNT", "Choose a doctor account");
+            }
+
+            if (user.doctors !== null) {
+                throw new HttpError(
+                    409,
+                    "DOCTOR_PROFILE_EXISTS",
+                    "This account already has a doctor profile",
+                );
+            }
+
+            if (specialisation === null) {
+                throw new HttpError(404, "NOT_FOUND", "Specialisation not found");
+            }
+
+            if (existingDoctor !== null) {
+                throw new HttpError(
+                    409,
+                    "REGISTRATION_NUMBER_TAKEN",
+                    "Registration number is already in use",
+                );
+            }
+
+            const doctor = await prisma.doctors.create({
+                data: {
+                    user_id,
+                    specialisation_id,
+                    qualification: parsed.data.qualification,
+                    registration_no,
+                    years_experience: parsed.data.years_experience,
+                    consultation_fee_minor: BigInt(parsed.data.consultation_fee_minor),
+                    bio: parsed.data.bio,
+                },
+                select: { id: true },
+            });
+
+            res.status(201).json(createDoctorResponseSchema.parse({ id: doctor.id }));
+        },
+    );
 
     router.post(
         "/accounts",
