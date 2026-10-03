@@ -312,3 +312,20 @@ export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 export const toTitleCase = (str: string): string => {
     return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 };
+
+// Appointment contracts (HMS-58)
+export {
+    ACTIVE_APPOINTMENT_STATUSES,
+    type AppointmentStatus,
+    type AvailableSlotsQuery,
+    type AvailableSlotsResponse,
+    appointmentStatusSchema,
+    availableSlotsQuerySchema,
+    availableSlotsResponseSchema,
+    type BookAppointmentRequest,
+    type BookAppointmentResponse,
+    bookAppointmentRequestSchema,
+    bookAppointmentResponseSchema,
+    type Slot,
+    slotSchema,
+} from "./appointments.js";
