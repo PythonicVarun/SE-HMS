@@ -96,6 +96,14 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
         res.sendStatus(204);
     });
 
+    router.get(
+        "/check",
+        requireAuthentication(prisma, config),
+        (_req: Request, res: Response): void => {
+            res.sendStatus(204);
+        },
+    );
+
     router.post("/password-reset/request", async (req: Request, res: Response): Promise<void> => {
         const parsed = passwordResetRequestSchema.safeParse(req.body);
 

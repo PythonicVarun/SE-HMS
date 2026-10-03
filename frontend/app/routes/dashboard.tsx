@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
-import { ProfileDrawer } from "../components/site-header";
-import { ThemeToggle } from "../components/theme-toggle";
+import { SiteHeader } from "../components/site-header";
 import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
 import { formatDateTime, initials } from "../lib/format";
 import type { Route } from "./+types/dashboard";
@@ -24,7 +23,6 @@ const roleWelcome: Record<Session["role"], string> = {
 export default function Dashboard() {
     const navigate = useNavigate();
     const [session, setSession] = useState<Session | null | "loading">("loading");
-    const [isProfileOpen, setIsProfileOpen] = useState(false);
 
     useEffect(() => {
         const current = getSession();
@@ -53,36 +51,7 @@ export default function Dashboard() {
 
     return (
         <div className="flex min-h-screen flex-col bg-canvas text-fg">
-            <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur-sm">
-                <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-                    <Link to="/" className="text-sm font-semibold tracking-tight text-fg">
-                        HMS
-                    </Link>
-                    <div className="flex items-center gap-3">
-                        <ThemeToggle />
-                        <button
-                            type="button"
-                            onClick={() => setIsProfileOpen(true)}
-                            className="inline-flex size-9 items-center justify-center rounded-full bg-primary-soft text-primary-soft-fg transition-colors hover:bg-primary hover:text-primary-fg"
-                            aria-label="Open profile menu"
-                            aria-expanded={isProfileOpen}
-                        >
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.75"
-                                className="size-5"
-                                aria-hidden="true"
-                            >
-                                <circle cx="12" cy="8" r="3.25" />
-                                <path d="M5 20a7 7 0 0 1 14 0" strokeLinecap="round" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-            </header>
-            {isProfileOpen && <ProfileDrawer onClose={() => setIsProfileOpen(false)} />}
+            <SiteHeader />
 
             <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
                 <div className="flex items-center gap-4">
