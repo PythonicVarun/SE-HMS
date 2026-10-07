@@ -125,6 +125,20 @@ jobs:
         needs: changes
         if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.backend == 'true'
         runs-on: ubuntu-latest
+        services:
+            postgres:
+                image: postgres:17
+                env:
+                    POSTGRES_DB: hms
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres -d hms"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 5
         steps:
             - name: Checkout
               uses: actions/checkout@v7
@@ -139,6 +153,10 @@ jobs:
 
             - name: Generate Prisma client
               run: bun run db:generate
+              working-directory: backend
+
+            - name: Run database migrations
+              run: bun run db:deploy
               working-directory: backend
 
             - name: Run tests
