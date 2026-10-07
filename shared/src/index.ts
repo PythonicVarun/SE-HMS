@@ -495,3 +495,19 @@ export const patientClinicalHistoryResponseSchema = z.object({
 });
 
 export type PatientClinicalHistoryResponse = z.infer<typeof patientClinicalHistoryResponseSchema>;
+// Appointment contracts (HMS-58)
+export {
+    ACTIVE_APPOINTMENT_STATUSES,
+    type AppointmentStatus,
+    type AvailableSlotsQuery,
+    type AvailableSlotsResponse,
+    appointmentStatusSchema,
+    availableSlotsQuerySchema,
+    availableSlotsResponseSchema,
+    type BookAppointmentRequest,
+    type BookAppointmentResponse,
+    bookAppointmentRequestSchema,
+    bookAppointmentResponseSchema,
+    type Slot,
+    slotSchema,
+} from "./appointments.js";

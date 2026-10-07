@@ -2,7 +2,12 @@ import { type UserRole, userRoleSchema } from "@hms/shared";
 
 const { PATIENT, DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN } = userRoleSchema.enum;
 
-export type Resource = "patient_demographic" | "medical_record" | "prescription" | "account";
+export type Resource =
+    | "patient_demographic"
+    | "medical_record"
+    | "prescription"
+    | "account"
+    | "appointment";
 
 export type Action = "read" | "write";
 
@@ -24,5 +29,9 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
     account: {
         read: [ADMIN, SUPER_ADMIN],
         write: [ADMIN, SUPER_ADMIN],
+    },
+    appointment: {
+        read: [PATIENT, DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+        write: [PATIENT, RECEPTIONIST, ADMIN, SUPER_ADMIN],
     },
 };

@@ -2,6 +2,7 @@ import type { HealthResponse, HelloResponse } from "@hms/shared";
 import cookieParser from "cookie-parser";
 import express, { type Express, type Request, type Response } from "express";
 import { createAdminRouter } from "./admin/router.js";
+import { createAppointmentRouter } from "./appointments/router.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import { createConsultationRouter } from "./consultations/router.js";
@@ -39,6 +40,7 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
     app.use("/admin", createAdminRouter(prisma, authConfig));
     app.use("/consultations", createConsultationRouter(prisma, authConfig));
+    app.use("/appointments", createAppointmentRouter(prisma, authConfig));
 
     // Last, or it never sees anything.
     app.use(errorHandler);

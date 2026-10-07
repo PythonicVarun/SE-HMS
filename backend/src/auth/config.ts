@@ -35,6 +35,7 @@ export interface AuthConfig {
 const requireSecret = (): string => {
     const secret = process.env.JWT_SECRET;
     if (secret === undefined || secret.length < MIN_SECRET_LENGTH) {
+        // console.log(secret?.length);
         throw new Error(
             `JWT_SECRET must be set and at least ${MIN_SECRET_LENGTH} characters. ` +
                 "Generate one with: openssl rand -base64 48",
