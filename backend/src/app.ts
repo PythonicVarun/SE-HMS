@@ -4,6 +4,7 @@ import express, { type Express, type Request, type Response } from "express";
 import { createAdminRouter } from "./admin/router.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
+import { createConsultationRouter } from "./consultations/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler } from "./http/errors.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
@@ -37,6 +38,7 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     app.use("/auth", createAuthRouter(prisma, authConfig));
     app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
     app.use("/admin", createAdminRouter(prisma, authConfig));
+    app.use("/consultations", createConsultationRouter(prisma, authConfig));
 
     // Last, or it never sees anything.
     app.use(errorHandler);
