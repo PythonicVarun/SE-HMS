@@ -282,12 +282,50 @@ describe("FR-APT-2: Slot derivation", () => {
     // ── TEST 5: Past slot exclusion ─────────────────────────────────────────
 
     test("TEST 5 — slots whose start time has passed are excluded", async () => {
-        // Use today's date, find today's day-of-week.
+        const HOSPITAL_TZ = "Asia/Kolkata";
         const now = new Date();
-        const todayDow = now.getDay();
-        const today = now.toISOString().slice(0, 10);
 
-        // Create availability from 00:00 to 23:59 so we can verify past filtering.
+        // Get today's date in the hospital's timezone.
+        const dateParts = new Intl.DateTimeFormat("en-CA", {
+            timeZone: HOSPITAL_TZ,
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        }).formatToParts(now);
+
+        const getPart = (type: string): string =>
+            dateParts.find((part) => part.type === type)?.value ?? "";
+
+        const today = `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
+
+        // Get today's day-of-week in the hospital's timezone.
+        const weekday = new Intl.DateTimeFormat("en-US", {
+            timeZone: HOSPITAL_TZ,
+            weekday: "short",
+        }).format(now);
+
+        const todayDow: number = {
+            Sun: 0,
+            Mon: 1,
+            Tue: 2,
+            Wed: 3,
+            Thu: 4,
+            Fri: 5,
+            Sat: 6,
+        }[weekday]!;
+
+        // Get the current hour in the hospital's timezone.
+        const currentHour = Number(
+            new Intl.DateTimeFormat("en-US", {
+                timeZone: HOSPITAL_TZ,
+                hour: "2-digit",
+                hour12: false,
+                hourCycle: "h23",
+            }).format(now),
+        );
+
+        // Create availability from 00:00 to 23:30 so we can verify
+        // that slots whose start time has already passed are excluded.
         const prisma = createSlotMock({
             availabilities: [
                 makeAvailability({
@@ -299,16 +337,19 @@ describe("FR-APT-2: Slot derivation", () => {
             ],
         });
 
-        const slots = await getAvailableSlots(prisma, { doctorId: 1, date: today });
+        const slots = await getAvailableSlots(prisma, {
+            doctorId: 1,
+            date: today,
+        });
 
-        // All returned slots must start in the future.
+        // Every returned slot must start in the future.
         for (const slot of slots) {
             expect(new Date(slot.startsAt).getTime()).toBeGreaterThan(now.getTime());
         }
 
-        // Sanity: there should be at least one slot (unless it's 23:30+).
-        // If this runs near midnight it might return 0, which is correct.
-        if (now.getHours() < 23) {
+        // There should be at least one future slot unless it is already 23:00+
+        // in the hospital's timezone.
+        if (currentHour < 23) {
             expect(slots.length).toBeGreaterThan(0);
         }
     });
