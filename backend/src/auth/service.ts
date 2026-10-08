@@ -41,6 +41,30 @@ export interface IssuedSession {
 const CREDENTIALS_MESSAGE = "Email or password is incorrect";
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 
+export interface LoginAttemptContext {
+    ipAddress: string | undefined;
+    userAgent: string | undefined;
+}
+
+const recordLoginAttempt = async (
+    prisma: PrismaClient,
+    context: LoginAttemptContext,
+    data: {
+        user_id?: number;
+        email?: string;
+        success: boolean;
+        failure_reason?: string;
+    },
+): Promise<void> => {
+    await prisma.login_attempts.create({
+        data: {
+            ...data,
+            ip_address: context.ipAddress,
+            user_agent: context.userAgent,
+        },
+    });
+};
+
 const findUserByEmail = async (
     prisma: PrismaClient,
     email: string,
@@ -120,25 +144,49 @@ export const login = async (
     prisma: PrismaClient,
     config: AuthConfig,
     input: LoginRequest,
+    context: LoginAttemptContext,
 ): Promise<IssuedSession> => {
     const user = await findUserByEmail(prisma, input.email);
 
     if (user === undefined) {
         await verifyAgainstDecoy(input.password);
+        await recordLoginAttempt(prisma, context, {
+            email: input.email,
+            success: false,
+            failure_reason: "INVALID_CREDENTIALS",
+        });
         throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
 
     if (!(await verifyPassword(user.password_hash, input.password))) {
+        await recordLoginAttempt(prisma, context, {
+            user_id: user.id,
+            email: input.email,
+            success: false,
+            failure_reason: "INVALID_CREDENTIALS",
+        });
         throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
 
     // Checked after the password on purpose. Say it out loud first and anyone can
     // find out which accounts are suspended without knowing a single password.
     if (user.status !== "ACTIVE") {
+        await recordLoginAttempt(prisma, context, {
+            user_id: user.id,
+            email: input.email,
+            success: false,
+            failure_reason: "ACCOUNT_INACTIVE",
+        });
         throw new AuthError("ACCOUNT_INACTIVE", 403, "This account is not active");
     }
 
-    return issueSession(prisma, config, user);
+    const session = await issueSession(prisma, config, user);
+    await recordLoginAttempt(prisma, context, {
+        user_id: user.id,
+        email: input.email,
+        success: true,
+    });
+    return session;
 };
 
 /** Hands back a new pair and spends the old one. AUTH-4. */

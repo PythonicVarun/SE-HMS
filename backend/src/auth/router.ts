@@ -11,6 +11,7 @@ import { type AuthConfig, REFRESH_COOKIE_NAME, REFRESH_COOKIE_PATH } from "./con
 import {
     AuthError,
     type IssuedSession,
+    type LoginAttemptContext,
     login,
     refreshSession,
     requestPasswordReset,
@@ -44,12 +45,27 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
     const router = Router();
 
     router.post("/login", async (req: Request, res: Response): Promise<void> => {
+        const attemptContext: LoginAttemptContext = {
+            ipAddress: req.ip,
+            userAgent: req.get("user-agent")?.slice(0, 1024),
+        };
         const parsed = loginRequestSchema.safeParse(req.body);
         if (!parsed.success) {
+            const email =
+                typeof req.body?.email === "string" ? req.body.email.slice(0, 254) : undefined;
+            await prisma.login_attempts.create({
+                data: {
+                    email,
+                    success: false,
+                    failure_reason: "INVALID_REQUEST",
+                    ip_address: attemptContext.ipAddress,
+                    user_agent: attemptContext.userAgent,
+                },
+            });
             throw new HttpError(400, "VALIDATION_FAILED", "Enter an email address and a password");
         }
 
-        sendSession(res, config, await login(prisma, config, parsed.data));
+        sendSession(res, config, await login(prisma, config, parsed.data, attemptContext));
     });
 
     router.post("/refresh", async (req: Request, res: Response): Promise<void> => {

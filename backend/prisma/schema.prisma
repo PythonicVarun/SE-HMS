@@ -85,6 +85,21 @@ model audit_logs {
   @@index([entity_type, entity_id], map: "idx_audit_logs_entity")
 }
 
+model login_attempts {
+  id             Int       @id @default(autoincrement())
+  user_id        Int?
+  email          String?
+  success        Boolean
+  failure_reason String?
+  ip_address     String?   @db.Inet
+  user_agent     String?
+  attempted_at   DateTime  @default(now()) @db.Timestamptz(6)
+  users          users?    @relation(fields: [user_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_login_attempt_user")
+
+  @@index([user_id, attempted_at], map: "idx_login_attempts_user_time")
+  @@index([attempted_at], map: "idx_login_attempts_time")
+}
+
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model beds {
   id                 Int         @id @default(autoincrement())
@@ -459,6 +474,7 @@ model users {
   consultation_amendments consultation_amendments[]
   doctors                 doctors?
   lab_order_items         lab_order_items[]
+  login_attempts          login_attempts[]
   notifications           notifications[]
   password_reset_tokens   password_reset_tokens[]
   patients                patients?
