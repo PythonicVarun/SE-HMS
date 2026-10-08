@@ -83,7 +83,7 @@ function Arrow() {
             fill="none"
             stroke="currentColor"
             strokeWidth="1.75"
-            className="size-[18px]"
+            className="size-4.5"
             aria-hidden="true"
         >
             <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -314,7 +314,7 @@ export default function Home() {
                             </div>
                         </div>
                     </header>
-                    <div className="absolute inset-0 -z-0 bg-primary-soft opacity-40 [mask-image:linear-gradient(to_bottom,black,transparent_70%)]" />
+                    <div className="absolute inset-0 z-0 bg-primary-soft opacity-40 mask-[linear-gradient(to_bottom,black,transparent_70%)]" />
                     <div className="relative flex min-h-[calc(100vh-4rem)] flex-1 items-center">
                         <div className="mx-auto grid w-full max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[1fr_0.95fr] lg:gap-20 lg:px-8">
                             <div className="max-w-xl">
@@ -626,7 +626,7 @@ export default function Home() {
                     <div className="mt-10 grid overflow-hidden rounded-md border border-line bg-surface sm:grid-cols-3 lg:grid-cols-6">
                         {workflow.map(([number, label], index) => (
                             <div
-                                className="relative flex flex-col justify-between border-b border-line p-4 min-h-[100px] last:border-b-0 sm:border-r sm:last:border-r-0 lg:border-b-0"
+                                className="relative flex flex-col justify-between border-b border-line p-4 min-h-25 last:border-b-0 sm:border-r sm:last:border-r-0 lg:border-b-0"
                                 key={label}
                             >
                                 <div className="flex items-center gap-2">

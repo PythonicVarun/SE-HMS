@@ -13,16 +13,27 @@ services:
             timeout: 3s
             retries: 20
 
+    redis:
+        image: redis:8-alpine
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            timeout: 3s
+            retries: 20
+
     api:
         build:
             context: .
             dockerfile: backend/Dockerfile
         environment:
             DATABASE_URL: postgresql://hms:hms@db:5432/hms?schema=public
+            REDIS_URL: redis://redis:6379
             JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET before starting the HMS stack}
             PORT: 4000
         depends_on:
             db:
+                condition: service_healthy
+            redis:
                 condition: service_healthy
 
     frontend:

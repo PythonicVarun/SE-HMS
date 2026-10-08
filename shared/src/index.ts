@@ -190,6 +190,45 @@ export const patientListResponseSchema = z.object({
 
 export type PatientListResponse = z.infer<typeof patientListResponseSchema>;
 
+export const doctorStatusSchema = z.enum(["ACTIVE", "ON_LEAVE", "INACTIVE", "RETIRED"]);
+
+export type DoctorStatus = z.infer<typeof doctorStatusSchema>;
+
+export const adminDoctorListQuerySchema = z.object({
+    q: z.string().trim().max(120).optional(),
+    specialisation_id: z.coerce.number().int().positive().optional(),
+    status: doctorStatusSchema.optional(),
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type AdminDoctorListQuery = z.infer<typeof adminDoctorListQuerySchema>;
+
+export const adminDoctorListResponseSchema = z.object({
+    doctors: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            specialisation_id: z.number().int().positive(),
+            specialisation: z.string().min(1),
+            department: z.string().min(1),
+            qualification: z.string().min(1),
+            registration_no: z.string().min(1),
+            years_experience: z.number().int().nonnegative(),
+            consultation_fee_minor: z.string().regex(/^\d+$/),
+            status: doctorStatusSchema,
+        }),
+    ),
+    specialisations: z.array(
+        z.object({ id: z.number().int().positive(), name: z.string().min(1) }),
+    ),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+});
+
+export type AdminDoctorListResponse = z.infer<typeof adminDoctorListResponseSchema>;
+
 export const patientProfileResponseSchema = z.object({
     patient: z.object({
         id: z.number().int().positive(),
@@ -282,6 +321,24 @@ export const createStaffRequestSchema = z.object({
 });
 
 export type CreateStaffRequest = z.infer<typeof createStaffRequestSchema>;
+
+export const createDoctorRequestSchema = z.object({
+    user_id: z.number().int().positive(),
+    specialisation_id: z.number().int().positive(),
+    qualification: z.string().trim().min(2).max(120),
+    registration_no: z.string().trim().min(1).max(100),
+    years_experience: z.number().int().min(0).max(100),
+    consultation_fee_minor: z.number().int().nonnegative(),
+    bio: optionalText(1000),
+});
+
+export type CreateDoctorRequest = z.infer<typeof createDoctorRequestSchema>;
+
+export const createDoctorResponseSchema = z.object({
+    id: z.number().int().positive(),
+});
+
+export type CreateDoctorResponse = z.infer<typeof createDoctorResponseSchema>;
 
 export const updateAccountStatusSchema = z.object({
     status: z.enum(["ACTIVE", "SUSPENDED"]),

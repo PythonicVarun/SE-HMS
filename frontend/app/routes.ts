@@ -9,6 +9,7 @@ export default [
     route("dashboard", "routes/dashboard.tsx"),
     route("patients", "routes/patients.tsx"),
     route("patients/:patientId", "routes/patients.$patientId.tsx"),
+    route("admin/doctors", "routes/admin.doctors.tsx"),
     route("about", "routes/about.tsx"),
     route("contact", "routes/contact.tsx"),
     route("doctors", "routes/doctors.tsx"),

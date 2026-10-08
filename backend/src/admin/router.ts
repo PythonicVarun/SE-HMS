@@ -1,15 +1,175 @@
-import { createStaffRequestSchema, updateAccountStatusSchema } from "@hms/shared";
+import {
+    adminDoctorListQuerySchema,
+    adminDoctorListResponseSchema,
+    createDoctorRequestSchema,
+    createDoctorResponseSchema,
+    createStaffRequestSchema,
+    updateAccountStatusSchema,
+} from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import { hashPassword } from "../auth/password.js";
-import type { PrismaClient } from "../generated/prisma/client.js";
+import { invalidateCachedUser } from "../auth/user-cache.js";
+import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
 export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig): Router => {
     const router = Router();
 
     router.use(requireAuthentication(prisma, authConfig));
+
+    router.get(
+        "/doctors",
+        requirePermission("account", "read"),
+        async (req: Request, res: Response): Promise<void> => {
+            const parsed = adminDoctorListQuerySchema.safeParse(req.query);
+
+            if (!parsed.success) {
+                throw new HttpError(400, "VALIDATION_FAILED", "Check the doctor list filters");
+            }
+
+            const { q, specialisation_id, status, page, pageSize } = parsed.data;
+            const where: Prisma.doctorsWhereInput = {
+                ...(specialisation_id === undefined ? {} : { specialisation_id }),
+                ...(status === undefined ? {} : { status }),
+                ...(q === undefined || q.length === 0
+                    ? {}
+                    : {
+                          OR: [
+                              { registration_no: { contains: q, mode: "insensitive" } },
+                              { qualification: { contains: q, mode: "insensitive" } },
+                              { users: { is: { name: { contains: q, mode: "insensitive" } } } },
+                              {
+                                  specialisations: {
+                                      is: { name: { contains: q, mode: "insensitive" } },
+                                  },
+                              },
+                          ],
+                      }),
+            };
+
+            const [records, total, specialisations] = await Promise.all([
+                prisma.doctors.findMany({
+                    where,
+                    orderBy: [{ users: { name: "asc" } }, { id: "asc" }],
+                    skip: (page - 1) * pageSize,
+                    take: pageSize,
+                    select: {
+                        id: true,
+                        qualification: true,
+                        registration_no: true,
+                        years_experience: true,
+                        consultation_fee_minor: true,
+                        status: true,
+                        users: { select: { name: true } },
+                        specialisations: {
+                            select: {
+                                id: true,
+                                name: true,
+                                departments: { select: { name: true } },
+                            },
+                        },
+                    },
+                }),
+                prisma.doctors.count({ where }),
+                prisma.specialisations.findMany({
+                    orderBy: { name: "asc" },
+                    select: { id: true, name: true },
+                }),
+            ]);
+
+            res.json(
+                adminDoctorListResponseSchema.parse({
+                    doctors: records.map((doctor) => ({
+                        id: doctor.id,
+                        name: doctor.users.name,
+                        specialisation_id: doctor.specialisations.id,
+                        specialisation: doctor.specialisations.name,
+                        department: doctor.specialisations.departments.name,
+                        qualification: doctor.qualification,
+                        registration_no: doctor.registration_no,
+                        years_experience: doctor.years_experience,
+                        consultation_fee_minor: doctor.consultation_fee_minor.toString(),
+                        status: doctor.status,
+                    })),
+                    specialisations,
+                    page,
+                    pageSize,
+                    total,
+                }),
+            );
+        },
+    );
+
+    router.post(
+        "/doctors",
+        requirePermission("account", "write"),
+        async (req: Request, res: Response): Promise<void> => {
+            const parsed = createDoctorRequestSchema.safeParse(req.body);
+
+            if (!parsed.success) {
+                throw new HttpError(
+                    400,
+                    "VALIDATION_FAILED",
+                    "Check the doctor details you entered",
+                );
+            }
+
+            const { user_id, specialisation_id, registration_no } = parsed.data;
+            const [user, specialisation, existingDoctor] = await Promise.all([
+                prisma.users.findUnique({
+                    where: { id: user_id },
+                    select: { role: true, doctors: { select: { id: true } } },
+                }),
+                prisma.specialisations.findUnique({ where: { id: specialisation_id } }),
+                prisma.doctors.findUnique({ where: { registration_no } }),
+            ]);
+
+            if (user === null) {
+                throw new HttpError(404, "NOT_FOUND", "Doctor account not found");
+            }
+
+            if (user.role !== "DOCTOR") {
+                throw new HttpError(409, "INVALID_DOCTOR_ACCOUNT", "Choose a doctor account");
+            }
+
+            if (user.doctors !== null) {
+                throw new HttpError(
+                    409,
+                    "DOCTOR_PROFILE_EXISTS",
+                    "This account already has a doctor profile",
+                );
+            }
+
+            if (specialisation === null) {
+                throw new HttpError(404, "NOT_FOUND", "Specialisation not found");
+            }
+
+            if (existingDoctor !== null) {
+                throw new HttpError(
+                    409,
+                    "REGISTRATION_NUMBER_TAKEN",
+                    "Registration number is already in use",
+                );
+            }
+
+            const doctor = await prisma.doctors.create({
+                data: {
+                    user_id,
+                    specialisation_id,
+                    qualification: parsed.data.qualification,
+                    registration_no,
+                    years_experience: parsed.data.years_experience,
+                    consultation_fee_minor: BigInt(parsed.data.consultation_fee_minor),
+                    bio: parsed.data.bio,
+                },
+                select: { id: true },
+            });
+
+            res.status(201).json(createDoctorResponseSchema.parse({ id: doctor.id }));
+        },
+    );
 
     router.post(
         "/accounts",
@@ -65,6 +225,7 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                 where: { id },
                 data: { status: parsed.data.status },
             });
+            await invalidateCachedUser(id);
 
             if (parsed.data.status === "SUSPENDED") {
                 await prisma.refresh_tokens.updateMany({

@@ -174,7 +174,7 @@ export function SiteHeader() {
             <header className="sticky top-0 z-20 h-14 border-b border-line bg-surface/90 backdrop-blur-sm">
                 <div className="mx-auto flex h-full w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
                     <Link
-                        to="/"
+                        to="/dashboard"
                         className="flex shrink-0 items-center gap-2.5 text-fg"
                         aria-label="HMS home"
                     >
@@ -184,7 +184,7 @@ export function SiteHeader() {
                         </span>
                     </Link>
                     <nav
-                        className="flex items-center gap-1 overflow-x-auto"
+                        className="flex items-center gap-0 overflow-x-auto sm:gap-1"
                         aria-label="Main navigation"
                     >
                         {navLinks.map(([label, href]) => (
@@ -192,7 +192,7 @@ export function SiteHeader() {
                                 key={href}
                                 to={href}
                                 className={({ isActive }) =>
-                                    `whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors hover:bg-surface-hover hover:text-fg ${
+                                    `whitespace-nowrap rounded-lg px-1.5 py-2 text-sm transition-colors hover:bg-surface-hover hover:text-fg sm:px-3 ${
                                         isActive
                                             ? "bg-primary-soft font-medium text-primary-soft-fg"
                                             : "text-fg-muted"

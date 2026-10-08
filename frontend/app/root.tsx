@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import {
     isRouteErrorResponse,
     Links,
@@ -5,8 +6,11 @@ import {
     Outlet,
     Scripts,
     ScrollRestoration,
+    useLocation,
+    useNavigate,
 } from "react-router";
 import type { Route } from "./+types/root";
+import { checkSession, getSession } from "./lib/auth";
 import { themeInitScript } from "./lib/theme";
 import "./app.css";
 
@@ -46,6 +50,59 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+    const location = useLocation();
+    const currentLocation = useRef(location);
+    currentLocation.current = location;
+
+    const navigate = useNavigate();
+    const path = location.pathname;
+    const isPublic =
+        path === "/" ||
+        [
+            "/login",
+            "/register",
+            "/forgot-password",
+            "/privacy-policy",
+            "/terms-and-conditions",
+        ].includes(path);
+    const isAuthPage = path === "/login" || path === "/register";
+
+    useEffect(() => {
+        let active = true;
+
+        if (!getSession()) {
+            if (!isPublic) {
+                const requestedPath = `${currentLocation.current.pathname}${currentLocation.current.search}${currentLocation.current.hash}`;
+                navigate(`/login?redirect=${encodeURIComponent(requestedPath)}`, { replace: true });
+            }
+        } else if (isAuthPage || path === "/") {
+            navigate("/dashboard", { replace: true });
+        } else if (!isPublic) {
+            const requestedPath = `${currentLocation.current.pathname}${currentLocation.current.search}${currentLocation.current.hash}`;
+            void checkSession()
+                .then((authenticated) => {
+                    if (active && !authenticated) {
+                        navigate(`/login?redirect=${encodeURIComponent(requestedPath)}`, {
+                            replace: true,
+                        });
+                    }
+                })
+                .catch((error: unknown) => console.error("Unable to verify the session", error));
+        }
+
+        return () => {
+            active = false;
+        };
+    }, [isAuthPage, isPublic, navigate, path]);
+
+    if (!isPublic && !getSession()) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-canvas">
+                <div className="size-8 animate-pulse rounded-full bg-line" aria-hidden="true" />
+            </div>
+        );
+    }
+
     return <Outlet />;
 }
 

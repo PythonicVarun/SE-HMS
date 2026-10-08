@@ -6,6 +6,7 @@ import { HttpError } from "../http/errors.js";
 import type { AuthConfig } from "./config.js";
 import { type Action, type Resource, ROLE_PERMISSIONS } from "./rbac.js";
 import { verifyAccessToken } from "./tokens.js";
+import { getCachedUser, setCachedUser } from "./user-cache.js";
 
 export interface AuthenticatedPrincipal {
     userId: number;
@@ -42,10 +43,13 @@ export const requireAuthentication =
             throw error;
         }
 
-        const user = await prisma.users.findUnique({
-            where: { id: userId },
-            select: { role: true, status: true },
-        });
+        const cachedUser = await getCachedUser(userId);
+        const user =
+            cachedUser ??
+            (await prisma.users.findUnique({
+                where: { id: userId },
+                select: { role: true, status: true },
+            }));
 
         if (user === null) {
             throw new HttpError(401, "UNAUTHENTICATED", "Your account is no longer available");
@@ -53,6 +57,10 @@ export const requireAuthentication =
 
         if (user.status !== "ACTIVE") {
             throw new HttpError(403, "ACCOUNT_INACTIVE", "This account is not active");
+        }
+
+        if (cachedUser === undefined) {
+            await setCachedUser(userId, user);
         }
 
         res.locals.authenticatedUser = { userId, role: user.role };

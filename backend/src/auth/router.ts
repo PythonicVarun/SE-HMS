@@ -13,6 +13,7 @@ import { requireAuthentication } from "./middleware.js";
 import {
     AuthError,
     type IssuedSession,
+    type LoginAttemptContext,
     login,
     logout,
     refreshSession,
@@ -20,6 +21,7 @@ import {
     requestPasswordReset,
     resetPassword,
 } from "./service.js";
+import { getCachedUser, setCachedUser } from "./user-cache.js";
 
 /**
  * Scoped to /auth so the cookie is not attached to every other API call, and
@@ -48,13 +50,28 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
     const router = Router();
 
     router.post("/login", async (req: Request, res: Response): Promise<void> => {
+        const attemptContext: LoginAttemptContext = {
+            ipAddress: req.ip,
+            userAgent: req.get("user-agent")?.slice(0, 1024),
+        };
         const parsed = loginRequestSchema.safeParse(req.body);
 
         if (!parsed.success) {
+            const email =
+                typeof req.body?.email === "string" ? req.body.email.slice(0, 254) : undefined;
+            await prisma.login_attempts.create({
+                data: {
+                    email,
+                    success: false,
+                    failure_reason: "INVALID_REQUEST",
+                    ip_address: attemptContext.ipAddress,
+                    user_agent: attemptContext.userAgent,
+                },
+            });
             throw new HttpError(400, "VALIDATION_FAILED", "Enter an email address and a password");
         }
 
-        sendSession(res, config, await login(prisma, config, parsed.data));
+        sendSession(res, config, await login(prisma, config, parsed.data, attemptContext));
     });
 
     router.post("/register", async (req: Request, res: Response): Promise<void> => {
@@ -96,6 +113,14 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
         res.sendStatus(204);
     });
 
+    router.get(
+        "/check",
+        requireAuthentication(prisma, config),
+        (_req: Request, res: Response): void => {
+            res.sendStatus(204);
+        },
+    );
+
     router.post("/password-reset/request", async (req: Request, res: Response): Promise<void> => {
         const parsed = passwordResetRequestSchema.safeParse(req.body);
 
@@ -125,6 +150,19 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
         requireAuthentication(prisma, config),
         async (_req: Request, res: Response): Promise<void> => {
             const { userId } = res.locals.authenticatedUser;
+            const cachedUser = await getCachedUser(userId);
+
+            if (cachedUser?.name !== undefined && cachedUser.email !== undefined) {
+                res.json({
+                    user: {
+                        id: userId,
+                        name: cachedUser.name,
+                        email: cachedUser.email,
+                        role: cachedUser.role,
+                    },
+                });
+                return;
+            }
 
             const user = await prisma.users.findUnique({
                 where: { id: userId },
@@ -134,6 +172,8 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
             if (user === null) {
                 throw new HttpError(404, "NOT_FOUND", "Account not found");
             }
+
+            await setCachedUser(userId, user);
 
             res.json({ user });
         },
