@@ -130,39 +130,39 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
                 </div>
 
                 <nav className="flex-1 overflow-y-auto p-3" aria-label="Account navigation">
-                    {(session?.role === "ADMIN" || session?.role === "SUPER_ADMIN")
-                        ? adminLinks.map(([label, href]) => (
-                              <Link
-                                  key={label}
-                                  to={href}
-                                  onClick={onClose}
-                                  className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-                              >
-                                  {label}
-                              </Link>
-                          ))
-                        : (
-                            <>
+                    {session?.role === "ADMIN" || session?.role === "SUPER_ADMIN" ? (
+                        adminLinks.map(([label, href]) => (
+                            <Link
+                                key={label}
+                                to={href}
+                                onClick={onClose}
+                                className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                            >
+                                {label}
+                            </Link>
+                        ))
+                    ) : (
+                        <>
+                            <Link
+                                to="/dashboard"
+                                onClick={onClose}
+                                className="mb-2 flex items-center gap-3 rounded-lg bg-primary-soft px-3 py-3 text-sm font-medium text-primary-soft-fg"
+                            >
+                                <ProfileIcon />
+                                Profile overview
+                            </Link>
+                            {patientLinks.map(([label, section]) => (
                                 <Link
-                                    to="/dashboard"
+                                    key={section}
+                                    to={`/dashboard#${section}`}
                                     onClick={onClose}
-                                    className="mb-2 flex items-center gap-3 rounded-lg bg-primary-soft px-3 py-3 text-sm font-medium text-primary-soft-fg"
+                                    className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
                                 >
-                                    <ProfileIcon />
-                                    Profile overview
+                                    {label}
                                 </Link>
-                                {patientLinks.map(([label, section]) => (
-                        <Link
-                            key={section}
-                            to={`/dashboard#${section}`}
-                            onClick={onClose}
-                            className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-                        >
-                            {label}
-                        </Link>
-                                ))}
-                            </>
-                        )}
+                            ))}
+                        </>
+                    )}
                 </nav>
 
                 <div className="border-t border-line p-4">

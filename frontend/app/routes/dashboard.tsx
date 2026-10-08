@@ -1,4 +1,3 @@
-
 import type { PatientProfileResponse } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
