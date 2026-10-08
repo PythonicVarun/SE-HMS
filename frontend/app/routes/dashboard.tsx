@@ -6,7 +6,7 @@ import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
 import { formatDate, formatDateTime, formatMinorCurrencyString, initials } from "../lib/format";
-import { fetchPatientProfile } from "../lib/patients";
+import { fetchCurrentPatientProfile } from "../lib/patients";
 import type { Route } from "./+types/dashboard";
 
 export function meta(_args: Route.MetaArgs) {
@@ -180,7 +180,7 @@ export default function Dashboard(): JSX.Element {
         let active = true;
         setProfileLoading(true);
         setProfileError(null);
-        void fetchPatientProfile(String(session.id))
+        void fetchCurrentPatientProfile()
             .then((patientProfile) => {
                 if (active) {
                     setProfile(patientProfile);
