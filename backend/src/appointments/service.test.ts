@@ -14,7 +14,7 @@
  */
 // @ts-expect-error Bun's test module is available when running the test with Bun.
 import { describe, expect, mock, test } from "bun:test";
-import { Prisma, type appointment_status, type PrismaClient } from "../generated/prisma/client.js";
+import { type appointment_status, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import {
     bookAppointment,
     getAvailableSlots,
