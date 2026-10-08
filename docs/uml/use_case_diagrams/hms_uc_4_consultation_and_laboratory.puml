@@ -1,0 +1,59 @@
+@startuml HMS_UC_4_Consultation_and_Laboratory
+title HMS Use Case Diagram 4 of 6: Consultation, Prescriptions and Laboratory
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 40
+skinparam ranksep 120
+skinparam ArrowColor #444444
+skinparam actor {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam rectangle {
+    BackgroundColor #FAFAFA
+    BorderColor #888888
+}
+
+actor "Patient" as Patient
+actor "Doctor" as Doctor
+actor "Admin" as Admin
+
+rectangle "Hospital Management System" {
+    usecase "Record Consultation" as UC_Consult
+    usecase "View Patient\nMedical History" as UC_Hist
+    usecase "Write Prescription" as UC_Rx
+    usecase "View Prescriptions" as UC_ViewRx
+    usecase "Download\nPrescription PDF" as UC_RxPdf
+    usecase "Order Lab Tests" as UC_LabOrder
+    usecase "View Lab Reports" as UC_LabView
+    usecase "Manage Lab Test\nCatalogue" as UC_LabCat
+    usecase "Enter and Verify\nLab Results" as UC_LabResult
+}
+
+Patient -- UC_ViewRx
+Patient -- UC_LabView
+Doctor -- UC_Consult
+Doctor -- UC_Rx
+Doctor -- UC_ViewRx
+Doctor -- UC_LabOrder
+Doctor -- UC_LabView
+
+UC_LabCat -- Admin
+UC_LabResult -- Admin
+UC_LabView -- Admin
+
+UC_Consult .> UC_Hist : <<include>>
+UC_Rx       .> UC_Consult : <<extend>>
+UC_LabOrder .> UC_Consult : <<extend>>
+UC_RxPdf    .> UC_ViewRx  : <<extend>>
+
+legend right
+  Receptionist and Admin have no access to
+  consultation notes or prescriptions.
+endlegend
+@enduml

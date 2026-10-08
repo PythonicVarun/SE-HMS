@@ -20,6 +20,11 @@ export default defineConfig({
                 target: process.env.BACKEND_URL || "http://localhost:4000",
                 changeOrigin: true,
             },
+            "/api": {
+                target: process.env.BACKEND_URL || "http://localhost:4000",
+                changeOrigin: true,
+                rewrite: (path) => path.replace(/^\/api/, ""),
+            },
         },
     },
     resolve: {

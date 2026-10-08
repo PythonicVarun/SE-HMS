@@ -4,12 +4,17 @@ import {
     apiErrorResponseSchema,
     authenticatedUserSchema,
     authSessionResponseSchema,
+    type BloodGroup,
+    type Gender,
     type LoginRequest,
     loginRequestSchema,
+    passwordResetConfirmSchema,
+    passwordResetRequestSchema,
+    type RegisterRequest,
+    registerRequestSchema,
     type UserRole,
 } from "@hms/shared";
 
-export type { AuthenticatedUser, AuthSessionResponse, LoginRequest, UserRole };
 export type Session = AuthenticatedUser;
 
 export const roleLabels: Record<UserRole, string> = {
@@ -20,6 +25,23 @@ export const roleLabels: Record<UserRole, string> = {
     LAB_TECHNICIAN: "Lab Technician",
     PHARMACIST: "Pharmacist",
     SUPER_ADMIN: "Super Admin",
+};
+
+export const genderLabels: Record<Gender, string> = {
+    MALE: "Male",
+    FEMALE: "Female",
+    OTHER: "Other",
+};
+
+export const bloodGroupLabels: Record<BloodGroup, string> = {
+    A_POSITIVE: "A+",
+    A_NEGATIVE: "A−",
+    B_POSITIVE: "B+",
+    B_NEGATIVE: "B−",
+    AB_POSITIVE: "AB+",
+    AB_NEGATIVE: "AB−",
+    O_POSITIVE: "O+",
+    O_NEGATIVE: "O−",
 };
 
 export class AuthApiError extends Error {
@@ -68,13 +90,10 @@ export const getAccessToken = (): string | null => {
     return inMemoryAccessToken;
 };
 
-export const setAccessToken = (
-    token: string | null,
-    expiresInSeconds?: number,
-): undefined | null => {
+export const setAccessToken = (token: string | null, expiresInSeconds?: number): void => {
     const storage = readStorage();
     if (!storage) {
-        return null;
+        return;
     }
     inMemoryAccessToken = token;
     if (token !== null && expiresInSeconds !== undefined) {
@@ -148,12 +167,12 @@ const parseApiError = async (response: Response): Promise<{ code: string; messag
     };
 };
 
-const getApiBaseUrl = (): string => {
+export const getApiBaseUrl = (): string => {
     if (typeof window !== "undefined") {
         const metaEnv = (import.meta as { env?: { VITE_API_URL?: string } }).env;
-        return metaEnv?.VITE_API_URL ?? "";
+        return metaEnv?.VITE_API_URL ?? "http://localhost:5173";
     }
-    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:4000";
+    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:5173";
 };
 
 export const login = async (input: LoginRequest): Promise<AuthSessionResponse> => {
@@ -173,18 +192,67 @@ export const login = async (input: LoginRequest): Promise<AuthSessionResponse> =
     const data: unknown = await response.json();
     const sessionResponse = authSessionResponseSchema.parse(data);
 
-    console.log(sessionResponse);
-    // debugger;
-
     setAccessToken(sessionResponse.accessToken, sessionResponse.expiresIn);
     saveSession(sessionResponse.user);
-    // debugger;
-
     return sessionResponse;
 };
 
 export const signIn = async (email: string, password: string): Promise<Session> => {
     const sessionResponse = await login({ email, password });
+    return sessionResponse.user;
+};
+
+export const requestPasswordReset = async (email: string): Promise<void> => {
+    const body = passwordResetRequestSchema.parse({ email });
+    const response = await fetch(`${getApiBaseUrl()}/auth/password-reset/request`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+};
+
+export const submitPasswordReset = async (token: string, password: string): Promise<void> => {
+    const body = passwordResetConfirmSchema.parse({ token, password });
+    const response = await fetch(`${getApiBaseUrl()}/auth/password-reset/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+};
+
+export const register = async (input: RegisterRequest): Promise<AuthSessionResponse> => {
+    const validated = registerRequestSchema.parse(input);
+    const response = await fetch(`${getApiBaseUrl()}/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(validated),
+    });
+
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+
+    const data: unknown = await response.json();
+    const sessionResponse = authSessionResponseSchema.parse(data);
+
+    setAccessToken(sessionResponse.accessToken, sessionResponse.expiresIn);
+    saveSession(sessionResponse.user);
+
+    return sessionResponse;
+};
+
+export const signUp = async (input: RegisterRequest): Promise<Session> => {
+    const sessionResponse = await register(input);
     return sessionResponse.user;
 };
 
@@ -221,15 +289,42 @@ export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
     }
 };
 
-export const signOut = async (): Promise<void> => {
-    clearSession();
+export const checkSession = async (): Promise<boolean> => {
+    const response = await authFetch(`${getApiBaseUrl()}/auth/check`);
+
+    if (response.status === 401) {
+        clearSession();
+        return false;
+    }
+    if (!response.ok) {
+        const { code, message } = await parseApiError(response);
+        throw new AuthApiError(code, message, response.status);
+    }
+
+    return true;
+};
+
+export const logout = async (): Promise<void> => {
     try {
-        await fetch(`${getApiBaseUrl()}/auth/logout`, {
+        const response = await fetch(`${getApiBaseUrl()}/auth/logout`, {
             method: "POST",
             credentials: "include",
         });
+
+        if (!response.ok) {
+            const { code, message } = await parseApiError(response);
+            throw new AuthApiError(code, message, response.status);
+        }
+    } finally {
+        clearSession();
+    }
+};
+
+export const signOut = async (): Promise<void> => {
+    try {
+        await logout();
     } catch {
-        // Backend /auth/logout may not exist yet; client-side session is already cleared.
+        // Client-side session is already cleared in finally block.
     }
 };
 

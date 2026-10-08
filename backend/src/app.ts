@@ -60,6 +60,8 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     });
 
     app.use("/auth", createAuthRouter(prisma, authConfig));
+    app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
+    app.use("/admin", createAdminRouter(prisma, authConfig));
 
     // Last, or it never sees anything.
     app.use(errorHandler);

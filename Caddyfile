@@ -1,0 +1,14 @@
+:80 {
+    handle_path /api/* {
+        reverse_proxy api:4000
+    }
+
+    @api path /auth/* /patients/* /admin/* /health
+    handle @api {
+        reverse_proxy api:4000
+    }
+
+    handle {
+        reverse_proxy frontend:3000
+    }
+}

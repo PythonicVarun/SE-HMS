@@ -30,12 +30,15 @@ export const userRoleSchema = z.enum([
 
 export type UserRole = z.infer<typeof userRoleSchema>;
 
+// Tidied before it is checked, not after. Chaining .trim() onto z.email() runs the
+// check first, and a pasted address with a space on the end fails it. Shared by
+// login and registration so the two never drift apart.
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
 export const loginRequestSchema = z.object({
-    // Tidied before it is checked, not after. Chaining .trim() onto z.email() runs
-    // the check first, and a pasted address with a space on the end fails it.
-    email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+    email: emailSchema,
     // Capped so nobody can hand the hasher a megabyte of text. Strength rules for
-    // new passwords are AUTH-10, they belong on the write path.
+    // new passwords are AUTH-10, they belong on the write path (registration).
     password: z.string().min(1).max(256),
 });
 
@@ -47,7 +50,7 @@ export const passwordResetRequestSchema = z.object({
 
 export const passwordResetConfirmSchema = z.object({
     token: z.string().min(1).max(128),
-    password: z.string().min(1).max(256),
+    password: z.string().min(8).max(256),
 });
 
 export const authenticatedUserSchema = z.object({
@@ -71,6 +74,236 @@ export const authSessionResponseSchema = z.object({
 
 export type AuthSessionResponse = z.infer<typeof authSessionResponseSchema>;
 
+// Patient self-registration. One form creates both the login (`users`) and the
+// clinical record (`patients`) in the same request, so the two are always kept
+// in step. AUTH-10.
+export const genderSchema = z.enum(["MALE", "FEMALE", "OTHER"]);
+
+export type Gender = z.infer<typeof genderSchema>;
+
+export const bloodGroupSchema = z.enum([
+    "A_POSITIVE",
+    "A_NEGATIVE",
+    "B_POSITIVE",
+    "B_NEGATIVE",
+    "AB_POSITIVE",
+    "AB_NEGATIVE",
+    "O_POSITIVE",
+    "O_NEGATIVE",
+]);
+
+export type BloodGroup = z.infer<typeof bloodGroupSchema>;
+
+const NAME_MIN_LENGTH = 2;
+const NAME_MAX_LENGTH = 120;
+const PASSWORD_MIN_LENGTH = 8;
+const PHONE_MIN_LENGTH = 7;
+const PHONE_MAX_LENGTH = 20;
+const ADDRESS_MAX_LENGTH = 500;
+const EMERGENCY_CONTACT_MAX_LENGTH = 200;
+const MEDICAL_NOTE_MAX_LENGTH = 1000;
+// Generous rather than exact. The form rejects nonsense, the clinical record can
+// always be corrected by staff later.
+const MAX_PATIENT_AGE_YEARS = 130;
+
+const isNotInTheFuture = (isoDate: string): boolean => new Date(isoDate).getTime() <= Date.now();
+
+const isWithinPlausibleAge = (isoDate: string): boolean => {
+    const earliestBirthDate = new Date();
+    earliestBirthDate.setFullYear(earliestBirthDate.getFullYear() - MAX_PATIENT_AGE_YEARS);
+    return new Date(isoDate).getTime() >= earliestBirthDate.getTime();
+};
+
+// AUTH-10: a login-worthy password, not just a long one. Length alone lets
+// "aaaaaaaa" through.
+const passwordSchema = z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+    .max(256)
+    .regex(/[A-Za-z]/, "Password must contain at least one letter")
+    .regex(/[0-9]/, "Password must contain at least one number");
+
+// Optional free-text fields arrive as "" from an empty form control. Treated the
+// same as not sending the field at all, rather than as a validation failure.
+const optionalText = (maxLength: number) =>
+    z
+        .string()
+        .trim()
+        .max(maxLength)
+        .optional()
+        .transform((value) => (value === undefined || value.length === 0 ? undefined : value));
+
+export const registerRequestSchema = z.object({
+    name: z.string().trim().min(NAME_MIN_LENGTH, "Enter your full name").max(NAME_MAX_LENGTH),
+    email: emailSchema,
+    password: passwordSchema,
+    // "YYYY-MM-DD", matching an <input type="date">.
+    date_of_birth: z.iso
+        .date()
+        .refine(isNotInTheFuture, "Date of birth cannot be in the future")
+        .refine(isWithinPlausibleAge, "Enter a valid date of birth"),
+    gender: genderSchema,
+    blood_group: bloodGroupSchema.optional(),
+    phone: z
+        .string()
+        .trim()
+        .min(PHONE_MIN_LENGTH, "Enter a valid phone number")
+        .max(PHONE_MAX_LENGTH),
+    address: optionalText(ADDRESS_MAX_LENGTH),
+    emergency_contact: optionalText(EMERGENCY_CONTACT_MAX_LENGTH),
+    allergies: optionalText(MEDICAL_NOTE_MAX_LENGTH),
+    chronic_conditions: optionalText(MEDICAL_NOTE_MAX_LENGTH),
+});
+
+export type RegisterRequest = z.infer<typeof registerRequestSchema>;
+
+// Registration signs the new patient straight in, so it answers with exactly what
+// login does.
+export type RegisterResponse = AuthSessionResponse;
+
+export const patientListQuerySchema = z.object({
+    q: z.string().trim().max(120).optional(),
+    gender: genderSchema.optional(),
+    sort: z.enum(["name", "mrn", "created_at"]).default("name"),
+    order: z.enum(["asc", "desc"]).default("asc"),
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type PatientListQuery = z.infer<typeof patientListQuerySchema>;
+
+export const patientListResponseSchema = z.object({
+    patients: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            mrn: z.string().min(1),
+            name: z.string().min(1),
+            date_of_birth: z.string(),
+            gender: genderSchema,
+            phone: z.string().nullable(),
+        }),
+    ),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+});
+
+export type PatientListResponse = z.infer<typeof patientListResponseSchema>;
+
+export const doctorStatusSchema = z.enum(["ACTIVE", "ON_LEAVE", "INACTIVE", "RETIRED"]);
+
+export type DoctorStatus = z.infer<typeof doctorStatusSchema>;
+
+export const adminDoctorListQuerySchema = z.object({
+    q: z.string().trim().max(120).optional(),
+    specialisation_id: z.coerce.number().int().positive().optional(),
+    status: doctorStatusSchema.optional(),
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type AdminDoctorListQuery = z.infer<typeof adminDoctorListQuerySchema>;
+
+export const adminDoctorListResponseSchema = z.object({
+    doctors: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            specialisation_id: z.number().int().positive(),
+            specialisation: z.string().min(1),
+            department: z.string().min(1),
+            qualification: z.string().min(1),
+            registration_no: z.string().min(1),
+            years_experience: z.number().int().nonnegative(),
+            consultation_fee_minor: z.string().regex(/^\d+$/),
+            status: doctorStatusSchema,
+        }),
+    ),
+    specialisations: z.array(
+        z.object({ id: z.number().int().positive(), name: z.string().min(1) }),
+    ),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+});
+
+export type AdminDoctorListResponse = z.infer<typeof adminDoctorListResponseSchema>;
+
+export const patientProfileResponseSchema = z.object({
+    patient: z.object({
+        id: z.number().int().positive(),
+        mrn: z.string().min(1),
+        name: z.string().min(1),
+        date_of_birth: z.string(),
+        gender: genderSchema,
+        blood_group: bloodGroupSchema.nullable().optional(),
+        phone: z.string().nullable(),
+        address: z.string().nullable(),
+        emergency_contact: z.string().nullable(),
+        allergies: z.string().nullable().optional(),
+        chronic_conditions: z.string().nullable().optional(),
+    }),
+    permissions: z.object({
+        clinical: z.boolean(),
+        billing: z.boolean(),
+    }),
+    appointments: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            starts_at: z.string(),
+            ends_at: z.string(),
+            status: z.string(),
+            doctor_name: z.string(),
+        }),
+    ),
+    consultations: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            chief_complaint: z.string(),
+            findings: z.string().nullable(),
+            diagnosis: z.string().nullable(),
+            advice: z.string().nullable(),
+            follow_up_date: z.string().nullable(),
+            completed_at: z.string().nullable(),
+        }),
+    ),
+    lab_reports: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            status: z.string(),
+            ordered_at: z.string(),
+            items: z.array(
+                z.object({
+                    test_name: z.string(),
+                    value: z.string().nullable(),
+                    unit: z.string().nullable(),
+                    reference_range: z.string().nullable(),
+                    abnormal_flag: z.boolean(),
+                    report_file_url: z.string().nullable(),
+                }),
+            ),
+        }),
+    ),
+    invoices: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            number: z.string(),
+            status: z.string(),
+            total_minor: z.string(),
+            issued_at: z.string().nullable(),
+            payments: z.array(
+                z.object({
+                    amount_minor: z.string(),
+                    method: z.string(),
+                    received_at: z.string(),
+                }),
+            ),
+        }),
+    ),
+});
+
+export type PatientProfileResponse = z.infer<typeof patientProfileResponseSchema>;
+
 // Every failure the API returns looks like this, so the client parses one shape
 // whatever went wrong. code is for branching, message is for reading.
 export const apiErrorResponseSchema = z.object({
@@ -80,4 +313,41 @@ export const apiErrorResponseSchema = z.object({
     }),
 });
 
+export const createStaffRequestSchema = z.object({
+    name: z.string().trim().min(2).max(120),
+    email: emailSchema,
+    password: passwordSchema,
+    role: z.enum(["DOCTOR", "RECEPTIONIST", "ADMIN"]),
+});
+
+export type CreateStaffRequest = z.infer<typeof createStaffRequestSchema>;
+
+export const createDoctorRequestSchema = z.object({
+    user_id: z.number().int().positive(),
+    specialisation_id: z.number().int().positive(),
+    qualification: z.string().trim().min(2).max(120),
+    registration_no: z.string().trim().min(1).max(100),
+    years_experience: z.number().int().min(0).max(100),
+    consultation_fee_minor: z.number().int().nonnegative(),
+    bio: optionalText(1000),
+});
+
+export type CreateDoctorRequest = z.infer<typeof createDoctorRequestSchema>;
+
+export const createDoctorResponseSchema = z.object({
+    id: z.number().int().positive(),
+});
+
+export type CreateDoctorResponse = z.infer<typeof createDoctorResponseSchema>;
+
+export const updateAccountStatusSchema = z.object({
+    status: z.enum(["ACTIVE", "SUSPENDED"]),
+});
+
+export type UpdateAccountStatusRequest = z.infer<typeof updateAccountStatusSchema>;
+
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
+
+export const toTitleCase = (str: string): string => {
+    return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+};

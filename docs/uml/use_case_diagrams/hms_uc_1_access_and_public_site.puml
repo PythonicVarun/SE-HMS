@@ -1,0 +1,68 @@
+@startuml HMS_UC_1_Access_and_Public_Site
+title HMS Use Case Diagram 1 of 6: Access and Public Site
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 40
+skinparam ranksep 120
+skinparam ArrowColor #444444
+skinparam actor {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam usecase {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+}
+skinparam rectangle {
+    BackgroundColor #FAFAFA
+    BorderColor #888888
+}
+
+actor "Guest" as Guest
+actor "<i>Registered User</i>" as RU
+actor "Patient" as Patient
+actor "Doctor" as Doctor
+actor "Receptionist" as Receptionist
+actor "Admin" as Admin
+
+RU <|-- Patient
+RU <|-- Doctor
+RU <|-- Receptionist
+RU <|-- Admin
+
+rectangle "Hospital Management System" {
+    usecase "Register as Patient" as UC_Reg
+    usecase "Log In" as UC_Login
+    usecase "Log Out" as UC_Logout
+    usecase "Reset Forgotten\nPassword" as UC_Reset
+    usecase "View Role Dashboard" as UC_Dash
+    usecase "View Notifications" as UC_Notif
+    usecase "View Home Page\nand Statistics" as UC_Home
+    usecase "Search Doctor\nDirectory" as UC_Search
+    usecase "View Doctor Profile" as UC_Profile
+    usecase "View About and\nContact Pages" as UC_Info
+}
+
+Guest -- UC_Reg
+Guest -- UC_Home
+Guest -- UC_Search
+Guest -- UC_Profile
+Guest -- UC_Info
+
+RU -- UC_Login
+RU -- UC_Logout
+RU -- UC_Reset
+RU -- UC_Dash
+RU -- UC_Notif
+RU -- UC_Home
+RU -- UC_Search
+RU -- UC_Profile
+RU -- UC_Info
+
+legend right
+  Registered User is an abstract actor.
+  Patient, Doctor, Receptionist and Admin
+  inherit all of its use cases.
+endlegend
+@enduml
