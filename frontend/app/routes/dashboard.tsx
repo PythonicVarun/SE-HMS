@@ -147,6 +147,22 @@ function PatientDashboard({ profile }: { profile: PatientProfileResponse | null 
     );
 }
 
+function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
+    const title =
+        role === "ADMIN" || role === "SUPER_ADMIN"
+            ? "Admin Dashboard"
+            : `${roleLabels[role]} Dashboard`;
+
+    return (
+        <section className="rounded-xl border border-line bg-surface p-6 shadow-xs">
+            <h2 className="font-semibold text-fg">{title}</h2>
+            <p className="mt-2 text-sm text-fg-muted">
+                Role-specific dashboard tools will appear here.
+            </p>
+        </section>
+    );
+}
+
 export default function Dashboard(): JSX.Element {
     const navigate = useNavigate();
     const [session, setSession] = useState<Session | null | "loading">("loading");
@@ -249,12 +265,7 @@ export default function Dashboard(): JSX.Element {
                         <PatientDashboard profile={profile} />
                     )
                 ) : (
-                    <section className="rounded-xl border border-line bg-surface p-6 shadow-xs">
-                        <h2 className="font-semibold text-fg">Dashboard</h2>
-                        <p className="mt-2 text-sm text-fg-muted">
-                            Role-specific dashboard tools will appear here.
-                        </p>
-                    </section>
+                    <RoleDashboard role={session.role} />
                 )}
             </main>
             <SiteFooter />
