@@ -1,11 +1,11 @@
 import type { HealthResponse, HelloResponse } from "@hms/shared";
 import cookieParser from "cookie-parser";
-import express, { type Express, type Request, type Response } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { createAdminRouter } from "./admin/router.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
-import { errorHandler } from "./http/errors.js";
+import { errorHandler, HttpError } from "./http/errors.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
@@ -20,7 +20,32 @@ export interface AppDependencies {
 export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     const app = express();
 
+    app.set("trust proxy", 1);
     app.use(express.json());
+    app.use(
+        async (error: unknown, req: Request, _res: Response, next: NextFunction): Promise<void> => {
+            if (req.method !== "POST" || req.path !== "/auth/login") {
+                next(error);
+                return;
+            }
+
+            await prisma.login_attempts.create({
+                data: {
+                    email:
+                        typeof req.body?.email === "string" ? req.body.email.slice(0, 254) : null,
+                    success: false,
+                    failure_reason: "INVALID_REQUEST",
+                    ip_address: req.ip,
+                    user_agent: req.get("user-agent")?.slice(0, 1024),
+                },
+            });
+            next(
+                error instanceof SyntaxError
+                    ? new HttpError(400, "INVALID_JSON", "Request body must be valid JSON")
+                    : error,
+            );
+        },
+    );
     app.use(cookieParser());
 
     app.get("/", (_req: Request, res: Response): void => {
