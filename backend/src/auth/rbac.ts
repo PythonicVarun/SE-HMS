@@ -7,7 +7,8 @@ export type Resource =
     | "medical_record"
     | "prescription"
     | "account"
-    | "appointment";
+    | "appointment"
+    | "doctor_schedule";
 
 export type Action = "read" | "write";
 
@@ -33,5 +34,9 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
     appointment: {
         read: [PATIENT, DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
         write: [PATIENT, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+    },
+    doctor_schedule: {
+        read: [DOCTOR],
+        write: [DOCTOR],
     },
 };

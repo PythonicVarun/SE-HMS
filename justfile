@@ -3,6 +3,8 @@
 #   just dev [filter]     - Start both with optional log filtering
 #   just backend [filter] - Start only backend dev server
 #   just frontend [filter]- Start only frontend dev server
+#   just redis           - Start Redis
+#   just redis-insights  - Start Redis Insights
 #   just --list           - List all available commands
 
 # Default recipe: start both servers in development mode
@@ -76,13 +78,13 @@ db-studio:
 
 # Run Mailpit SMTP server for local email testing
 mailpit:
-    podman run --rm -p 1025:1025 -p 8025:8025 --name hms-mailpit docker.io/axllent/mailpit
+    bun run scripts/dev.ts mailpit
 
 # Run Redis server for local caching
 redis:
-    podman run --rm -p 6379:6379 --name tma-redis docker.io/redis:alpine
+    bun run scripts/dev.ts redis
 
 # Run Redis Insights for local Redis monitoring
 # Accessible at http://127.0.0.1:5540
 redis-insights:
-    podman run --rm -p 5540:5540 --name tma-redisinsight --network=pasta:-T,6379 docker.io/redis/redisinsight:latest
+    bun run scripts/dev.ts redis-insights
