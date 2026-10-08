@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
-import { getSession, signOut } from "../lib/auth";
+import { getSession, roleLabels, signOut } from "../lib/auth";
 import { ThemeToggle } from "./theme-toggle";
 
 function Mark() {
@@ -38,6 +38,18 @@ const patientLinks = [
     ["Medical records", "records"],
     ["Lab reports", "lab-reports"],
     ["Messages", "messages"],
+] as const;
+
+const adminLinks = [
+    ["Dashboard", "/dashboard"],
+    ["Appointments", "/dashboard#appointments"],
+    ["Patients", "/patients"],
+    ["Doctors", "/admin/doctors"],
+    ["Staff / Users", "/dashboard#staff"],
+    ["Beds / Rooms", "/dashboard#beds"],
+    ["Billing / Invoices", "/dashboard#billing"],
+    ["Reports / Analytics", "/dashboard#reports"],
+    ["Settings", "/dashboard#settings"],
 ] as const;
 
 function ProfileIcon() {
@@ -96,12 +108,12 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
             />
             <aside
                 className="fixed inset-y-0 right-0 z-40 flex w-full max-w-sm flex-col border-l border-line bg-surface shadow-xl"
-                aria-label="Patient profile menu"
+                aria-label="Profile menu"
             >
                 <div className="flex items-center justify-between border-b border-line px-5 py-4">
                     <div>
                         <p className="text-xs font-medium uppercase tracking-wider text-fg-subtle">
-                            Patient portal
+                            {session ? roleLabels[session.role] : "Profile"} portal
                         </p>
                         <h2 className="mt-1 text-lg font-semibold tracking-tight text-fg">
                             {session?.name ?? "My profile"}
@@ -117,16 +129,29 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
                     </button>
                 </div>
 
-                <nav className="flex-1 overflow-y-auto p-3" aria-label="Patient portal">
-                    <Link
-                        to="/dashboard"
-                        onClick={onClose}
-                        className="mb-2 flex items-center gap-3 rounded-lg bg-primary-soft px-3 py-3 text-sm font-medium text-primary-soft-fg"
-                    >
-                        <ProfileIcon />
-                        Profile overview
-                    </Link>
-                    {patientLinks.map(([label, section]) => (
+                <nav className="flex-1 overflow-y-auto p-3" aria-label="Account navigation">
+                    {(session?.role === "ADMIN" || session?.role === "SUPER_ADMIN")
+                        ? adminLinks.map(([label, href]) => (
+                              <Link
+                                  key={label}
+                                  to={href}
+                                  onClick={onClose}
+                                  className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                              >
+                                  {label}
+                              </Link>
+                          ))
+                        : (
+                            <>
+                                <Link
+                                    to="/dashboard"
+                                    onClick={onClose}
+                                    className="mb-2 flex items-center gap-3 rounded-lg bg-primary-soft px-3 py-3 text-sm font-medium text-primary-soft-fg"
+                                >
+                                    <ProfileIcon />
+                                    Profile overview
+                                </Link>
+                                {patientLinks.map(([label, section]) => (
                         <Link
                             key={section}
                             to={`/dashboard#${section}`}
@@ -135,7 +160,9 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
                         >
                             {label}
                         </Link>
-                    ))}
+                                ))}
+                            </>
+                        )}
                 </nav>
 
                 <div className="border-t border-line p-4">
