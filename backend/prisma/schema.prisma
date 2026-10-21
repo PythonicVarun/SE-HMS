@@ -218,7 +218,7 @@ model invoice_line_items {
   id               Int      @id @default(autoincrement())
   invoice_id       Int
   source_type      String
-  source_id        Int?
+  source_id        Int
   description      String
   quantity         Int      @default(1)
   unit_price_minor BigInt
