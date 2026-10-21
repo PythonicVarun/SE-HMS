@@ -334,6 +334,77 @@ export const createDoctorRequestSchema = z.object({
 
 export type CreateDoctorRequest = z.infer<typeof createDoctorRequestSchema>;
 
+const isoTimeSchema = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
+
+export const doctorAvailabilityRequestSchema = z
+    .object({
+        day_of_week: z.number().int().min(1).max(7),
+        start_time: isoTimeSchema,
+        end_time: isoTimeSchema,
+        slot_duration_min: z.number().int().min(1).max(600),
+        valid_from: z.iso.date(),
+        valid_to: z.iso.date().nullable().optional(),
+    })
+    .refine((value) => value.end_time > value.start_time, {
+        path: ["end_time"],
+        message: "End time must be after start time",
+    })
+    .refine(
+        (value) =>
+            value.valid_to === undefined ||
+            value.valid_to === null ||
+            value.valid_to >= value.valid_from,
+        {
+            path: ["valid_to"],
+            message: "End date must be on or after start date",
+        },
+    );
+
+export type DoctorAvailabilityRequest = z.infer<typeof doctorAvailabilityRequestSchema>;
+
+export const doctorAvailabilityResponseSchema = z.object({
+    id: z.number().int().positive(),
+    day_of_week: z.number().int().min(1).max(7),
+    start_time: isoTimeSchema,
+    end_time: isoTimeSchema,
+    slot_duration_min: z.number().int().positive(),
+    valid_from: z.iso.date(),
+    valid_to: z.iso.date().nullable(),
+});
+
+export const doctorAvailabilityListResponseSchema = z.object({
+    availability: z.array(doctorAvailabilityResponseSchema),
+});
+
+export const doctorLeaveRequestSchema = z
+    .object({
+        start_date: z.iso.date(),
+        end_date: z.iso.date(),
+        reason: z.string().trim().max(500).optional(),
+    })
+    .refine((value) => value.end_date >= value.start_date, {
+        path: ["end_date"],
+        message: "End date must be on or after start date",
+    });
+
+export type DoctorLeaveRequest = z.infer<typeof doctorLeaveRequestSchema>;
+
+export const doctorLeaveResponseSchema = z.object({
+    id: z.number().int().positive(),
+    start_date: z.iso.date(),
+    end_date: z.iso.date(),
+    reason: z.string().nullable(),
+});
+
+export const doctorLeaveListResponseSchema = z.object({
+    leave: z.array(doctorLeaveResponseSchema),
+});
+
+export const doctorLeaveCreateResponseSchema = z.object({
+    leave: doctorLeaveResponseSchema,
+    cancelled_appointments: z.number().int().nonnegative(),
+});
+
 export const createDoctorResponseSchema = z.object({
     id: z.number().int().positive(),
 });

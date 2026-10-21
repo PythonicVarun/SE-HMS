@@ -46,6 +46,31 @@ const SERVICES: Record<string, ServiceConfig> = {
             "docker.io/axllent/mailpit",
         ],
     },
+    redis: {
+        name: "redis",
+        label: "[redis] ",
+        color: "\u001b[32m",
+        cwd: "",
+        command: "podman",
+        args: ["run", "--rm", "-p", "6379:6379", "--name", "hms-redis", "docker.io/redis:alpine"],
+    },
+    "redis-insights": {
+        name: "redis-insights",
+        label: "[redis-insights] ",
+        color: "\u001b[34m",
+        cwd: "",
+        command: "podman",
+        args: [
+            "run",
+            "--rm",
+            "-p",
+            "5540:5540",
+            "--name",
+            "hms-redisinsight",
+            "--network=pasta:-T,6379",
+            "docker.io/redis/redisinsight:latest",
+        ],
+    },
 };
 
 const RESET = "\u001b[0m";
@@ -83,16 +108,28 @@ const main = (): void => {
         selectedServices = [SERVICES.frontend];
     } else if (target === "mailpit") {
         selectedServices = [SERVICES.mailpit];
+    } else if (target === "redis") {
+        selectedServices = [SERVICES.redis];
+    } else if (target === "redis-insights") {
+        selectedServices = [SERVICES["redis-insights"]];
     } else if (target === "all") {
-        selectedServices = [SERVICES.backend, SERVICES.frontend, SERVICES.mailpit];
+        selectedServices = [
+            SERVICES.redis,
+            SERVICES["redis-insights"],
+            SERVICES.backend,
+            SERVICES.frontend,
+            SERVICES.mailpit,
+        ];
     } else {
         console.error(
-            `Unknown target "${target}". Expected "all", "backend", "frontend", or "mailpit".`,
+            `Unknown target "${target}". Expected "all", "backend", "frontend", "mailpit", "redis", or "redis-insights".`,
         );
         process.exit(1);
     }
 
-    ensureSharedBuilt();
+    if (selectedServices.some(({ name }) => name === "backend" || name === "frontend")) {
+        ensureSharedBuilt();
+    }
 
     if (filterKeyword) {
         console.log(`${DIM}Filtering logs matching:${RESET} ${BOLD}${filterKeyword}${RESET}\n`);

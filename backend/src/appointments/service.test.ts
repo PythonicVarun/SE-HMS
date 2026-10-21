@@ -14,7 +14,7 @@
  */
 // @ts-expect-error Bun's test module is available when running the test with Bun.
 import { describe, expect, mock, test } from "bun:test";
-import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
+import { type appointment_status, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import {
     bookAppointment,
     getAvailableSlots,
@@ -64,6 +64,13 @@ const makeAvailability = (overrides: {
     updated_at: new Date(),
 });
 
+type SlotAvailabilityFindManyArgs = NonNullable<
+    Parameters<PrismaClient["doctor_availability"]["findMany"]>[0]
+>;
+type SlotAppointmentsFindManyArgs = NonNullable<
+    Parameters<PrismaClient["appointments"]["findMany"]>[0]
+>;
+
 /**
  * Create a minimal mock PrismaClient for slot-generation tests.
  */
@@ -71,22 +78,74 @@ const createSlotMock = (opts: {
     doctorExists?: boolean;
     availabilities?: ReturnType<typeof makeAvailability>[];
     leaves?: Array<{ id: number }>;
-    appointments?: Array<{ starts_at: Date }>;
+    appointments?: Array<{
+        starts_at: Date;
+        status: appointment_status;
+    }>;
 }): PrismaClient => {
     return {
         doctors: {
             findUnique: mock(async () => (opts.doctorExists === false ? null : { id: 1 })),
         },
         doctor_availability: {
-            findMany: mock(async () => opts.availabilities ?? []),
+            findMany: mock(async (args: SlotAvailabilityFindManyArgs) => {
+                const validFromFilter = args.where?.valid_from;
+                const validFrom =
+                    typeof validFromFilter === "object" &&
+                    validFromFilter !== null &&
+                    "lte" in validFromFilter &&
+                    validFromFilter.lte instanceof Date
+                        ? validFromFilter.lte
+                        : undefined;
+                const validToFilters = args.where?.OR;
+
+                return (opts.availabilities ?? []).filter((availability) => {
+                    if (validFrom !== undefined && availability.valid_from > validFrom) {
+                        return false;
+                    }
+
+                    if (!Array.isArray(validToFilters)) {
+                        return true;
+                    }
+
+                    return validToFilters.some((filter) => {
+                        if (filter.valid_to === null) {
+                            return availability.valid_to === null;
+                        }
+
+                        return (
+                            availability.valid_to !== null &&
+                            typeof filter.valid_to === "object" &&
+                            filter.valid_to !== null &&
+                            "gte" in filter.valid_to &&
+                            filter.valid_to.gte instanceof Date &&
+                            availability.valid_to >= filter.valid_to.gte
+                        );
+                    });
+                });
+            }),
         },
         doctor_leave: {
             findMany: mock(async () => opts.leaves ?? []),
         },
         appointments: {
-            findMany: mock(async () =>
-                (opts.appointments ?? []).map((a) => ({ starts_at: a.starts_at })),
-            ),
+            findMany: mock(async (args: SlotAppointmentsFindManyArgs) => {
+                const statusFilter = args.where?.status;
+                const includedStatuses =
+                    typeof statusFilter === "object" &&
+                    statusFilter !== null &&
+                    "in" in statusFilter
+                        ? statusFilter.in
+                        : undefined;
+
+                return (opts.appointments ?? [])
+                    .filter(
+                        (appointment) =>
+                            !Array.isArray(includedStatuses) ||
+                            includedStatuses.includes(appointment.status),
+                    )
+                    .map((appointment) => ({ starts_at: appointment.starts_at }));
+            }),
         },
     } as unknown as PrismaClient;
 };
@@ -241,7 +300,7 @@ describe("FR-APT-2: Slot derivation", () => {
                     slot_duration_min: 30,
                 }),
             ],
-            appointments: [{ starts_at: tenAm }],
+            appointments: [{ starts_at: tenAm, status: "BOOKED" }],
         });
 
         const slots = await getAvailableSlots(prisma, { doctorId: 1, date });
@@ -259,10 +318,8 @@ describe("FR-APT-2: Slot derivation", () => {
     test("TEST 4 — cancelled appointment at 10:00 does not block the slot", async () => {
         const dow = 4; // Thursday
         const date = nextDateOnDow(dow);
+        const tenAm = new Date(`${date}T10:00:00+05:30`);
 
-        // The mock appointments list is what the service queries for non-cancelled.
-        // For a cancelled appointment, the query already excludes it, so we return
-        // an empty appointments list.
         const prisma = createSlotMock({
             availabilities: [
                 makeAvailability({
@@ -272,7 +329,7 @@ describe("FR-APT-2: Slot derivation", () => {
                     slot_duration_min: 30,
                 }),
             ],
-            appointments: [], // Cancelled appointments are filtered by the query.
+            appointments: [{ starts_at: tenAm, status: "CANCELLED" }],
         });
 
         const slots = await getAvailableSlots(prisma, { doctorId: 1, date });
@@ -365,7 +422,12 @@ describe("FR-APT-2: Slot derivation", () => {
         yesterday.setDate(yesterday.getDate() - 1);
 
         const prisma = createSlotMock({
-            availabilities: [], // findMany returns nothing because valid_to filter.
+            availabilities: [
+                makeAvailability({
+                    day_of_week: dow,
+                    valid_to: yesterday,
+                }),
+            ],
         });
 
         const slots = await getAvailableSlots(prisma, { doctorId: 1, date });
