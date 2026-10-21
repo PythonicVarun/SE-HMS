@@ -1,6 +1,6 @@
 // @ts-expect-error Bun's test module is available when running the test with Bun.
 import { describe, expect, mock, test } from "bun:test";
-import type { PrismaClient } from "../generated/prisma/client.js";
+import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import {
     createAmendment,
@@ -260,6 +260,30 @@ describe("FR-CON-3 — Prescriptions & Medication Orders", () => {
             expect(httpErr.code).toBe("PRESCRIPTION_EXISTS");
             expect(httpErr.message).toBe("This consultation already has a prescription");
         }
+    });
+
+    test("Converts a concurrent prescription unique violation to a conflict", async () => {
+        const prismaMock = {
+            doctors: {
+                findUnique: mock(async () => createDoctorMock(1)),
+            },
+            consultations: {
+                findUnique: mock(async () => createActiveConsultationMock(1, 100)),
+            },
+            $transaction: mock(async () => {
+                throw new Prisma.PrismaClientKnownRequestError(
+                    "Unique constraint failed on the fields: (`consultation_id`)",
+                    { code: "P2002", clientVersion: "7.10.0" },
+                );
+            }),
+        } as unknown as PrismaClient;
+
+        await expect(
+            createPrescription(prismaMock, 10, 100, validPrescriptionInput),
+        ).rejects.toMatchObject({
+            status: 409,
+            code: "PRESCRIPTION_EXISTS",
+        });
     });
 
     test("Rejects with 403 when user is not linked to a doctor profile", async () => {

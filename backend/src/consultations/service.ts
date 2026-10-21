@@ -149,6 +149,16 @@ export const createPrescription = async (
             throw new HttpError(400, "INVALID_MEDICINE", "One or more medicine IDs are invalid");
         }
 
+        // The unique consultation constraint is the final guard against two
+        // concurrent prescriptions being created for the same consultation.
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new HttpError(
+                409,
+                "PRESCRIPTION_EXISTS",
+                "This consultation already has a prescription",
+            );
+        }
+
         throw error;
     }
 };
