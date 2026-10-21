@@ -419,6 +419,36 @@ export type UpdateAccountStatusRequest = z.infer<typeof updateAccountStatusSchem
 
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 
+export const invoiceLineItemSchema = z.object({
+    id: z.number().int().positive(),
+    source_type: z.enum(["CONSULTATION", "LAB_TEST", "BED_CHARGE"]),
+    source_id: z.number().int().positive(),
+    description: z.string().min(1),
+    quantity: z.number().int().positive(),
+    unit_price_minor: z.string().regex(/^\d+$/),
+    amount_minor: z.string().regex(/^\d+$/),
+});
+
+export const invoiceResponseSchema = z.object({
+    id: z.number().int().positive(),
+    number: z.string().min(1),
+    encounter_id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    status: z.literal("DRAFT"),
+    subtotal_minor: z.string().regex(/^\d+$/),
+    total_minor: z.string().regex(/^\d+$/),
+    outstanding_minor: z.string().regex(/^\d+$/),
+    line_items: z.array(invoiceLineItemSchema),
+});
+
+export type InvoiceResponse = z.infer<typeof invoiceResponseSchema>;
+
+export const postChargeRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+});
+
+export type PostChargeRequest = z.infer<typeof postChargeRequestSchema>;
+
 export const toTitleCase = (str: string): string => {
     return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 };
