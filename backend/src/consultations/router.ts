@@ -2,7 +2,9 @@ import {
     amendmentResponseSchema,
     consultationDetailResponseSchema,
     createAmendmentRequestSchema,
+    createLabOrderRequestSchema,
     createPrescriptionRequestSchema,
+    labOrderResponseSchema,
     patientClinicalHistoryResponseSchema,
     prescriptionResponseSchema,
 } from "@hms/shared";
@@ -11,6 +13,7 @@ import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
+import { createLabOrder } from "../lab-orders/service.js";
 import {
     createAmendment,
     createPrescription,
@@ -111,6 +114,30 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
 
             const result = amendmentResponseSchema.parse(
                 await createAmendment(prisma, userId, consultationId, parsed.data.text),
+            );
+            res.status(201).json(result);
+        },
+    );
+
+    // POST /consultations/:id/lab-orders — order lab tests (FR-LAB-2)
+    router.post(
+        "/:id/lab-orders",
+        requirePermission("medical_record", "write"),
+        async (req: Request, res: Response): Promise<void> => {
+            const consultationId = parseConsultationId(req.params.id);
+            const { userId } = res.locals.authenticatedUser;
+            const parsed = createLabOrderRequestSchema.safeParse(req.body);
+
+            if (!parsed.success) {
+                throw new HttpError(
+                    400,
+                    "VALIDATION_FAILED",
+                    "Check the lab order details you entered",
+                );
+            }
+
+            const result = labOrderResponseSchema.parse(
+                await createLabOrder(prisma, userId, consultationId, parsed.data),
             );
             res.status(201).json(result);
         },

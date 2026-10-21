@@ -141,9 +141,42 @@ describe("Consultations Router HTTP Integration", () => {
                     prescription_items: {
                         createMany: mock(async () => ({ count: 1 })),
                     },
+                    lab_orders: {
+                        create: mock(async () => ({ id: 50 })),
+                        findUniqueOrThrow: mock(async () => ({
+                            id: 50,
+                            consultation_id: 100,
+                            patient_id: 42,
+                            ordered_by_doctor_id: 1,
+                            status: "ORDERED",
+                            ordered_at: new Date("2026-10-07T10:00:00Z"),
+                            lab_order_items: [
+                                {
+                                    id: 1,
+                                    lab_test_id: 10,
+                                    reference_range: "WBC 4000-11000/µL",
+                                    lab_tests: { code: "CBC-001", name: "Complete Blood Count" },
+                                },
+                            ],
+                        })),
+                    },
+                    lab_order_items: {
+                        createMany: mock(async () => ({ count: 1 })),
+                    },
                 };
                 return cb(tx);
             }),
+            lab_tests: {
+                findMany: mock(async () => [
+                    {
+                        id: 10,
+                        code: "CBC-001",
+                        name: "Complete Blood Count",
+                        price_minor: 150000n,
+                        reference_range: "WBC 4000-11000/µL",
+                    },
+                ]),
+            },
             consultation_amendments: {
                 create: mock(
                     async (args: {
@@ -332,6 +365,55 @@ describe("Consultations Router HTTP Integration", () => {
         });
 
         expect(res.status).toBe(400);
+    });
+
+    test("POST /consultations/:id/lab-orders orders lab tests (201)", async () => {
+        const res = await fetch(`${baseUrl}/consultations/100/lab-orders`, {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${doctorToken}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                test_ids: [10],
+            }),
+        });
+
+        expect(res.status).toBe(201);
+        const data = (await res.json()) as { id: number; items: Array<{ test_code: string }> };
+        expect(data.id).toBe(50);
+        expect(data.items).toHaveLength(1);
+        expect(data.items[0]?.test_code).toBe("CBC-001");
+    });
+
+    test("POST /consultations/:id/lab-orders rejects empty test_ids with 400", async () => {
+        const res = await fetch(`${baseUrl}/consultations/100/lab-orders`, {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${doctorToken}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                test_ids: [],
+            }),
+        });
+
+        expect(res.status).toBe(400);
+    });
+
+    test("POST /consultations/:id/lab-orders rejects patient role with 403 (RBAC)", async () => {
+        const res = await fetch(`${baseUrl}/consultations/100/lab-orders`, {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${patientToken}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                test_ids: [10],
+            }),
+        });
+
+        expect(res.status).toBe(403);
     });
 
     test("All endpoints reject unauthenticated requests with 401", async () => {
