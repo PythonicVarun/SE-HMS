@@ -422,7 +422,7 @@ export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 export const invoiceLineItemSchema = z.object({
     id: z.number().int().positive(),
     source_type: z.enum(["CONSULTATION", "LAB_TEST", "BED_CHARGE"]),
-    source_id: z.number().int().positive(),
+    source_id: z.number().int().positive().nullable(),
     description: z.string().min(1),
     quantity: z.number().int().positive(),
     unit_price_minor: z.string().regex(/^\d+$/),
@@ -448,6 +448,13 @@ export const postChargeRequestSchema = z.object({
 });
 
 export type PostChargeRequest = z.infer<typeof postChargeRequestSchema>;
+
+export const postSourceChargeRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+    source_id: z.number().int().positive(),
+});
+
+export type PostSourceChargeRequest = z.infer<typeof postSourceChargeRequestSchema>;
 
 export const toTitleCase = (str: string): string => {
     return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
