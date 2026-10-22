@@ -436,6 +436,12 @@ export {
     type BookAppointmentResponse,
     bookAppointmentRequestSchema,
     bookAppointmentResponseSchema,
+    type CompleteConsultationResponse,
+    type ConsultationRequest,
+    type ConsultationResponse,
+    completeConsultationResponseSchema,
+    consultationRequestSchema,
+    consultationResponseSchema,
     type Slot,
     slotSchema,
 } from "./appointments.js";
