@@ -17,9 +17,12 @@ import { describe, expect, mock, test } from "bun:test";
 import { type appointment_status, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import {
     bookAppointment,
+    cancelAppointment,
     getAvailableSlots,
     PatientOverlapError,
+    rescheduleAppointment,
     SlotUnavailableError,
+    transitionAppointment,
 } from "./service.js";
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -361,15 +364,16 @@ describe("FR-APT-2: Slot derivation", () => {
             weekday: "short",
         }).format(now);
 
-        const todayDow: number = {
-            Sun: 0,
-            Mon: 1,
-            Tue: 2,
-            Wed: 3,
-            Thu: 4,
-            Fri: 5,
-            Sat: 6,
-        }[weekday]!;
+        const todayDow: number =
+            {
+                Sun: 0,
+                Mon: 1,
+                Tue: 2,
+                Wed: 3,
+                Thu: 4,
+                Fri: 5,
+                Sat: 6,
+            }[weekday] ?? 0;
 
         // Get the current hour in the hospital's timezone.
         const currentHour = Number(
@@ -455,12 +459,16 @@ describe("FR-APT-2: Slot derivation", () => {
         const slots = await getAvailableSlots(prisma, { doctorId: 1, date });
         expect(slots.length).toBe(1);
 
+        const firstSlot = slots.at(0);
+        if (firstSlot === undefined) {
+            throw new Error("Expected one generated slot");
+        }
         const startParts = new Intl.DateTimeFormat("en-US", {
             timeZone: "Asia/Kolkata",
             hour: "2-digit",
             minute: "2-digit",
             hour12: false,
-        }).formatToParts(new Date(slots[0]!.startsAt));
+        }).formatToParts(new Date(firstSlot.startsAt));
         const h = startParts.find((p) => p.type === "hour")?.value;
         const m = startParts.find((p) => p.type === "minute")?.value;
         expect(`${h}:${m}`).toBe("09:00");
@@ -552,6 +560,21 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
         ).rejects.toThrow("Cannot book a slot in the past");
     });
 
+    test("throws SlotUnavailableError when the slot exceeds the booking horizon", async () => {
+        await expect(
+            bookAppointment(
+                createBookingMock({}),
+                {
+                    patientId: 10,
+                    doctorId: 1,
+                    startsAt: validStartsAt,
+                    bookedByUserId: 1,
+                },
+                { bookingHorizonDays: 0, cancellationCutoffHours: 24 },
+            ),
+        ).rejects.toThrow("The requested date is beyond the booking horizon");
+    });
+
     test("throws SlotUnavailableError when doctor is on leave", async () => {
         const prisma = createBookingMock({ leave: { id: 1 } });
         await expect(
@@ -620,5 +643,157 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
         expect(result.id).toBe(42);
         expect(result.status).toBe("BOOKED");
         expect(advisoryLockPatientId).toBe(10);
+    });
+});
+
+describe("HMS-59 appointment lifecycle", () => {
+    test("does not offer slots beyond the configured booking horizon", async () => {
+        const date = nextDateOnDow(1);
+        const prisma = createSlotMock({
+            availabilities: [makeAvailability({ day_of_week: 1 })],
+        });
+        const slots = await getAvailableSlots(
+            prisma,
+            { doctorId: 1, date },
+            {
+                bookingHorizonDays: 0,
+                cancellationCutoffHours: 24,
+            },
+        );
+        expect(slots).toEqual([]);
+    });
+
+    test("rejects a status transition that skips a lifecycle state", async () => {
+        const prisma = {
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    appointments: {
+                        findUnique: async () => ({ status: "BOOKED" }),
+                    },
+                }),
+        } as unknown as PrismaClient;
+
+        await expect(transitionAppointment(prisma, 1, "COMPLETED")).rejects.toMatchObject({
+            status: 409,
+            code: "INVALID_APPOINTMENT_TRANSITION",
+        });
+    });
+
+    test("requires a patient cancellation to meet the configured cut-off", async () => {
+        const appointment = {
+            id: 1,
+            patient_id: 10,
+            starts_at: new Date(Date.now() + 60 * 60 * 1000),
+            ends_at: new Date(Date.now() + 90 * 60 * 1000),
+            status: "BOOKED" as const,
+            rescheduled_from_id: null,
+        };
+        const prisma = {
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    appointments: {
+                        findUnique: async () => appointment,
+                    },
+                }),
+        } as unknown as PrismaClient;
+
+        await expect(
+            cancelAppointment(prisma, {
+                appointmentId: 1,
+                patientId: 10,
+                reason: "Schedule conflict",
+                config: { bookingHorizonDays: 90, cancellationCutoffHours: 24 },
+            }),
+        ).rejects.toMatchObject({ code: "CANCELLATION_CUTOFF_PASSED" });
+    });
+
+    test("records a staff cancellation reason even after the appointment start", async () => {
+        const appointment = {
+            id: 1,
+            patient_id: 10,
+            starts_at: new Date(Date.now() - 60 * 60 * 1000),
+            ends_at: new Date(Date.now() - 30 * 60 * 1000),
+            status: "BOOKED" as const,
+            rescheduled_from_id: null,
+        };
+        const updateMany = mock(async () => ({ count: 1 }));
+        const prisma = {
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({ appointments: { findUnique: async () => appointment, updateMany } }),
+        } as unknown as PrismaClient;
+
+        const result = await cancelAppointment(prisma, {
+            appointmentId: 1,
+            reason: "Emergency closure",
+        });
+
+        expect(result.status).toBe("CANCELLED");
+        expect(updateMany).toHaveBeenCalledWith({
+            where: { id: 1, status: "BOOKED" },
+            data: {
+                status: "CANCELLED",
+                cancelled_at: expect.any(Date),
+                cancellation_reason: "Emergency closure",
+            },
+        });
+    });
+
+    test("reschedules by cancelling the original and linking the replacement in one transaction", async () => {
+        const date = nextDateOnDow(1);
+        const operations: string[] = [];
+        const startsAt = `${date}T09:00:00+05:30`;
+        const prisma = {
+            doctors: { findUnique: async () => ({ id: 1 }) },
+            patients: { findUnique: async () => ({ id: 10 }) },
+            doctor_availability: {
+                findMany: async () => [makeAvailability({ day_of_week: 1 })],
+            },
+            doctor_leave: { findFirst: async () => null },
+            appointments: {
+                findUnique: async () => ({
+                    id: 5,
+                    patient_id: 10,
+                    status: "BOOKED",
+                    reason: "Review",
+                }),
+            },
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    $executeRawUnsafe: async () => 1,
+                    appointments: {
+                        updateMany: async () => {
+                            operations.push("cancel");
+                            return { count: 1 };
+                        },
+                        findFirst: async () => {
+                            operations.push("overlap-check");
+                            return null;
+                        },
+                        create: async (args: {
+                            data: { rescheduled_from_id: number; reason: string };
+                        }) => {
+                            operations.push("create");
+                            return {
+                                id: 6,
+                                starts_at: new Date(startsAt),
+                                ends_at: new Date(new Date(startsAt).getTime() + 30 * 60_000),
+                                status: "BOOKED" as const,
+                                rescheduled_from_id: args.data.rescheduled_from_id,
+                            };
+                        },
+                    },
+                }),
+        } as unknown as PrismaClient;
+
+        const result = await rescheduleAppointment(prisma, {
+            appointmentId: 5,
+            patientId: 10,
+            doctorId: 1,
+            startsAt,
+            bookedByUserId: 2,
+        });
+
+        expect(result.rescheduledFromId).toBe(5);
+        expect(operations).toEqual(["cancel", "overlap-check", "create"]);
     });
 });
