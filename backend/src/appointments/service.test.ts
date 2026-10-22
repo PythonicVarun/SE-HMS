@@ -679,6 +679,22 @@ describe("HMS-59 appointment lifecycle", () => {
         });
     });
 
+    test("requires consultation actions to own the consultation lifecycle transitions", async () => {
+        const prisma = {
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    appointments: {
+                        findUnique: async () => ({ status: "CHECKED_IN" }),
+                    },
+                }),
+        } as unknown as PrismaClient;
+
+        await expect(transitionAppointment(prisma, 1, "IN_CONSULTATION")).rejects.toMatchObject({
+            status: 409,
+            code: "INVALID_APPOINTMENT_TRANSITION",
+        });
+    });
+
     test("requires a patient cancellation to meet the configured cut-off", async () => {
         const appointment = {
             id: 1,

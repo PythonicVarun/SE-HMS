@@ -480,8 +480,6 @@ export async function bookAppointment(
 
 const NEXT_STATUSES: Partial<Record<appointment_status, appointment_status[]>> = {
     BOOKED: ["CHECKED_IN", "NO_SHOW"],
-    CHECKED_IN: ["IN_CONSULTATION"],
-    IN_CONSULTATION: ["COMPLETED"],
 };
 
 export async function transitionAppointment(
