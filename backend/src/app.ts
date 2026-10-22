@@ -11,6 +11,7 @@ import { createConsultationWorkflowRouter } from "./consultations/workflow.route
 import { createDoctorRouter } from "./doctors/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler, HttpError } from "./http/errors.js";
+import { createLabOrderRouter } from "./lab-orders/router.js";
 import { createLabTestRouter } from "./lab-tests/router.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
 
@@ -73,6 +74,7 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     app.use(createConsultationWorkflowRouter(prisma, authConfig));
     app.use("/consultations", createConsultationRouter(prisma, authConfig));
     app.use("/lab-tests", createLabTestRouter(prisma, authConfig));
+    app.use("/lab-orders", createLabOrderRouter(prisma, authConfig));
 
     // Last, or it never sees anything.
     app.use(errorHandler);
