@@ -5,6 +5,7 @@ import {
     invoiceResponseSchema,
     postChargeRequestSchema,
     postSourceChargeRequestSchema,
+    recordPaymentRequestSchema,
 } from "./index.js";
 
 describe("billing shared contracts", () => {
@@ -71,6 +72,7 @@ describe("billing shared contracts", () => {
             subtotal_minor: "150000",
             total_minor: "150000",
             outstanding_minor: "150000",
+            payments: [],
             line_items: [
                 {
                     id: 1,
@@ -85,9 +87,49 @@ describe("billing shared contracts", () => {
         };
         expect(invoiceResponseSchema.safeParse(validInvoice).success).toBe(true);
 
-        // Rejects non-draft status in HMS-67
         expect(invoiceResponseSchema.safeParse({ ...validInvoice, status: "PAID" }).success).toBe(
-            false,
+            true,
         );
+        expect(
+            invoiceResponseSchema.safeParse({ ...validInvoice, status: "UNKNOWN" }).success,
+        ).toBe(false);
+    });
+
+    test("payment requests require a positive paise amount, method, and unique reference", () => {
+        expect(
+            recordPaymentRequestSchema.safeParse({
+                amount_minor: "1500",
+                method: "UPI",
+                reference: "txn-123",
+            }).success,
+        ).toBe(true);
+        expect(
+            recordPaymentRequestSchema.safeParse({
+                amount_minor: "0",
+                method: "UPI",
+                reference: "txn-123",
+            }).success,
+        ).toBe(false);
+        expect(
+            recordPaymentRequestSchema.safeParse({
+                amount_minor: "1.5",
+                method: "UPI",
+                reference: "txn-123",
+            }).success,
+        ).toBe(false);
+        expect(
+            recordPaymentRequestSchema.safeParse({
+                amount_minor: "1500",
+                method: "CHEQUE",
+                reference: "txn-123",
+            }).success,
+        ).toBe(false);
+        expect(
+            recordPaymentRequestSchema.safeParse({
+                amount_minor: "1500",
+                method: "UPI",
+                reference: " ",
+            }).success,
+        ).toBe(false);
     });
 });

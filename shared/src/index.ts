@@ -434,11 +434,20 @@ export const invoiceResponseSchema = z.object({
     number: z.string().min(1),
     encounter_id: z.number().int().positive(),
     patient_id: z.number().int().positive(),
-    status: z.literal("DRAFT"),
+    status: z.enum(["DRAFT", "ISSUED", "PARTIALLY_PAID", "PAID", "CANCELLED"]),
     subtotal_minor: z.string().regex(/^\d+$/),
     total_minor: z.string().regex(/^\d+$/),
     outstanding_minor: z.string().regex(/^\d+$/),
     line_items: z.array(invoiceLineItemSchema),
+    payments: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            amount_minor: z.string().regex(/^[1-9]\d*$/),
+            method: z.enum(["CASH", "CARD", "UPI"]),
+            reference: z.string().nullable(),
+            received_at: z.string(),
+        }),
+    ),
 });
 
 export type InvoiceResponse = z.infer<typeof invoiceResponseSchema>;
@@ -455,6 +464,17 @@ export const postSourceChargeRequestSchema = z.object({
 });
 
 export type PostSourceChargeRequest = z.infer<typeof postSourceChargeRequestSchema>;
+
+export const recordPaymentRequestSchema = z.object({
+    amount_minor: z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .max(19),
+    method: z.enum(["CASH", "CARD", "UPI"]),
+    reference: z.string().trim().min(1).max(120),
+});
+
+export type RecordPaymentRequest = z.infer<typeof recordPaymentRequestSchema>;
 
 export const toTitleCase = (str: string): string => {
     return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
