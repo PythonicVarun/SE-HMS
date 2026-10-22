@@ -1,22 +1,32 @@
 import {
-    completeConsultationResponseSchema,
-    consultationRequestSchema,
-    consultationResponseSchema,
+    amendmentResponseSchema,
+    consultationDetailResponseSchema,
+    createAmendmentRequestSchema,
+    createPrescriptionRequestSchema,
+    patientClinicalHistoryResponseSchema,
+    prescriptionResponseSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
-import { completeConsultation, openConsultation } from "./service.js";
+import {
+    createAmendment,
+    createPrescription,
+    getConsultationDetail,
+    getPatientClinicalHistory,
+} from "./service.js";
 
-const pathId = (value: string | string[] | undefined): number => {
-    if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
-        throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid record ID");
+/** Parses and validates a consultation ID from a route parameter. */
+const parseConsultationId = (raw: string | string[] | undefined): number => {
+    const rawStr = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof rawStr !== "string" || rawStr.length === 0) {
+        throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid consultation ID");
     }
-    const id = Number(value);
-    if (!Number.isSafeInteger(id)) {
-        throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid record ID");
+    const id = Number(rawStr);
+    if (!Number.isInteger(id) || id <= 0) {
+        throw new HttpError(400, "VALIDATION_FAILED", "Enter a valid consultation ID");
     }
     return id;
 };
@@ -24,44 +34,79 @@ const pathId = (value: string | string[] | undefined): number => {
 export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthConfig): Router => {
     const router = Router();
 
-    router.post(
-        "/appointments/:appointmentId/consultation",
-        requireAuthentication(prisma, authConfig),
-        requirePermission("medical_record", "write"),
+    router.use(requireAuthentication(prisma, authConfig));
+
+    // GET /consultations/:id — consultation with prescription + amendments
+    router.get(
+        "/:id",
+        requirePermission("medical_record", "read"),
         async (req: Request, res: Response): Promise<void> => {
-            const parsed = consultationRequestSchema.safeParse(req.body);
-            if (!parsed.success) {
-                throw new HttpError(400, "VALIDATION_FAILED", "Check the consultation details");
-            }
-            res.status(201).json(
-                consultationResponseSchema.parse(
-                    await openConsultation(
-                        prisma,
-                        pathId(req.params.appointmentId),
-                        res.locals.authenticatedUser.userId,
-                        parsed.data,
-                        req.ip,
-                    ),
-                ),
+            const consultationId = parseConsultationId(req.params.id);
+            const { userId } = res.locals.authenticatedUser;
+
+            const result = consultationDetailResponseSchema.parse(
+                await getConsultationDetail(prisma, userId, consultationId),
             );
+            res.json(result);
         },
     );
 
+    // GET /consultations/:id/history — previous clinical history (FR-CON-4)
+    const historyHandler = async (req: Request, res: Response): Promise<void> => {
+        const consultationId = parseConsultationId(req.params.id);
+        const { userId } = res.locals.authenticatedUser;
+
+        const result = patientClinicalHistoryResponseSchema.parse(
+            await getPatientClinicalHistory(prisma, userId, consultationId),
+        );
+        res.json(result);
+    };
+
+    router.get("/:id/history", requirePermission("medical_record", "read"), historyHandler);
+
+    // POST /consultations/:id/prescriptions — attach prescription (FR-CON-3)
+    const prescriptionHandler = async (req: Request, res: Response): Promise<void> => {
+        const consultationId = parseConsultationId(req.params.id);
+        const { userId } = res.locals.authenticatedUser;
+        const parsed = createPrescriptionRequestSchema.safeParse(req.body);
+
+        if (!parsed.success) {
+            throw new HttpError(
+                400,
+                "VALIDATION_FAILED",
+                "Check the prescription details you entered",
+            );
+        }
+
+        const result = prescriptionResponseSchema.parse(
+            await createPrescription(prisma, userId, consultationId, parsed.data),
+        );
+        res.status(201).json(result);
+    };
+
     router.post(
-        "/consultations/:consultationId/complete",
-        requireAuthentication(prisma, authConfig),
+        "/:id/prescriptions",
+        requirePermission("prescription", "write"),
+        prescriptionHandler,
+    );
+
+    // POST /consultations/:id/amendments — append amendment (FR-CON-6)
+    router.post(
+        "/:id/amendments",
         requirePermission("medical_record", "write"),
         async (req: Request, res: Response): Promise<void> => {
-            res.json(
-                completeConsultationResponseSchema.parse(
-                    await completeConsultation(
-                        prisma,
-                        pathId(req.params.consultationId),
-                        res.locals.authenticatedUser.userId,
-                        req.ip,
-                    ),
-                ),
+            const consultationId = parseConsultationId(req.params.id);
+            const { userId } = res.locals.authenticatedUser;
+            const parsed = createAmendmentRequestSchema.safeParse(req.body);
+
+            if (!parsed.success) {
+                throw new HttpError(400, "VALIDATION_FAILED", "Enter the amendment text");
+            }
+
+            const result = amendmentResponseSchema.parse(
+                await createAmendment(prisma, userId, consultationId, parsed.data.text),
             );
+            res.status(201).json(result);
         },
     );
 

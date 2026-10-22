@@ -51,3 +51,15 @@ export const fetchPatientProfile = async (identifier: string): Promise<PatientPr
         `/api/patients/${encodeURIComponent(identifier)}`,
         patientProfileResponseSchema,
     );
+
+export const fetchCurrentPatientProfile = async (): Promise<PatientProfileResponse> => {
+    const query = new URLSearchParams({ page: "1", pageSize: "1" });
+    const { patients } = await fetchPatients(query);
+    const patient = patients[0];
+
+    if (patient === undefined) {
+        throw new PatientApiError("Your patient record could not be found.", 404);
+    }
+
+    return fetchPatientProfile(String(patient.id));
+};

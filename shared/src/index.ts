@@ -423,13 +423,158 @@ export const toTitleCase = (str: string): string => {
     return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 };
 
+// ---------------------------------------------------------------------------
+// Consultation, prescription and amendment contracts (HMS-62)
+// ---------------------------------------------------------------------------
+
+// FR-CON-3: prescription item input, validated at the API boundary.
+export const prescriptionItemInputSchema = z.object({
+    drug_name: z.string().trim().min(1, "Enter the drug name").max(200),
+    strength: z.string().trim().min(1, "Enter the strength").max(100),
+    dose: z.string().trim().min(1, "Enter the dose").max(100),
+    frequency: z.string().trim().min(1, "Enter the frequency").max(100),
+    duration_days: z
+        .number()
+        .int()
+        .positive("Duration must be at least one day")
+        .max(365, "Duration cannot exceed 365 days"),
+    instructions: z
+        .string()
+        .trim()
+        .max(500)
+        .optional()
+        .nullable()
+        .transform((v) => (v === undefined || v === null || v.length === 0 ? null : v)),
+    medicine_id: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .nullable()
+        .transform((v) => (v === undefined || v === null ? null : v)),
+});
+
+export type PrescriptionItemInput = z.infer<typeof prescriptionItemInputSchema>;
+
+export const createPrescriptionRequestSchema = z.object({
+    items: z
+        .array(prescriptionItemInputSchema)
+        .min(1, "Add at least one prescription item")
+        .max(50),
+});
+
+export type CreatePrescriptionRequest = z.infer<typeof createPrescriptionRequestSchema>;
+
+// Prescription response shapes, reused in detail and history responses.
+const prescriptionItemResponseShape = z.object({
+    id: z.number().int().positive(),
+    drug_name: z.string(),
+    strength: z.string(),
+    dose: z.string(),
+    frequency: z.string(),
+    duration_days: z.number().int(),
+    instructions: z.string().nullable(),
+    medicine_id: z.number().int().positive().nullable(),
+});
+
+export const prescriptionResponseSchema = z.object({
+    id: z.number().int().positive(),
+    consultation_id: z.number().int().positive(),
+    issued_at: z.string(),
+    items: z.array(prescriptionItemResponseShape),
+});
+
+export type PrescriptionResponse = z.infer<typeof prescriptionResponseSchema>;
+
+// FR-CON-6: amendment input.
+export const createAmendmentRequestSchema = z.object({
+    text: z.string().trim().min(1, "Enter the amendment text").max(5000),
+});
+
+export type CreateAmendmentRequest = z.infer<typeof createAmendmentRequestSchema>;
+
+// Amendment response, used both standalone and nested in consultation detail.
+const amendmentResponseShape = z.object({
+    id: z.number().int().positive(),
+    author_name: z.string(),
+    text: z.string(),
+    created_at: z.string(),
+});
+
+export const amendmentResponseSchema = z.object({
+    id: z.number().int().positive(),
+    consultation_id: z.number().int().positive(),
+    author_user_id: z.number().int().positive(),
+    author_name: z.string(),
+    text: z.string(),
+    created_at: z.string(),
+});
+
+export type AmendmentResponse = z.infer<typeof amendmentResponseSchema>;
+
+// Consultation detail, returned when a doctor opens a single consultation.
+export const consultationDetailResponseSchema = z.object({
+    id: z.number().int().positive(),
+    appointment_id: z.number().int().positive(),
+    chief_complaint: z.string(),
+    findings: z.string().nullable(),
+    diagnosis: z.string().nullable(),
+    advice: z.string().nullable(),
+    follow_up_date: z.string().nullable(),
+    completed_at: z.string().nullable(),
+    created_at: z.string(),
+    doctor_name: z.string(),
+    patient_id: z.number().int().positive(),
+    patient_name: z.string(),
+    prescription: prescriptionResponseSchema.nullable(),
+    amendments: z.array(amendmentResponseShape),
+});
+
+export type ConsultationDetailResponse = z.infer<typeof consultationDetailResponseSchema>;
+
+// FR-CON-4: patient clinical history while writing a consultation.
+const historyPrescriptionShape = z
+    .object({
+        id: z.number().int().positive(),
+        issued_at: z.string(),
+        items: z.array(prescriptionItemResponseShape),
+    })
+    .nullable();
+
+const historyConsultationShape = z.object({
+    id: z.number().int().positive(),
+    chief_complaint: z.string(),
+    findings: z.string().nullable(),
+    diagnosis: z.string().nullable(),
+    advice: z.string().nullable(),
+    follow_up_date: z.string().nullable(),
+    completed_at: z.string().nullable(),
+    created_at: z.string(),
+    doctor_name: z.string(),
+    prescription: historyPrescriptionShape,
+    amendments: z.array(amendmentResponseShape),
+});
+
+export const patientClinicalHistoryResponseSchema = z.object({
+    patient: z.object({
+        id: z.number().int().positive(),
+        name: z.string(),
+        allergies: z.string().nullable(),
+        chronic_conditions: z.string().nullable(),
+    }),
+    consultations: z.array(historyConsultationShape),
+});
+
+export type PatientClinicalHistoryResponse = z.infer<typeof patientClinicalHistoryResponseSchema>;
 // Appointment contracts (HMS-58)
 export {
     ACTIVE_APPOINTMENT_STATUSES,
     type AppointmentStatus,
     type AvailableSlotsQuery,
     type AvailableSlotsResponse,
+    appointmentMutationResponseSchema,
     appointmentStatusSchema,
+    appointmentTransitionRequestSchema,
     availableSlotsQuerySchema,
     availableSlotsResponseSchema,
     type BookAppointmentRequest,
@@ -439,9 +584,11 @@ export {
     type CompleteConsultationResponse,
     type ConsultationRequest,
     type ConsultationResponse,
+    cancelAppointmentRequestSchema,
     completeConsultationResponseSchema,
     consultationRequestSchema,
     consultationResponseSchema,
+    rescheduleAppointmentRequestSchema,
     type Slot,
     slotSchema,
 } from "./appointments.js";
