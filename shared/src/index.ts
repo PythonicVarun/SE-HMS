@@ -229,6 +229,50 @@ export const adminDoctorListResponseSchema = z.object({
 
 export type AdminDoctorListResponse = z.infer<typeof adminDoctorListResponseSchema>;
 
+export const auditLogListQuerySchema = z
+    .object({
+        actor: z.string().trim().max(120).optional(),
+        entity_type: z.string().trim().max(100).optional(),
+        start_date: z.iso.date().optional(),
+        end_date: z.iso.date().optional(),
+        page: z.coerce.number().int().positive().default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    })
+    .refine(
+        (value) =>
+            value.start_date === undefined ||
+            value.end_date === undefined ||
+            value.end_date >= value.start_date,
+        {
+            path: ["end_date"],
+            message: "End date must be on or after start date",
+        },
+    );
+
+export type AuditLogListQuery = z.infer<typeof auditLogListQuerySchema>;
+
+export const auditLogListResponseSchema = z.object({
+    audit_logs: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            created_at: z.string(),
+            action: z.string().min(1),
+            entity_type: z.string().min(1),
+            entity_id: z.number().int().positive().nullable(),
+            actor: z.object({
+                id: z.number().int().positive(),
+                name: z.string().min(1),
+                role: userRoleSchema,
+            }),
+        }),
+    ),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+});
+
+export type AuditLogListResponse = z.infer<typeof auditLogListResponseSchema>;
+
 export const patientProfileResponseSchema = z.object({
     patient: z.object({
         id: z.number().int().positive(),

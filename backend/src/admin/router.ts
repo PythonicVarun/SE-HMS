@@ -1,6 +1,8 @@
 import {
     adminDoctorListQuerySchema,
     adminDoctorListResponseSchema,
+    auditLogListQuerySchema,
+    auditLogListResponseSchema,
     createDoctorRequestSchema,
     createDoctorResponseSchema,
     createStaffRequestSchema,
@@ -94,6 +96,84 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                         status: doctor.status,
                     })),
                     specialisations,
+                    page,
+                    pageSize,
+                    total,
+                }),
+            );
+        },
+    );
+
+    router.get(
+        "/audit-logs",
+        requirePermission("account", "read"),
+        async (req: Request, res: Response): Promise<void> => {
+            const parsed = auditLogListQuerySchema.safeParse(req.query);
+
+            if (!parsed.success) {
+                throw new HttpError(400, "VALIDATION_FAILED", "Check the audit log filters");
+            }
+
+            const { actor, entity_type, start_date, end_date, page, pageSize } = parsed.data;
+            const start =
+                start_date === undefined ? undefined : new Date(`${start_date}T00:00:00.000Z`);
+            const end = end_date === undefined ? undefined : new Date(`${end_date}T00:00:00.000Z`);
+            if (end !== undefined) {
+                end.setUTCDate(end.getUTCDate() + 1);
+            }
+
+            const where: Prisma.audit_logsWhereInput = {
+                ...(entity_type === undefined || entity_type.length === 0 ? {} : { entity_type }),
+                ...(actor === undefined || actor.length === 0
+                    ? {}
+                    : {
+                          users: {
+                              is: {
+                                  OR: [
+                                      { name: { contains: actor, mode: "insensitive" } },
+                                      { email: { contains: actor, mode: "insensitive" } },
+                                  ],
+                              },
+                          },
+                      }),
+                ...(start === undefined && end === undefined
+                    ? {}
+                    : {
+                          created_at: {
+                              ...(start === undefined ? {} : { gte: start }),
+                              ...(end === undefined ? {} : { lt: end }),
+                          },
+                      }),
+            };
+
+            const [records, total] = await Promise.all([
+                prisma.audit_logs.findMany({
+                    where,
+                    orderBy: [{ created_at: "desc" }, { id: "desc" }],
+                    skip: (page - 1) * pageSize,
+                    take: pageSize,
+                    select: {
+                        id: true,
+                        created_at: true,
+                        action: true,
+                        entity_type: true,
+                        entity_id: true,
+                        users: { select: { id: true, name: true, role: true } },
+                    },
+                }),
+                prisma.audit_logs.count({ where }),
+            ]);
+
+            res.json(
+                auditLogListResponseSchema.parse({
+                    audit_logs: records.map((record) => ({
+                        id: record.id,
+                        created_at: record.created_at.toISOString(),
+                        action: record.action,
+                        entity_type: record.entity_type,
+                        entity_id: record.entity_id,
+                        actor: record.users,
+                    })),
                     page,
                     pageSize,
                     total,
