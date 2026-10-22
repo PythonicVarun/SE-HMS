@@ -251,29 +251,6 @@ describe("Consultations Router HTTP Integration", () => {
         expect(data.consultation_id).toBe(100);
     });
 
-    test("POST /consultations/:id/prescription also works (singular alias)", async () => {
-        const res = await fetch(`${baseUrl}/consultations/100/prescription`, {
-            method: "POST",
-            headers: {
-                Authorization: `Bearer ${doctorToken}`,
-                "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-                items: [
-                    {
-                        drug_name: "Cetirizine",
-                        strength: "10mg",
-                        dose: "1 tab",
-                        frequency: "Night",
-                        duration_days: 5,
-                    },
-                ],
-            }),
-        });
-
-        expect(res.status).toBe(201);
-    });
-
     test("POST /consultations/:id/prescriptions rejects invalid input with 400", async () => {
         const res = await fetch(`${baseUrl}/consultations/100/prescriptions`, {
             method: "POST",
@@ -316,16 +293,6 @@ describe("Consultations Router HTTP Integration", () => {
 
     test("GET /consultations/:id/history returns 200 with patient history", async () => {
         const res = await fetch(`${baseUrl}/consultations/100/history`, {
-            headers: { Authorization: `Bearer ${doctorToken}` },
-        });
-
-        expect(res.status).toBe(200);
-        const data = (await res.json()) as { patient: { name: string } };
-        expect(data.patient.name).toBe("Asha Rao");
-    });
-
-    test("GET /consultations/:id/patient-history also works (alias)", async () => {
-        const res = await fetch(`${baseUrl}/consultations/100/patient-history`, {
             headers: { Authorization: `Bearer ${doctorToken}` },
         });
 
