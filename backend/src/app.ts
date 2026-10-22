@@ -2,10 +2,12 @@ import type { HealthResponse, HelloResponse } from "@hms/shared";
 import cookieParser from "cookie-parser";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { createAdminRouter } from "./admin/router.js";
+import { loadAppointmentConfig } from "./appointments/config.js";
 import { createAppointmentRouter } from "./appointments/router.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import { createConsultationRouter } from "./consultations/router.js";
+import { createConsultationWorkflowRouter } from "./consultations/workflow.router.js";
 import { createDoctorRouter } from "./doctors/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler, HttpError } from "./http/errors.js";
@@ -67,8 +69,9 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     app.use("/doctors", createDoctorRouter(prisma, authConfig));
     app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
     app.use("/admin", createAdminRouter(prisma, authConfig));
+    app.use("/appointments", createAppointmentRouter(prisma, authConfig, loadAppointmentConfig()));
+    app.use(createConsultationWorkflowRouter(prisma, authConfig));
     app.use("/consultations", createConsultationRouter(prisma, authConfig));
-    app.use("/appointments", createAppointmentRouter(prisma, authConfig));
     app.use("/lab-tests", createLabTestRouter(prisma, authConfig));
 
     // Last, or it never sees anything.

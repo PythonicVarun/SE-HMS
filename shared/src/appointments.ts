@@ -1,7 +1,7 @@
 /**
  * Appointment contracts shared by the API and the client.
  *
- * HMS-58: Slot engine, booking atomicity, and overlap prevention.
+ * HMS-58/59: Slot booking and appointment lifecycle contracts.
  */
 import { z } from "zod";
 
@@ -70,3 +70,58 @@ export const bookAppointmentResponseSchema = z.object({
 });
 
 export type BookAppointmentResponse = z.infer<typeof bookAppointmentResponseSchema>;
+
+// HMS-61: consultation notes are created from a checked-in appointment and
+// completed as one transaction with the appointment and invoice updates.
+export const consultationRequestSchema = z.object({
+    chiefComplaint: z.string().trim().min(1).max(2000),
+    findings: z.string().trim().max(5000).optional(),
+    diagnosis: z.string().trim().max(2000).optional(),
+    advice: z.string().trim().max(5000).optional(),
+    followUpDate: z.iso.date().optional(),
+});
+
+export type ConsultationRequest = z.infer<typeof consultationRequestSchema>;
+
+export const consultationResponseSchema = z.object({
+    id: z.number().int().positive(),
+    appointmentId: z.number().int().positive(),
+    chiefComplaint: z.string(),
+    findings: z.string().nullable(),
+    diagnosis: z.string().nullable(),
+    advice: z.string().nullable(),
+    followUpDate: z.iso.date().nullable(),
+    completedAt: z.string().datetime().nullable(),
+});
+
+export type ConsultationResponse = z.infer<typeof consultationResponseSchema>;
+
+export const completeConsultationResponseSchema = z.object({
+    consultation: consultationResponseSchema,
+    appointmentStatus: z.literal("COMPLETED"),
+    invoiceId: z.number().int().positive(),
+    feeMinor: z.string().regex(/^\d+$/),
+});
+
+export type CompleteConsultationResponse = z.infer<typeof completeConsultationResponseSchema>;
+
+export const cancelAppointmentRequestSchema = z.object({
+    reason: z.string().trim().min(1).max(500),
+});
+
+export const appointmentTransitionRequestSchema = z.object({
+    status: z.enum(["CHECKED_IN", "NO_SHOW"]),
+});
+
+export const rescheduleAppointmentRequestSchema = z.object({
+    doctorId: z.number().int().positive(),
+    startsAt: z.string().datetime({ offset: true }),
+});
+
+export const appointmentMutationResponseSchema = z.object({
+    id: z.number().int().positive(),
+    status: appointmentStatusSchema,
+    startsAt: z.string(),
+    endsAt: z.string(),
+    rescheduledFromId: z.number().int().positive().nullable(),
+});
