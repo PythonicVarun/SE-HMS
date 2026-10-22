@@ -9,7 +9,9 @@ export type Resource =
     | "account"
     | "appointment"
     | "doctor_schedule"
-    | "lab_catalogue";
+    | "lab_catalogue"
+    | "lab_order"
+    | "lab_results";
 
 export type Action = "read" | "write";
 
@@ -43,5 +45,13 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
     lab_catalogue: {
         read: [DOCTOR, ADMIN, SUPER_ADMIN],
         write: [ADMIN, SUPER_ADMIN],
+    },
+    lab_results: {
+        read: [PATIENT, DOCTOR],
+        write: ["LAB_TECHNICIAN"],
+    },
+    lab_order: {
+        read: [DOCTOR],
+        write: [DOCTOR],
     },
 };
