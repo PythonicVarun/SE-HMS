@@ -6,6 +6,7 @@ import {
     createAdmission,
     createBed,
     createWard,
+    dischargeAdmission,
     getBed,
     getWard,
     listBeds,
@@ -335,9 +336,9 @@ describe("FR-WRD-1: Bed service operations", () => {
 // FR-WRD-3: Database-enforced single active admission
 // ---------------------------------------------------------------------------
 
-describe("FR-WRD-3: Database-enforced single active admission", () => {
-    test("createAdmission succeeds for first active admission on a bed", async () => {
-        const create = mock(async () => ({
+describe("FR-WRD-2 and FR-WRD-4: admission and discharge", () => {
+    test("createAdmission claims an available bed in the same transaction", async () => {
+        const row = {
             id: 1,
             patient_id: 100,
             bed_id: 5,
@@ -345,8 +346,16 @@ describe("FR-WRD-3: Database-enforced single active admission", () => {
             admitted_at: new Date("2026-10-10T10:00:00Z"),
             discharged_at: null,
             discharge_summary: null,
-        }));
-        const prisma = { admissions: { create } } as unknown as PrismaClient;
+        };
+        const create = mock(async () => row);
+        const update = mock(async () => ({ id: 5 }));
+        const tx = {
+            beds: { findUnique: mock(async () => ({ id: 5, status: "AVAILABLE" })), update },
+            admissions: { create },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+        } as unknown as PrismaClient;
 
         const result = await createAdmission(prisma, {
             patient_id: 100,
@@ -356,62 +365,111 @@ describe("FR-WRD-3: Database-enforced single active admission", () => {
         });
 
         expect(result.id).toBe(1);
-        expect(result.bed_id).toBe(5);
         expect(result.discharged_at).toBeNull();
+        expect(update).toHaveBeenCalledWith({
+            where: { id: 5 },
+            data: { status: "OCCUPIED" },
+        });
     });
 
-    test("createAdmission raises 409 BED_ALREADY_OCCUPIED when DB constraint uq_active_bed_admission fires", async () => {
-        const create = mock(async () => {
-            throw makeP2002("uq_active_bed_admission");
-        });
-        const prisma = { admissions: { create } } as unknown as PrismaClient;
+    test("createAdmission rejects a bed that is not available", async () => {
+        const create = mock(async () => ({}));
+        const tx = {
+            beds: { findUnique: mock(async () => ({ id: 5, status: "MAINTENANCE" })) },
+            admissions: { create },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+        } as unknown as PrismaClient;
 
-        try {
-            await createAdmission(prisma, {
-                patient_id: 101,
-                bed_id: 5,
-                attending_doctor_id: 200,
-            });
-            expect.unreachable("should have thrown");
-        } catch (error) {
-            expect(error).toBeInstanceOf(HttpError);
-            expect((error as HttpError).status).toBe(409);
-            expect((error as HttpError).code).toBe("BED_ALREADY_OCCUPIED");
-        }
-    });
-
-    test("concurrent admission attempts: loser receives 409 from database constraint", async () => {
-        let callCount = 0;
-        const create = mock(async () => {
-            callCount++;
-            if (callCount === 1) {
-                return {
-                    id: 1,
-                    patient_id: 100,
-                    bed_id: 5,
-                    attending_doctor_id: 200,
-                    admitted_at: new Date(),
-                    discharged_at: null,
-                    discharge_summary: null,
-                };
-            }
-            throw makeP2002("uq_active_bed_admission");
-        });
-        const prisma = { admissions: { create } } as unknown as PrismaClient;
-
-        const results = await Promise.allSettled([
+        await expect(
             createAdmission(prisma, { patient_id: 100, bed_id: 5, attending_doctor_id: 200 }),
-            createAdmission(prisma, { patient_id: 101, bed_id: 5, attending_doctor_id: 201 }),
-        ]);
+        ).rejects.toMatchObject({ status: 409, code: "BED_NOT_AVAILABLE" });
+        expect(create).not.toHaveBeenCalled();
+    });
 
-        const fulfilled = results.filter((r) => r.status === "fulfilled");
-        const rejected = results.filter((r) => r.status === "rejected");
+    test("createAdmission maps the active-bed constraint to 409", async () => {
+        const tx = {
+            beds: { findUnique: mock(async () => ({ id: 5, status: "AVAILABLE" })) },
+            admissions: {
+                create: mock(async () => {
+                    throw makeP2002("uq_active_bed_admission");
+                }),
+            },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+        } as unknown as PrismaClient;
 
-        expect(fulfilled).toHaveLength(1);
-        expect(rejected).toHaveLength(1);
-        const reason = (rejected[0] as PromiseRejectedResult).reason;
-        expect(reason).toBeInstanceOf(HttpError);
-        expect((reason as HttpError).status).toBe(409);
-        expect((reason as HttpError).code).toBe("BED_ALREADY_OCCUPIED");
+        await expect(
+            createAdmission(prisma, { patient_id: 100, bed_id: 5, attending_doctor_id: 200 }),
+        ).rejects.toMatchObject({ status: 409, code: "BED_ALREADY_OCCUPIED" });
+    });
+
+    test("discharge releases the bed and posts its charge to the encounter invoice", async () => {
+        const dischargedAt = new Date();
+        const admission = {
+            id: 1,
+            patient_id: 100,
+            bed_id: 5,
+            attending_doctor_id: 200,
+            admitted_at: new Date(dischargedAt.getTime() - 86_400_000),
+            discharged_at: dischargedAt,
+            discharge_summary: "Stable for discharge",
+            beds: { number: "B-101", daily_charge_minor: 200000n },
+        };
+        const createCharge = mock(async () => ({ id: 10 }));
+        const updateBed = mock(async () => ({ id: 5 }));
+        const tx = {
+            admissions: {
+                updateMany: mock(async () => ({ count: 1 })),
+                findUnique: mock(async () => admission),
+            },
+            beds: { update: updateBed },
+            invoice_line_items: { findFirst: mock(async () => null), create: createCharge },
+            appointments: { findUnique: mock(async () => ({ patient_id: 100 })) },
+            invoices: {
+                upsert: mock(async () => ({ id: 20, patient_id: 100, status: "DRAFT" })),
+                update: mock(async () => ({ id: 20 })),
+            },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+        } as unknown as PrismaClient;
+
+        const result = await dischargeAdmission(prisma, 1, {
+            encounter_id: 42,
+            discharge_summary: "Stable for discharge",
+        });
+
+        expect(result.discharge_summary).toBe("Stable for discharge");
+        expect(updateBed).toHaveBeenCalledWith({
+            where: { id: 5 },
+            data: { status: "AVAILABLE" },
+        });
+        expect(createCharge).toHaveBeenCalledWith({
+            data: expect.objectContaining({
+                invoice_id: 20,
+                source_type: "BED_CHARGE",
+                source_id: 1,
+                unit_price_minor: 200000n,
+            }),
+        });
+    });
+
+    test("discharge rejects a missing or previously discharged admission", async () => {
+        const tx = {
+            admissions: {
+                updateMany: mock(async () => ({ count: 0 })),
+                findUnique: mock(async () => ({ id: 1 })),
+            },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+        } as unknown as PrismaClient;
+
+        await expect(
+            dischargeAdmission(prisma, 1, { encounter_id: 42, discharge_summary: "Stable" }),
+        ).rejects.toMatchObject({ status: 409, code: "ADMISSION_ALREADY_DISCHARGED" });
     });
 });
