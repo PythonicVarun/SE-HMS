@@ -10,23 +10,6 @@ mock.module("../auth/user-cache.js", () => ({
     setCachedUser: async () => {},
 }));
 
-const admission = {
-    id: 1,
-    patient_id: 100,
-    bed_id: 5,
-    attending_doctor_id: 200,
-    admitted_at: "2026-10-22T10:00:00.000Z",
-    discharged_at: null,
-    discharge_summary: null,
-};
-const createAdmission = mock(async () => admission);
-const dischargeAdmission = mock(async () => ({
-    ...admission,
-    discharged_at: "2026-10-23T10:00:00.000Z",
-    discharge_summary: "Stable",
-}));
-mock.module("./service.js", () => ({ createAdmission, dischargeAdmission }));
-
 const dummyAuthConfig: AuthConfig = {
     jwtSecret: "a-very-long-test-secret-at-least-32-chars-long",
     jwtIssuer: "hms-test",
@@ -46,6 +29,15 @@ describe("Admission Router HTTP integration", () => {
         const express = (await import("express")).default;
         const { createAdmissionRouter } = await import("./router.js");
         const { errorHandler } = await import("../http/errors.js");
+        const admission = {
+            id: 1,
+            patient_id: 100,
+            bed_id: 5,
+            attending_doctor_id: 200,
+            admitted_at: new Date("2026-10-22T10:00:00.000Z"),
+            discharged_at: null,
+            discharge_summary: null,
+        };
         const prisma = {
             users: {
                 findUnique: mock(async ({ where }: { where: { id: number } }) => ({
@@ -58,6 +50,35 @@ describe("Admission Router HTTP integration", () => {
                     status: "ACTIVE",
                 })),
             },
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    beds: {
+                        findUnique: mock(async () => ({ id: 5, status: "AVAILABLE" })),
+                        update: mock(async () => ({ id: 5 })),
+                    },
+                    admissions: {
+                        create: mock(async () => admission),
+                        updateMany: mock(async () => ({ count: 1 })),
+                        findUnique: mock(async () => ({
+                            ...admission,
+                            discharged_at: new Date("2026-10-23T10:00:00.000Z"),
+                            discharge_summary: "Stable",
+                            beds: { number: "B-101", daily_charge_minor: 200000n },
+                        })),
+                    },
+                    invoice_line_items: {
+                        findFirst: mock(async () => null),
+                        create: mock(async () => ({ id: 10 })),
+                    },
+                    appointments: {
+                        findUnique: mock(async () => ({ patient_id: 100, status: "COMPLETED" })),
+                    },
+                    invoices: {
+                        upsert: mock(async () => ({ id: 20, patient_id: 100, status: "DRAFT" })),
+                        update: mock(async () => ({ id: 20 })),
+                    },
+                }),
+            ),
         } as unknown as PrismaClient;
         const app = express();
         app.use(express.json());
@@ -81,7 +102,6 @@ describe("Admission Router HTTP integration", () => {
 
         expect(response.status).toBe(201);
         expect(await response.json()).toMatchObject({ id: 1, bed_id: 5 });
-        expect(createAdmission).toHaveBeenCalledTimes(1);
     });
 
     test("Receptionist can discharge, while patients and admins cannot admit", async () => {
@@ -94,8 +114,10 @@ describe("Admission Router HTTP integration", () => {
             body: JSON.stringify({ encounter_id: 42, discharge_summary: "Stable" }),
         });
         expect(response.status).toBe(200);
-        expect(await response.json()).toMatchObject({ discharged_at: expect.any(String) });
-        expect(dischargeAdmission).toHaveBeenCalledTimes(1);
+        expect(await response.json()).toMatchObject({
+            discharged_at: "2026-10-23T10:00:00.000Z",
+            discharge_summary: "Stable",
+        });
 
         for (const user of [
             { id: 12, role: "PATIENT" as const },
