@@ -427,6 +427,8 @@ export const toTitleCase = (str: string): string => {
 export {
     ACTIVE_APPOINTMENT_STATUSES,
     type AppointmentStatus,
+    appointmentMutationResponseSchema,
+    appointmentTransitionRequestSchema,
     type AvailableSlotsQuery,
     type AvailableSlotsResponse,
     appointmentStatusSchema,
@@ -436,6 +438,8 @@ export {
     type BookAppointmentResponse,
     bookAppointmentRequestSchema,
     bookAppointmentResponseSchema,
+    cancelAppointmentRequestSchema,
+    rescheduleAppointmentRequestSchema,
     type Slot,
     slotSchema,
 } from "./appointments.js";

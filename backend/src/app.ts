@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { createAdminRouter } from "./admin/router.js";
 import { createAppointmentRouter } from "./appointments/router.js";
+import { loadAppointmentConfig } from "./appointments/config.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import { createDoctorRouter } from "./doctors/router.js";
@@ -65,7 +66,7 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     app.use("/doctors", createDoctorRouter(prisma, authConfig));
     app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
     app.use("/admin", createAdminRouter(prisma, authConfig));
-    app.use("/appointments", createAppointmentRouter(prisma, authConfig));
+    app.use("/appointments", createAppointmentRouter(prisma, authConfig, loadAppointmentConfig()));
 
     // Last, or it never sees anything.
     app.use(errorHandler);
