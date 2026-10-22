@@ -469,7 +469,12 @@ export const recordPaymentRequestSchema = z.object({
     amount_minor: z
         .string()
         .regex(/^[1-9]\d*$/)
-        .max(19),
+        .max(19)
+        .refine(
+            (amount) =>
+                /^[1-9]\d*$/.test(amount) &&
+                (amount.length < 19 || amount <= "9223372036854775807"),
+        ),
     method: z.enum(["CASH", "CARD", "UPI"]),
     reference: z.string().trim().min(1).max(120),
 });
