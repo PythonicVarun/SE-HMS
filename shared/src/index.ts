@@ -427,11 +427,11 @@ export const toTitleCase = (str: string): string => {
 export {
     ACTIVE_APPOINTMENT_STATUSES,
     type AppointmentStatus,
-    appointmentMutationResponseSchema,
-    appointmentTransitionRequestSchema,
     type AvailableSlotsQuery,
     type AvailableSlotsResponse,
+    appointmentMutationResponseSchema,
     appointmentStatusSchema,
+    appointmentTransitionRequestSchema,
     availableSlotsQuerySchema,
     availableSlotsResponseSchema,
     type BookAppointmentRequest,

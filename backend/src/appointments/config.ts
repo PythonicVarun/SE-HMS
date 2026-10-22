@@ -6,6 +6,11 @@ export interface AppointmentConfig {
     cancellationCutoffHours: number;
 }
 
+export const DEFAULT_APPOINTMENT_CONFIG: AppointmentConfig = {
+    bookingHorizonDays: DEFAULT_BOOKING_HORIZON_DAYS,
+    cancellationCutoffHours: DEFAULT_CANCELLATION_CUTOFF_HOURS,
+};
+
 const positiveInteger = (name: string, value: string | undefined, fallback: number): number => {
     if (value === undefined) {
         return fallback;
