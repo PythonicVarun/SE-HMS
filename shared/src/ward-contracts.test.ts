@@ -1,9 +1,12 @@
 // @ts-expect-error Bun's test module is available when running the test with Bun.
 import { describe, expect, test } from "bun:test";
 import {
+    admissionResponseSchema,
     bedStatusSchema,
+    createAdmissionRequestSchema,
     createBedRequestSchema,
     createWardRequestSchema,
+    dischargeAdmissionRequestSchema,
     updateBedRequestSchema,
     updateWardRequestSchema,
     wardResponseSchema,
@@ -211,5 +214,44 @@ describe("wardResponseSchema", () => {
                 ],
             }),
         ).toThrow();
+    });
+});
+
+describe("admission contracts", () => {
+    test("accepts an admission request with an optional timestamp", () => {
+        expect(
+            createAdmissionRequestSchema.parse({
+                patient_id: 1,
+                bed_id: 2,
+                attending_doctor_id: 3,
+                admitted_at: "2026-10-22T10:00:00.000Z",
+            }).bed_id,
+        ).toBe(2);
+    });
+
+    test("requires an encounter and non-empty discharge summary", () => {
+        expect(() =>
+            dischargeAdmissionRequestSchema.parse({ encounter_id: 1, discharge_summary: " " }),
+        ).toThrow();
+    });
+
+    test("accepts active and discharged admission responses", () => {
+        const active = {
+            id: 1,
+            patient_id: 2,
+            bed_id: 3,
+            attending_doctor_id: 4,
+            admitted_at: "2026-10-22T10:00:00.000Z",
+            discharged_at: null,
+            discharge_summary: null,
+        };
+        expect(admissionResponseSchema.parse(active).discharged_at).toBeNull();
+        expect(
+            admissionResponseSchema.parse({
+                ...active,
+                discharged_at: "2026-10-23T10:00:00.000Z",
+                discharge_summary: "Stable",
+            }).discharge_summary,
+        ).toBe("Stable");
     });
 });

@@ -800,6 +800,38 @@ export const wardResponseSchema = z.object({
 
 export type WardResponse = z.infer<typeof wardResponseSchema>;
 
+// ---------------------------------------------------------------------------
+// Admission contracts (HMS-71 / FR-WRD-2, FR-WRD-4)
+// ---------------------------------------------------------------------------
+
+export const createAdmissionRequestSchema = z.object({
+    patient_id: z.number().int().positive(),
+    bed_id: z.number().int().positive(),
+    attending_doctor_id: z.number().int().positive(),
+    admitted_at: z.string().datetime().optional(),
+});
+
+export type CreateAdmissionRequest = z.infer<typeof createAdmissionRequestSchema>;
+
+export const dischargeAdmissionRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+    discharge_summary: z.string().trim().min(1).max(5000),
+});
+
+export type DischargeAdmissionRequest = z.infer<typeof dischargeAdmissionRequestSchema>;
+
+export const admissionResponseSchema = z.object({
+    id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    bed_id: z.number().int().positive(),
+    attending_doctor_id: z.number().int().positive(),
+    admitted_at: z.string().datetime(),
+    discharged_at: z.string().datetime().nullable(),
+    discharge_summary: z.string().nullable(),
+});
+
+export type AdmissionResponse = z.infer<typeof admissionResponseSchema>;
+
 // Appointment contracts (HMS-58)
 export {
     ACTIVE_APPOINTMENT_STATUSES,
