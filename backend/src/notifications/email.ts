@@ -12,6 +12,10 @@ const sendEmail = async (
     text: string,
 ): Promise<void> => {
     if (recipient === null) {
+        console.error("Notification email delivery failed", {
+            event,
+            error: "Recipient email is missing",
+        });
         return;
     }
 
