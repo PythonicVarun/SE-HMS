@@ -447,6 +447,17 @@ describe("charge posting and duplicate prevention", () => {
         });
     });
 
+    test("rejects a bed charge to a cancelled encounter inside a transaction", async () => {
+        const tx = {
+            appointments: { findUnique: mock(async () => ({ status: "CANCELLED" })) },
+        };
+
+        await expect(postBedChargeInTransaction(tx as never, 42, 300)).rejects.toMatchObject({
+            status: 409,
+            code: "INVALID_ENCOUNTER_STATE",
+        });
+    });
+
     test("rejects bed charge when admission belongs to a different patient", async () => {
         const txMock = {
             invoice_line_items: {

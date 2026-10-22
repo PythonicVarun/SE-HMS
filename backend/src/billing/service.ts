@@ -338,6 +338,17 @@ export const postBedChargeInTransaction = async (
     encounterId: number,
     admissionId: number,
 ): Promise<void> => {
+    const encounter = await tx.appointments.findUnique({
+        where: { id: encounterId },
+        select: { status: true },
+    });
+    if (encounter === null) {
+        throw new HttpError(404, "ENCOUNTER_NOT_FOUND", "Encounter was not found");
+    }
+    if (encounter.status === "CANCELLED") {
+        throw new HttpError(409, "INVALID_ENCOUNTER_STATE", "Cannot bill a cancelled encounter");
+    }
+
     const input: ChargeInput = {
         encounterId,
         sourceId: admissionId,
