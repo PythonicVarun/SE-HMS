@@ -216,6 +216,7 @@ export const getPatientProfile = async (
             ? prisma.lab_orders.findMany({
                   where: {
                       patient_id: patient.id,
+                      status: "VERIFIED",
                       consultations: { appointments: appointmentScope },
                   },
                   orderBy: { ordered_at: "desc" },
