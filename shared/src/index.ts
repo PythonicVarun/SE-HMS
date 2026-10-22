@@ -675,3 +675,39 @@ export {
     type Slot,
     slotSchema,
 } from "./appointments.js";
+export const enterLabResultsRequestSchema = z.object({
+    items: z
+        .array(
+            z.object({
+                id: z.number().int().positive(),
+                value: z.string().trim().min(1).max(500),
+                unit: z.string().trim().min(1).max(50),
+                reference_range: z.string().trim().max(200).nullable().optional(),
+                report_file_url: z
+                    .url()
+                    .regex(
+                        /^https?:\/\/[^?#]+\.pdf(?:[?#].*)?$/i,
+                        "Report attachment must be a PDF",
+                    )
+                    .nullable()
+                    .optional(),
+            }),
+        )
+        .min(1)
+        .max(50),
+});
+
+export type EnterLabResultsRequest = z.infer<typeof enterLabResultsRequestSchema>;
+
+export const verifiedLabOrderResponseSchema = labOrderResponseSchema.extend({
+    items: z.array(
+        labOrderResponseSchema.shape.items.element.extend({
+            value: z.string(),
+            unit: z.string(),
+            abnormal_flag: z.boolean(),
+            report_file_url: z.string().nullable(),
+        }),
+    ),
+});
+
+export type VerifiedLabOrderResponse = z.infer<typeof verifiedLabOrderResponseSchema>;
