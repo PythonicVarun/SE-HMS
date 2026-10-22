@@ -696,6 +696,80 @@ export const labOrderResponseSchema = z.object({
 
 export type LabOrderResponse = z.infer<typeof labOrderResponseSchema>;
 
+// ---------------------------------------------------------------------------
+// Ward and bed contracts (HMS-70 / FR-WRD-1)
+// ---------------------------------------------------------------------------
+
+const WARD_NAME_MAX = 100;
+
+export const bedStatusSchema = z.enum(["AVAILABLE", "OCCUPIED", "MAINTENANCE"]);
+
+export type BedStatus = z.infer<typeof bedStatusSchema>;
+
+export const createWardRequestSchema = z.object({
+    name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX),
+    type: z.string().trim().min(1, "Enter the ward type"),
+    floor: z.number().int("Floor must be a whole number"),
+});
+
+export type CreateWardRequest = z.infer<typeof createWardRequestSchema>;
+
+export const updateWardRequestSchema = z
+    .object({
+        name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX).optional(),
+        type: z.string().trim().min(1, "Enter the ward type").optional(),
+        floor: z.number().int("Floor must be a whole number").optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one ward field to update");
+
+export type UpdateWardRequest = z.infer<typeof updateWardRequestSchema>;
+
+export const createBedRequestSchema = z.object({
+    number: z.string().trim().min(1, "Enter the bed number"),
+    status: bedStatusSchema.optional(),
+    daily_charge_minor: z
+        .number()
+        .int("Charge must be a whole number (in minor units)")
+        .nonnegative("Charge cannot be negative")
+        .optional(),
+});
+
+export type CreateBedRequest = z.infer<typeof createBedRequestSchema>;
+
+export const updateBedRequestSchema = z
+    .object({
+        number: z.string().trim().min(1, "Enter the bed number").optional(),
+        status: bedStatusSchema.optional(),
+        daily_charge_minor: z
+            .number()
+            .int("Charge must be a whole number (in minor units)")
+            .nonnegative("Charge cannot be negative")
+            .optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one bed field to update");
+
+export type UpdateBedRequest = z.infer<typeof updateBedRequestSchema>;
+
+export const bedResponseSchema = z.object({
+    id: z.number().int().positive(),
+    ward_id: z.number().int().positive(),
+    number: z.string(),
+    status: bedStatusSchema,
+    daily_charge_minor: z.string().regex(/^\d+$/),
+});
+
+export type BedResponse = z.infer<typeof bedResponseSchema>;
+
+export const wardResponseSchema = z.object({
+    id: z.number().int().positive(),
+    name: z.string(),
+    type: z.string(),
+    floor: z.number().int(),
+    beds: z.array(bedResponseSchema).optional(),
+});
+
+export type WardResponse = z.infer<typeof wardResponseSchema>;
+
 // Appointment contracts (HMS-58)
 export {
     ACTIVE_APPOINTMENT_STATUSES,
