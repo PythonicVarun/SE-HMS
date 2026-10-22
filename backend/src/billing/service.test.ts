@@ -7,6 +7,7 @@ import {
     calculateOutstandingMinor,
     getOrCreateEncounterInvoice,
     postBedCharge,
+    postBedChargeInTransaction,
     postConsultationCharge,
     postLabCharge,
     validateEncounterAccess,
@@ -410,6 +411,40 @@ describe("charge posting and duplicate prevention", () => {
             expect(item.unit_price_minor).toBe("200000");
             expect(item.amount_minor).toBe("600000");
         }
+    });
+
+    test("can post a bed charge inside an existing transaction", async () => {
+        const create = mock(async () => ({ id: 3 }));
+        const update = mock(async () => ({ id: 1 }));
+        const tx = {
+            invoice_line_items: { findFirst: mock(async () => null), create },
+            admissions: {
+                findUnique: mock(async () => createMockAdmission(300, 7, 200000n, 3)),
+            },
+            appointments: { findUnique: mock(async () => ({ patient_id: 7 })) },
+            invoices: {
+                upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
+                update,
+            },
+        };
+
+        await postBedChargeInTransaction(tx as never, 42, 300);
+
+        expect(create).toHaveBeenCalledWith({
+            data: {
+                invoice_id: 1,
+                source_type: "BED_CHARGE",
+                source_id: 300,
+                description: "Bed charge: B-101",
+                quantity: 3,
+                unit_price_minor: 200000n,
+                amount_minor: 600000n,
+            },
+        });
+        expect(update).toHaveBeenCalledWith({
+            where: { id: 1 },
+            data: { total_minor: { increment: 600000n } },
+        });
     });
 
     test("rejects bed charge when admission belongs to a different patient", async () => {
