@@ -60,7 +60,13 @@ export const enterLabResults = async (
         select: {
             status: true,
             lab_order_items: {
-                select: { id: true, value: true, unit: true, reference_range: true },
+                select: {
+                    id: true,
+                    value: true,
+                    unit: true,
+                    reference_range: true,
+                    abnormal_flag: true,
+                },
             },
         },
     });
@@ -91,13 +97,14 @@ export const enterLabResults = async (
             if (result === undefined)
                 throw new HttpError(400, "VALIDATION_FAILED", "A test result is missing");
             const range = result.reference_range ?? item.reference_range;
+            const abnormal = isAbnormalLabResult(result.value, range);
             await tx.lab_order_items.update({
                 where: { id: item.id },
                 data: {
                     value: result.value,
                     unit: result.unit,
                     reference_range: range,
-                    abnormal_flag: isAbnormalLabResult(result.value, range),
+                    abnormal_flag: abnormal,
                     report_file_url: result.report_file_url ?? null,
                 },
             });
@@ -106,8 +113,18 @@ export const enterLabResults = async (
                 action: "UPDATE",
                 entityType: "lab_order_items",
                 entityId: item.id,
-                before: { value: item.value, unit: item.unit },
-                after: { value: result.value, unit: result.unit },
+                before: {
+                    value: item.value,
+                    unit: item.unit,
+                    reference_range: item.reference_range,
+                    abnormal_flag: item.abnormal_flag,
+                },
+                after: {
+                    value: result.value,
+                    unit: result.unit,
+                    reference_range: range,
+                    abnormal_flag: abnormal,
+                },
                 ipAddress,
             });
         }
@@ -145,7 +162,15 @@ export const verifyLabResults = async (
         select: {
             status: true,
             patients: { select: { user_id: true } },
-            lab_order_items: { select: { id: true, value: true, unit: true } },
+            lab_order_items: {
+                select: {
+                    id: true,
+                    value: true,
+                    unit: true,
+                    verified_by_user_id: true,
+                    verified_at: true,
+                },
+            },
         },
     });
     if (order === null) throw new HttpError(404, "LAB_ORDER_NOT_FOUND", "Lab order was not found");
@@ -185,6 +210,20 @@ export const verifyLabResults = async (
             where: { lab_order_id: orderId },
             data: { verified_by_user_id: verifierId, verified_at: now },
         });
+        for (const item of order.lab_order_items) {
+            await recordAudit(tx, {
+                actorUserId: verifierId,
+                action: "UPDATE",
+                entityType: "lab_order_items",
+                entityId: item.id,
+                before: {
+                    verified_by_user_id: item.verified_by_user_id ?? null,
+                    verified_at: item.verified_at?.toISOString() ?? null,
+                },
+                after: { verified_by_user_id: verifierId, verified_at: now.toISOString() },
+                ipAddress,
+            });
+        }
         if (order.patients.user_id !== null)
             await tx.notifications.create({
                 data: {
