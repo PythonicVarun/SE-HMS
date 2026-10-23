@@ -6,11 +6,13 @@ import { loadAppointmentConfig } from "./appointments/config.js";
 import { createAppointmentRouter } from "./appointments/router.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
+import { createBillingRouter } from "./billing/router.js";
 import { createConsultationRouter } from "./consultations/router.js";
 import { createConsultationWorkflowRouter } from "./consultations/workflow.router.js";
 import { createDoctorRouter } from "./doctors/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler, HttpError } from "./http/errors.js";
+import { createLabTestRouter } from "./lab-tests/router.js";
 import { createNotificationRouter } from "./notifications/router.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
 
@@ -73,6 +75,8 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     app.use("/appointments", createAppointmentRouter(prisma, authConfig, loadAppointmentConfig()));
     app.use(createConsultationWorkflowRouter(prisma, authConfig));
     app.use("/consultations", createConsultationRouter(prisma, authConfig));
+    app.use("/lab-tests", createLabTestRouter(prisma, authConfig));
+    app.use("/billing", createBillingRouter(prisma, authConfig));
 
     // Last, or it never sees anything.
     app.use(errorHandler);

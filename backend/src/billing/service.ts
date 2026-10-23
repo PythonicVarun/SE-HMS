@@ -1,0 +1,374 @@
+import type { AuthenticatedPrincipal } from "../auth/middleware.js";
+import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
+import { HttpError } from "../http/errors.js";
+
+type BillingClient = PrismaClient | Prisma.TransactionClient;
+type ChargeSource = "CONSULTATION" | "LAB_TEST" | "BED_CHARGE";
+
+interface ChargeInput {
+    encounterId: number;
+    sourceType: ChargeSource;
+    sourceId: number;
+}
+
+interface ChargeDetails {
+    patientId: number;
+    description: string;
+    quantity: number;
+    unitPriceMinor: bigint;
+}
+
+export const validateEncounterAccess = async (
+    prisma: PrismaClient,
+    principal: AuthenticatedPrincipal,
+    encounterId: number,
+): Promise<void> => {
+    const encounter = await prisma.appointments.findFirst({
+        where: {
+            id: encounterId,
+            ...(principal.role === "DOCTOR"
+                ? { doctors: { users: { id: principal.userId } } }
+                : {}),
+        },
+        select: { id: true, status: true },
+    });
+    if (encounter === null) {
+        throw new HttpError(404, "ENCOUNTER_NOT_FOUND", "Encounter was not found");
+    }
+    if (encounter.status === "CANCELLED") {
+        throw new HttpError(
+            409,
+            "INVALID_ENCOUNTER_STATE",
+            "Cannot access or bill a cancelled encounter",
+        );
+    }
+};
+
+export const calculateLineAmount = (unitPriceMinor: bigint, quantity: number): bigint => {
+    if (unitPriceMinor < 0n || !Number.isSafeInteger(quantity) || quantity <= 0) {
+        throw new HttpError(400, "INVALID_AMOUNT", "Charge amounts must be positive integer paise");
+    }
+    return unitPriceMinor * BigInt(quantity);
+};
+
+export const calculateOutstandingMinor = (totalMinor: bigint, paidMinor: bigint): bigint => {
+    if (totalMinor < 0n || paidMinor < 0n) {
+        throw new HttpError(500, "INVALID_MONEY_STATE", "Stored money values cannot be negative");
+    }
+    return totalMinor > paidMinor ? totalMinor - paidMinor : 0n;
+};
+
+const assertMoney = (value: bigint): void => {
+    if (value < 0n) {
+        throw new HttpError(400, "INVALID_AMOUNT", "Money values cannot be negative");
+    }
+};
+
+const getChargeDetails = async (tx: BillingClient, input: ChargeInput): Promise<ChargeDetails> => {
+    if (input.sourceType === "CONSULTATION") {
+        const consultation = await tx.consultations.findUnique({
+            where: { id: input.sourceId },
+            select: {
+                appointment_id: true,
+                appointments: {
+                    select: {
+                        patient_id: true,
+                        doctors: { select: { consultation_fee_minor: true } },
+                    },
+                },
+            },
+        });
+        if (consultation === null) {
+            throw new HttpError(404, "CHARGE_NOT_FOUND", "Consultation was not found");
+        }
+        if (consultation.appointment_id !== input.encounterId) {
+            throw new HttpError(
+                409,
+                "ENCOUNTER_PATIENT_MISMATCH",
+                "Consultation does not belong to this encounter",
+            );
+        }
+        assertMoney(consultation.appointments.doctors.consultation_fee_minor);
+        return {
+            patientId: consultation.appointments.patient_id,
+            description: "Consultation fee",
+            quantity: 1,
+            unitPriceMinor: consultation.appointments.doctors.consultation_fee_minor,
+        };
+    }
+
+    if (input.sourceType === "LAB_TEST") {
+        const item = await tx.lab_order_items.findUnique({
+            where: { id: input.sourceId },
+            select: {
+                lab_orders: {
+                    select: {
+                        patient_id: true,
+                        consultations: { select: { appointment_id: true } },
+                    },
+                },
+                lab_tests: { select: { name: true, price_minor: true } },
+            },
+        });
+        if (item === null) {
+            throw new HttpError(404, "CHARGE_NOT_FOUND", "Lab test was not found");
+        }
+        if (item.lab_orders.consultations.appointment_id !== input.encounterId) {
+            throw new HttpError(
+                409,
+                "ENCOUNTER_PATIENT_MISMATCH",
+                "Lab test does not belong to this encounter",
+            );
+        }
+        assertMoney(item.lab_tests.price_minor);
+        return {
+            patientId: item.lab_orders.patient_id,
+            description: `Lab test: ${item.lab_tests.name}`,
+            quantity: 1,
+            unitPriceMinor: item.lab_tests.price_minor,
+        };
+    }
+
+    const admission = await tx.admissions.findUnique({
+        where: { id: input.sourceId },
+        select: {
+            patient_id: true,
+            admitted_at: true,
+            discharged_at: true,
+            beds: { select: { number: true, daily_charge_minor: true } },
+        },
+    });
+    const encounter = await tx.appointments.findUnique({
+        where: { id: input.encounterId },
+        select: { patient_id: true },
+    });
+    if (encounter === null) {
+        throw new HttpError(404, "ENCOUNTER_NOT_FOUND", "Encounter was not found");
+    }
+    if (admission === null) {
+        throw new HttpError(404, "CHARGE_NOT_FOUND", "Admission was not found");
+    }
+    if (admission.patient_id !== encounter.patient_id) {
+        throw new HttpError(
+            409,
+            "ENCOUNTER_PATIENT_MISMATCH",
+            "Admission patient does not match encounter",
+        );
+    }
+    assertMoney(admission.beds.daily_charge_minor);
+    const end = admission.discharged_at ?? new Date();
+    const quantity = Math.max(
+        1,
+        Math.ceil((end.getTime() - admission.admitted_at.getTime()) / 86_400_000),
+    );
+    return {
+        patientId: admission.patient_id,
+        description: `Bed charge: ${admission.beds.number}`,
+        quantity,
+        unitPriceMinor: admission.beds.daily_charge_minor,
+    };
+};
+
+const invoiceSelect = {
+    id: true,
+    number: true,
+    appointment_id: true,
+    patient_id: true,
+    status: true,
+    total_minor: true,
+    invoice_line_items: {
+        orderBy: { id: "asc" as const },
+        select: {
+            id: true,
+            source_type: true,
+            source_id: true,
+            description: true,
+            quantity: true,
+            unit_price_minor: true,
+            amount_minor: true,
+        },
+    },
+    payments: { select: { amount_minor: true } },
+} as const;
+
+type InvoiceRecord = Prisma.invoicesGetPayload<{ select: typeof invoiceSelect }>;
+
+const toInvoiceResponse = (invoice: InvoiceRecord) => {
+    const subtotal = invoice.invoice_line_items.reduce((sum, item) => sum + item.amount_minor, 0n);
+    const paid = invoice.payments.reduce((sum, payment) => sum + payment.amount_minor, 0n);
+    const outstanding = calculateOutstandingMinor(subtotal, paid);
+    return {
+        id: invoice.id,
+        number: invoice.number,
+        encounter_id: invoice.appointment_id,
+        patient_id: invoice.patient_id,
+        status: invoice.status,
+        subtotal_minor: subtotal.toString(),
+        total_minor: invoice.total_minor.toString(),
+        outstanding_minor: outstanding.toString(),
+        line_items: invoice.invoice_line_items.map((item) => ({
+            ...item,
+            source_type: item.source_type as ChargeSource,
+            unit_price_minor: item.unit_price_minor.toString(),
+            amount_minor: item.amount_minor.toString(),
+        })),
+    };
+};
+
+export const getOrCreateEncounterInvoice = async (prisma: PrismaClient, encounterId: number) => {
+    const encounter = await prisma.appointments.findUnique({
+        where: { id: encounterId },
+        select: { patient_id: true, status: true },
+    });
+    if (encounter === null) {
+        throw new HttpError(404, "ENCOUNTER_NOT_FOUND", "Encounter was not found");
+    }
+    if (encounter.status === "CANCELLED") {
+        throw new HttpError(
+            409,
+            "INVALID_ENCOUNTER_STATE",
+            "Cannot create invoice for a cancelled encounter",
+        );
+    }
+    let invoice: InvoiceRecord;
+    try {
+        invoice = await prisma.invoices.upsert({
+            where: { appointment_id: encounterId },
+            create: {
+                appointment_id: encounterId,
+                patient_id: encounter.patient_id,
+                number: `ENC-${encounterId}`,
+            },
+            update: {},
+            select: invoiceSelect,
+        });
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            const existing = await prisma.invoices.findUnique({
+                where: { appointment_id: encounterId },
+                select: invoiceSelect,
+            });
+            if (existing !== null) {
+                invoice = existing;
+            } else {
+                throw error;
+            }
+        } else {
+            throw error;
+        }
+    }
+    if (invoice.status !== "DRAFT") {
+        throw new HttpError(409, "INVOICE_NOT_EDITABLE", "Only draft invoices can receive charges");
+    }
+    return toInvoiceResponse(invoice);
+};
+
+export const postCharge = async (prisma: PrismaClient, input: ChargeInput) => {
+    const encounter = await prisma.appointments.findUnique({
+        where: { id: input.encounterId },
+        select: { patient_id: true, status: true },
+    });
+    if (encounter === null) {
+        throw new HttpError(404, "ENCOUNTER_NOT_FOUND", "Encounter was not found");
+    }
+    if (encounter.status === "CANCELLED") {
+        throw new HttpError(409, "INVALID_ENCOUNTER_STATE", "Cannot bill a cancelled encounter");
+    }
+
+    let invoiceId: number;
+    try {
+        invoiceId = await prisma.$transaction(async (tx) => {
+            // Check for duplicate charge posting upfront
+            const existingCharge = await tx.invoice_line_items.findFirst({
+                where: {
+                    source_type: input.sourceType,
+                    source_id: input.sourceId,
+                },
+                select: { id: true },
+            });
+            if (existingCharge !== null) {
+                throw new HttpError(
+                    409,
+                    "DUPLICATE_CHARGE",
+                    `This ${input.sourceType} charge has already been posted`,
+                );
+            }
+
+            const details = await getChargeDetails(tx, input);
+            const invoice = await tx.invoices.upsert({
+                where: { appointment_id: input.encounterId },
+                create: {
+                    appointment_id: input.encounterId,
+                    patient_id: details.patientId,
+                    number: `ENC-${input.encounterId}`,
+                },
+                update: {},
+                select: { id: true, patient_id: true, status: true },
+            });
+            if (invoice.patient_id !== details.patientId) {
+                throw new HttpError(
+                    409,
+                    "ENCOUNTER_PATIENT_MISMATCH",
+                    "Charge patient does not match encounter",
+                );
+            }
+            if (invoice.status !== "DRAFT") {
+                throw new HttpError(
+                    409,
+                    "INVOICE_NOT_EDITABLE",
+                    "Only draft invoices can receive charges",
+                );
+            }
+            const amount = calculateLineAmount(details.unitPriceMinor, details.quantity);
+            await tx.invoice_line_items.create({
+                data: {
+                    invoice_id: invoice.id,
+                    source_type: input.sourceType,
+                    source_id: input.sourceId,
+                    description: details.description,
+                    quantity: details.quantity,
+                    unit_price_minor: details.unitPriceMinor,
+                    amount_minor: amount,
+                },
+            });
+            await tx.invoices.update({
+                where: { id: invoice.id },
+                data: { total_minor: { increment: amount } },
+            });
+            return invoice.id;
+        });
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            const target = String(error.meta?.target ?? "");
+            if (target.includes("source") || target.includes("uq_invoice_line_item_source")) {
+                throw new HttpError(
+                    409,
+                    "DUPLICATE_CHARGE",
+                    `This ${input.sourceType} charge has already been posted`,
+                );
+            }
+        }
+        throw error;
+    }
+
+    const invoice = await prisma.invoices.findUnique({
+        where: { id: invoiceId },
+        select: invoiceSelect,
+    });
+    if (invoice === null) {
+        throw new HttpError(500, "INVOICE_NOT_FOUND", "Invoice disappeared after charge posting");
+    }
+    return toInvoiceResponse(invoice);
+};
+
+export const postConsultationCharge = (
+    prisma: PrismaClient,
+    encounterId: number,
+    sourceId: number,
+) => postCharge(prisma, { encounterId, sourceId, sourceType: "CONSULTATION" });
+
+export const postLabCharge = (prisma: PrismaClient, encounterId: number, sourceId: number) =>
+    postCharge(prisma, { encounterId, sourceId, sourceType: "LAB_TEST" });
+
+export const postBedCharge = (prisma: PrismaClient, encounterId: number, sourceId: number) =>
+    postCharge(prisma, { encounterId, sourceId, sourceType: "BED_CHARGE" });

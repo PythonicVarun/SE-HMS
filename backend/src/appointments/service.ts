@@ -1,17 +1,17 @@
 /**
  * Appointment slot engine and booking service.
  *
- * HMS-58: FR-APT-2  — available-slot derivation
- *         FR-APT-3  — atomic booking
- *         FR-APT-4  — database slot exclusivity (partial unique index)
- *         FR-APT-10 — patient overlap prevention
+ * HMS-58: FR-APT-2  � available-slot derivation
+ *         FR-APT-3  � atomic booking
+ *         FR-APT-4  � database slot exclusivity (partial unique index)
+ *         FR-APT-10 � patient overlap prevention
  */
 import type { AppointmentStatus, BookAppointmentRequest, Slot } from "@hms/shared";
 import { type appointment_status, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { type AppointmentConfig, DEFAULT_APPOINTMENT_CONFIG } from "./config.js";
 
-// ── Constants ───────────────────────────────────────────────────────────────
+// -- Constants ---------------------------------------------------------------
 
 /**
  * Hospital timezone. The schema stores availability start/end as TIME(6) which
@@ -34,7 +34,7 @@ const SLOT_OCCUPYING_STATUSES: appointment_status[] = [
     "NO_SHOW",
 ];
 
-// ── Domain errors ───────────────────────────────────────────────────────────
+// -- Domain errors -----------------------------------------------------------
 
 export class SlotUnavailableError extends HttpError {
     constructor(message = "That appointment slot is no longer available") {
@@ -48,7 +48,7 @@ export class PatientOverlapError extends HttpError {
     }
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
+// -- Helpers -----------------------------------------------------------------
 
 /**
  * Returns the JS day-of-week (0 = Sunday, 6 = Saturday) for a date string
@@ -134,7 +134,7 @@ const timeToHoursMinutes = (time: Date): { hours: number; minutes: number } => (
     minutes: time.getUTCMinutes(),
 });
 
-// ── FR-APT-2: Slot derivation ──────────────────────────────────────────────
+// -- FR-APT-2: Slot derivation ----------------------------------------------
 
 export interface GetAvailableSlotsInput {
     doctorId: number;
@@ -258,7 +258,7 @@ export async function getAvailableSlots(
     return futureSlots.filter((s) => !occupiedTimes.has(new Date(s.startsAt).getTime()));
 }
 
-// ── FR-APT-3 + FR-APT-4 + FR-APT-10: Atomic booking ───────────────────────
+// -- FR-APT-3 + FR-APT-4 + FR-APT-10: Atomic booking -----------------------
 
 export interface BookAppointmentInput extends BookAppointmentRequest {
     bookedByUserId: number;
@@ -278,12 +278,12 @@ export interface BookedAppointment {
  *
  * Concurrency guarantees:
  *
- *   FR-APT-4 — The partial unique index `uq_active_doctor_appointment` on
+ *   FR-APT-4 � The partial unique index `uq_active_doctor_appointment` on
  *   (doctor_id, starts_at) WHERE status <> 'CANCELLED' is the final authority.
  *   If two concurrent requests race past the application check, the database
  *   rejects the second INSERT with a unique violation (Prisma P2002).
  *
- *   FR-APT-10 — Patient overlap is checked inside a SERIALIZABLE transaction
+ *   FR-APT-10 � Patient overlap is checked inside a SERIALIZABLE transaction
  *   so that two concurrent bookings for the same patient cannot both pass the
  *   overlap query. The serialisation failure is caught and retried up to once.
  *   Combined with the partial unique index on doctor slots, this ensures that

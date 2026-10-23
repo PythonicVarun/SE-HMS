@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 
-// ── Enums ───────────────────────────────────────────────────────────────────
+// -- Enums -------------------------------------------------------------------
 
 export const appointmentStatusSchema = z.enum([
     "BOOKED",
@@ -29,7 +29,7 @@ export const ACTIVE_APPOINTMENT_STATUSES = [
     "NO_SHOW",
 ] as const satisfies readonly AppointmentStatus[];
 
-// ── Available slots ─────────────────────────────────────────────────────────
+// -- Available slots ---------------------------------------------------------
 
 export const availableSlotsQuerySchema = z.object({
     doctorId: z.coerce.number().int().positive(),
@@ -51,7 +51,7 @@ export const availableSlotsResponseSchema = z.object({
 
 export type AvailableSlotsResponse = z.infer<typeof availableSlotsResponseSchema>;
 
-// ── Book appointment ────────────────────────────────────────────────────────
+// -- Book appointment --------------------------------------------------------
 
 export const bookAppointmentRequestSchema = z.object({
     patientId: z.number().int().positive(),

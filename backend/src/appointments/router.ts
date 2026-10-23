@@ -150,7 +150,6 @@ export const createAppointmentRouter = (
                     "Patients can only book appointments for themselves",
                 );
             }
-
             const result = await bookAppointment(
                 prisma,
                 {

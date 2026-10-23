@@ -62,6 +62,7 @@ model appointments {
   appointments        appointments?      @relation("appointmentsToappointments", fields: [rescheduled_from_id], references: [id], onDelete: Restrict, onUpdate: NoAction, map: "fk_appointment_rescheduled_from")
   other_appointments  appointments[]     @relation("appointmentsToappointments")
   consultations       consultations?
+  invoices            invoices?
 
   @@unique([doctor_id, starts_at], map: "uq_active_doctor_appointment", where: raw("(status <> 'CANCELLED'::appointment_status)"))
   @@index([doctor_id], map: "idx_appointments_doctor_id")
@@ -217,7 +218,7 @@ model invoice_line_items {
   id               Int      @id @default(autoincrement())
   invoice_id       Int
   source_type      String
-  source_id        Int?
+  source_id        Int
   description      String
   quantity         Int      @default(1)
   unit_price_minor BigInt
@@ -227,11 +228,13 @@ model invoice_line_items {
   invoices         invoices @relation(fields: [invoice_id], references: [id], onUpdate: NoAction, map: "fk_invoice_line_invoice")
 
   @@index([invoice_id], map: "idx_invoice_line_items_invoice_id")
+  @@unique([source_type, source_id], map: "uq_invoice_line_item_source")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model invoices {
   id                 Int                  @id @default(autoincrement())
+  appointment_id     Int                  @unique
   patient_id         Int
   number             String               @unique
   status             invoice_status       @default(DRAFT)
@@ -240,6 +243,7 @@ model invoices {
   created_at         DateTime             @default(now()) @db.Timestamptz(6)
   updated_at         DateTime             @default(now()) @db.Timestamptz(6)
   invoice_line_items invoice_line_items[]
+  appointments       appointments         @relation(fields: [appointment_id], references: [id], onUpdate: NoAction, map: "fk_invoice_appointment")
   patients           patients             @relation(fields: [patient_id], references: [id], onUpdate: NoAction, map: "fk_invoice_patient")
   payments           payments[]
 

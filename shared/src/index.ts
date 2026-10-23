@@ -449,6 +449,43 @@ export type UpdateAccountStatusRequest = z.infer<typeof updateAccountStatusSchem
 
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 
+export const invoiceLineItemSchema = z.object({
+    id: z.number().int().positive(),
+    source_type: z.enum(["CONSULTATION", "LAB_TEST", "BED_CHARGE"]),
+    source_id: z.number().int().positive().nullable(),
+    description: z.string().min(1),
+    quantity: z.number().int().positive(),
+    unit_price_minor: z.string().regex(/^\d+$/),
+    amount_minor: z.string().regex(/^\d+$/),
+});
+
+export const invoiceResponseSchema = z.object({
+    id: z.number().int().positive(),
+    number: z.string().min(1),
+    encounter_id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    status: z.literal("DRAFT"),
+    subtotal_minor: z.string().regex(/^\d+$/),
+    total_minor: z.string().regex(/^\d+$/),
+    outstanding_minor: z.string().regex(/^\d+$/),
+    line_items: z.array(invoiceLineItemSchema),
+});
+
+export type InvoiceResponse = z.infer<typeof invoiceResponseSchema>;
+
+export const postChargeRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+});
+
+export type PostChargeRequest = z.infer<typeof postChargeRequestSchema>;
+
+export const postSourceChargeRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+    source_id: z.number().int().positive(),
+});
+
+export type PostSourceChargeRequest = z.infer<typeof postSourceChargeRequestSchema>;
+
 export const toTitleCase = (str: string): string => {
     return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 };
@@ -596,6 +633,173 @@ export const patientClinicalHistoryResponseSchema = z.object({
 });
 
 export type PatientClinicalHistoryResponse = z.infer<typeof patientClinicalHistoryResponseSchema>;
+// ---------------------------------------------------------------------------
+// Lab test catalogue contracts (HMS-64 / FR-LAB-1)
+// ---------------------------------------------------------------------------
+
+const LAB_TEST_CODE_MAX = 50;
+const LAB_TEST_NAME_MAX = 200;
+const LAB_SAMPLE_TYPE_MAX = 100;
+const LAB_REFERENCE_RANGE_MAX = 200;
+
+export const createLabTestRequestSchema = z.object({
+    code: z.string().trim().min(1, "Enter a test code").max(LAB_TEST_CODE_MAX),
+    name: z.string().trim().min(1, "Enter the test name").max(LAB_TEST_NAME_MAX),
+    sample_type: z.string().trim().min(1, "Enter the sample type").max(LAB_SAMPLE_TYPE_MAX),
+    price_minor: z
+        .number()
+        .int("Price must be a whole number (in minor units)")
+        .nonnegative("Price cannot be negative"),
+    reference_range: z.string().trim().max(LAB_REFERENCE_RANGE_MAX).nullable().optional(),
+});
+
+export type CreateLabTestRequest = z.infer<typeof createLabTestRequestSchema>;
+
+export const updateLabTestRequestSchema = z.object({
+    code: z.string().trim().min(1, "Enter a test code").max(LAB_TEST_CODE_MAX).optional(),
+    name: z.string().trim().min(1, "Enter the test name").max(LAB_TEST_NAME_MAX).optional(),
+    sample_type: z
+        .string()
+        .trim()
+        .min(1, "Enter the sample type")
+        .max(LAB_SAMPLE_TYPE_MAX)
+        .optional(),
+    price_minor: z
+        .number()
+        .int("Price must be a whole number (in minor units)")
+        .nonnegative("Price cannot be negative")
+        .optional(),
+    reference_range: z.string().trim().max(LAB_REFERENCE_RANGE_MAX).nullable().optional(),
+});
+
+export type UpdateLabTestRequest = z.infer<typeof updateLabTestRequestSchema>;
+
+export const labTestResponseSchema = z.object({
+    id: z.number().int().positive(),
+    code: z.string(),
+    name: z.string(),
+    sample_type: z.string(),
+    price_minor: z.string().regex(/^\d+$/),
+    reference_range: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+});
+
+export type LabTestResponse = z.infer<typeof labTestResponseSchema>;
+
+export const labTestListResponseSchema = z.object({
+    tests: z.array(labTestResponseSchema),
+});
+
+export type LabTestListResponse = z.infer<typeof labTestListResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Lab order contracts (HMS-64 / FR-LAB-2)
+// ---------------------------------------------------------------------------
+
+export const createLabOrderRequestSchema = z.object({
+    test_ids: z
+        .array(z.number().int().positive("Each test ID must be a positive integer"))
+        .min(1, "Select at least one test to order")
+        .max(50),
+});
+
+export type CreateLabOrderRequest = z.infer<typeof createLabOrderRequestSchema>;
+
+const labOrderItemResponseShape = z.object({
+    id: z.number().int().positive(),
+    lab_test_id: z.number().int().positive(),
+    test_code: z.string(),
+    test_name: z.string(),
+    reference_range: z.string().nullable(),
+});
+
+export const labOrderResponseSchema = z.object({
+    id: z.number().int().positive(),
+    consultation_id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    ordered_by_doctor_id: z.number().int().positive(),
+    status: z.string(),
+    ordered_at: z.string(),
+    items: z.array(labOrderItemResponseShape),
+});
+
+export type LabOrderResponse = z.infer<typeof labOrderResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Ward and bed contracts (HMS-70 / FR-WRD-1)
+// ---------------------------------------------------------------------------
+
+const WARD_NAME_MAX = 100;
+
+export const bedStatusSchema = z.enum(["AVAILABLE", "OCCUPIED", "MAINTENANCE"]);
+
+export type BedStatus = z.infer<typeof bedStatusSchema>;
+
+export const createWardRequestSchema = z.object({
+    name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX),
+    type: z.string().trim().min(1, "Enter the ward type"),
+    floor: z.number().int("Floor must be a whole number"),
+});
+
+export type CreateWardRequest = z.infer<typeof createWardRequestSchema>;
+
+export const updateWardRequestSchema = z
+    .object({
+        name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX).optional(),
+        type: z.string().trim().min(1, "Enter the ward type").optional(),
+        floor: z.number().int("Floor must be a whole number").optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one ward field to update");
+
+export type UpdateWardRequest = z.infer<typeof updateWardRequestSchema>;
+
+export const createBedRequestSchema = z.object({
+    number: z.string().trim().min(1, "Enter the bed number"),
+    status: bedStatusSchema.optional(),
+    daily_charge_minor: z
+        .number()
+        .int("Charge must be a whole number (in minor units)")
+        .nonnegative("Charge cannot be negative")
+        .optional(),
+});
+
+export type CreateBedRequest = z.infer<typeof createBedRequestSchema>;
+
+export const updateBedRequestSchema = z
+    .object({
+        number: z.string().trim().min(1, "Enter the bed number").optional(),
+        status: bedStatusSchema.optional(),
+        daily_charge_minor: z
+            .number()
+            .int("Charge must be a whole number (in minor units)")
+            .nonnegative("Charge cannot be negative")
+            .optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one bed field to update");
+
+export type UpdateBedRequest = z.infer<typeof updateBedRequestSchema>;
+
+export const bedResponseSchema = z.object({
+    id: z.number().int().positive(),
+    ward_id: z.number().int().positive(),
+    number: z.string(),
+    status: bedStatusSchema,
+    daily_charge_minor: z.string().regex(/^\d+$/),
+});
+
+export type BedResponse = z.infer<typeof bedResponseSchema>;
+
+export const wardResponseSchema = z.object({
+    id: z.number().int().positive(),
+    name: z.string(),
+    type: z.string(),
+    floor: z.number().int(),
+    beds: z.array(bedResponseSchema).optional(),
+});
+
+export type WardResponse = z.infer<typeof wardResponseSchema>;
+
 // Appointment contracts (HMS-58)
 export {
     ACTIVE_APPOINTMENT_STATUSES,

@@ -597,6 +597,7 @@ export const completeConsultation = async (
         const invoice = await tx.invoices.create({
             data: {
                 patient_id: consultation.appointments.patient_id,
+                appointment_id: consultation.appointment_id,
                 number: `INV-${randomUUID()}`,
                 total_minor: feeMinor,
                 invoice_line_items: {
