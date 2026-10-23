@@ -89,6 +89,7 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
         async (req: Request, res: Response): Promise<void> => {
             await verifyLabResults(
                 prisma,
+                authConfig,
                 parseId(req.params.id),
                 res.locals.authenticatedUser.userId,
             );
