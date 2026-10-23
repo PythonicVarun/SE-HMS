@@ -188,7 +188,10 @@ const invoiceSelect = {
             amount_minor: true,
         },
     },
-    payments: { select: { amount_minor: true } },
+    payments: {
+        orderBy: { id: "asc" as const },
+        select: { id: true, amount_minor: true, method: true, reference: true, received_at: true },
+    },
 } as const;
 
 type InvoiceRecord = Prisma.invoicesGetPayload<{ select: typeof invoiceSelect }>;
@@ -196,7 +199,7 @@ type InvoiceRecord = Prisma.invoicesGetPayload<{ select: typeof invoiceSelect }>
 const toInvoiceResponse = (invoice: InvoiceRecord) => {
     const subtotal = invoice.invoice_line_items.reduce((sum, item) => sum + item.amount_minor, 0n);
     const paid = invoice.payments.reduce((sum, payment) => sum + payment.amount_minor, 0n);
-    const outstanding = calculateOutstandingMinor(subtotal, paid);
+    const outstanding = calculateOutstandingMinor(invoice.total_minor, paid);
     return {
         id: invoice.id,
         number: invoice.number,
@@ -212,7 +215,161 @@ const toInvoiceResponse = (invoice: InvoiceRecord) => {
             unit_price_minor: item.unit_price_minor.toString(),
             amount_minor: item.amount_minor.toString(),
         })),
+        payments: invoice.payments.map((payment) => ({
+            ...payment,
+            amount_minor: payment.amount_minor.toString(),
+            received_at: payment.received_at.toISOString(),
+        })),
     };
+};
+
+const loadInvoiceResponse = async (prisma: PrismaClient, id: number) => {
+    const invoice = await prisma.invoices.findUnique({ where: { id }, select: invoiceSelect });
+    if (invoice === null) {
+        throw new HttpError(404, "INVOICE_NOT_FOUND", "Invoice was not found");
+    }
+    return toInvoiceResponse(invoice);
+};
+
+export const issueInvoice = async (prisma: PrismaClient, invoiceId: number) => {
+    await prisma.$transaction(async (tx) => {
+        const invoice = await tx.invoices.findUnique({
+            where: { id: invoiceId },
+            select: { id: true, status: true, total_minor: true },
+        });
+        if (invoice === null) {
+            throw new HttpError(404, "INVOICE_NOT_FOUND", "Invoice was not found");
+        }
+        if (invoice.status !== "DRAFT") {
+            throw new HttpError(
+                409,
+                "INVALID_INVOICE_TRANSITION",
+                "Only draft invoices can be issued",
+            );
+        }
+        if (invoice.total_minor <= 0n) {
+            throw new HttpError(
+                409,
+                "EMPTY_INVOICE",
+                "An invoice needs a charge before it can be issued",
+            );
+        }
+        const updated = await tx.invoices.updateMany({
+            where: { id: invoiceId, status: "DRAFT" },
+            data: { status: "ISSUED", issued_at: new Date() },
+        });
+        if (updated.count !== 1) {
+            throw new HttpError(
+                409,
+                "INVALID_INVOICE_TRANSITION",
+                "Invoice status changed before issue",
+            );
+        }
+    });
+    return loadInvoiceResponse(prisma, invoiceId);
+};
+
+export const cancelInvoice = async (prisma: PrismaClient, invoiceId: number) => {
+    const updated = await prisma.invoices.updateMany({
+        where: { id: invoiceId, status: { in: ["DRAFT", "ISSUED"] } },
+        data: { status: "CANCELLED" },
+    });
+    if (updated.count !== 1) {
+        const invoice = await prisma.invoices.findUnique({
+            where: { id: invoiceId },
+            select: { id: true },
+        });
+        if (invoice === null) {
+            throw new HttpError(404, "INVOICE_NOT_FOUND", "Invoice was not found");
+        }
+        throw new HttpError(
+            409,
+            "INVALID_INVOICE_TRANSITION",
+            "Only unpaid invoices can be cancelled",
+        );
+    }
+    return loadInvoiceResponse(prisma, invoiceId);
+};
+
+export const recordPayment = async (
+    prisma: PrismaClient,
+    invoiceId: number,
+    payment: { amountMinor: bigint; method: "CASH" | "CARD" | "UPI"; reference: string },
+    receivedByUserId: number,
+) => {
+    try {
+        await prisma.$transaction(
+            async (tx) => {
+                const invoice = await tx.invoices.findUnique({
+                    where: { id: invoiceId },
+                    select: {
+                        id: true,
+                        status: true,
+                        total_minor: true,
+                        payments: { select: { amount_minor: true } },
+                    },
+                });
+                if (invoice === null) {
+                    throw new HttpError(404, "INVOICE_NOT_FOUND", "Invoice was not found");
+                }
+                if (invoice.status !== "ISSUED" && invoice.status !== "PARTIALLY_PAID") {
+                    throw new HttpError(
+                        409,
+                        "INVALID_INVOICE_TRANSITION",
+                        "Payments can only be recorded for issued invoices",
+                    );
+                }
+                const paid = invoice.payments.reduce((sum, item) => sum + item.amount_minor, 0n);
+                const outstanding = calculateOutstandingMinor(invoice.total_minor, paid);
+                if (payment.amountMinor > outstanding) {
+                    throw new HttpError(
+                        409,
+                        "PAYMENT_EXCEEDS_BALANCE",
+                        "Payment exceeds the outstanding balance",
+                    );
+                }
+                await tx.payments.create({
+                    data: {
+                        invoice_id: invoiceId,
+                        amount_minor: payment.amountMinor,
+                        method: payment.method,
+                        reference: payment.reference,
+                        received_by_user_id: receivedByUserId,
+                    },
+                });
+                const status = payment.amountMinor === outstanding ? "PAID" : "PARTIALLY_PAID";
+                const updated = await tx.invoices.updateMany({
+                    where: { id: invoiceId, status: invoice.status },
+                    data: { status },
+                });
+                if (updated.count !== 1) {
+                    throw new HttpError(
+                        409,
+                        "PAYMENT_CONFLICT",
+                        "Invoice status changed during payment",
+                    );
+                }
+            },
+            { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+            throw new HttpError(
+                409,
+                "DUPLICATE_PAYMENT",
+                "This payment reference was already recorded",
+            );
+        }
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+            throw new HttpError(
+                409,
+                "PAYMENT_CONFLICT",
+                "Invoice changed during payment; retry with the same reference",
+            );
+        }
+        throw error;
+    }
+    return loadInvoiceResponse(prisma, invoiceId);
 };
 
 export const getOrCreateEncounterInvoice = async (prisma: PrismaClient, encounterId: number) => {

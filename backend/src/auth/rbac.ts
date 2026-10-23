@@ -11,7 +11,7 @@ export type Resource =
     | "doctor_schedule"
     | "lab_catalogue"
     | "billing"
-    | "admission";
+    | "admission"
     | "lab_order"
     | "lab_results";
 

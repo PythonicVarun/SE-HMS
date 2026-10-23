@@ -1,15 +1,18 @@
 // @ts-expect-error Bun's test module is available when running the test with Bun.
 import { describe, expect, mock, test } from "bun:test";
-import type { PrismaClient } from "../generated/prisma/client.js";
+import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import {
     calculateLineAmount,
     calculateOutstandingMinor,
+    cancelInvoice,
     getOrCreateEncounterInvoice,
+    issueInvoice,
     postBedCharge,
     postBedChargeInTransaction,
     postConsultationCharge,
     postLabCharge,
+    recordPayment,
     validateEncounterAccess,
 } from "./service.js";
 
@@ -481,6 +484,207 @@ describe("charge posting and duplicate prevention", () => {
         await expect(postBedCharge(prisma, 42, 300)).rejects.toMatchObject({
             status: 409,
             code: "ENCOUNTER_PATIENT_MISMATCH",
+        });
+    });
+});
+
+const paidInvoiceRecord = (status: string, payments: Array<Record<string, unknown>> = []) => ({
+    id: 1,
+    number: "ENC-42",
+    appointment_id: 42,
+    patient_id: 7,
+    status,
+    total_minor: 1000n,
+    invoice_line_items: [],
+    payments: payments.map((payment, index) => ({
+        id: index + 1,
+        amount_minor: 400n,
+        method: "UPI",
+        reference: `txn-${index + 1}`,
+        received_at: new Date("2026-10-22T10:00:00.000Z"),
+        ...payment,
+    })),
+});
+
+describe("invoice lifecycle and payment recording", () => {
+    test("issues a non-empty draft invoice", async () => {
+        const tx = {
+            invoices: {
+                findUnique: mock(async () => ({ id: 1, status: "DRAFT", total_minor: 1000n })),
+                updateMany: mock(async () => ({ count: 1 })),
+            },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+            invoices: { findUnique: mock(async () => paidInvoiceRecord("ISSUED")) },
+        } as unknown as PrismaClient;
+
+        const result = await issueInvoice(prisma, 1);
+        expect(result.status).toBe("ISSUED");
+        expect(tx.invoices.updateMany).toHaveBeenCalled();
+    });
+
+    test("rejects issuing an empty invoice and invalid transitions", async () => {
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    invoices: {
+                        findUnique: mock(async () => ({ id: 1, status: "DRAFT", total_minor: 0n })),
+                    },
+                }),
+            ),
+        } as unknown as PrismaClient;
+        await expect(issueInvoice(prisma, 1)).rejects.toMatchObject({ code: "EMPTY_INVOICE" });
+    });
+
+    test("records a partial payment atomically and updates invoice status", async () => {
+        const tx = {
+            invoices: {
+                findUnique: mock(async () => ({
+                    id: 1,
+                    status: "ISSUED",
+                    total_minor: 1000n,
+                    payments: [],
+                })),
+                updateMany: mock(async () => ({ count: 1 })),
+            },
+            payments: { create: mock(async () => ({ id: 1 })) },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+            invoices: { findUnique: mock(async () => paidInvoiceRecord("PARTIALLY_PAID", [{}])) },
+        } as unknown as PrismaClient;
+
+        const result = await recordPayment(
+            prisma,
+            1,
+            { amountMinor: 400n, method: "UPI", reference: "txn-1" },
+            12,
+        );
+        expect(result.status).toBe("PARTIALLY_PAID");
+        expect(result.outstanding_minor).toBe("600");
+        expect(tx.payments.create).toHaveBeenCalledWith({
+            data: {
+                invoice_id: 1,
+                amount_minor: 400n,
+                method: "UPI",
+                reference: "txn-1",
+                received_by_user_id: 12,
+            },
+        });
+        expect(tx.invoices.updateMany).toHaveBeenCalledWith({
+            where: { id: 1, status: "ISSUED" },
+            data: { status: "PARTIALLY_PAID" },
+        });
+    });
+
+    test("marks the invoice paid only when the remaining balance is covered", async () => {
+        const tx = {
+            invoices: {
+                findUnique: mock(async () => ({
+                    id: 1,
+                    status: "PARTIALLY_PAID",
+                    total_minor: 1000n,
+                    payments: [{ amount_minor: 400n }],
+                })),
+                updateMany: mock(async () => ({ count: 1 })),
+            },
+            payments: { create: mock(async () => ({ id: 2 })) },
+        };
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+            invoices: {
+                findUnique: mock(async () =>
+                    paidInvoiceRecord("PAID", [{ amount_minor: 400n }, { amount_minor: 600n }]),
+                ),
+            },
+        } as unknown as PrismaClient;
+
+        const result = await recordPayment(
+            prisma,
+            1,
+            { amountMinor: 600n, method: "CARD", reference: "txn-2" },
+            12,
+        );
+        expect(result.status).toBe("PAID");
+        expect(result.outstanding_minor).toBe("0");
+    });
+
+    test("rejects overpayment and payment against a draft invoice", async () => {
+        const makePrisma = (status: string, paid: bigint) =>
+            ({
+                $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                    callback({
+                        invoices: {
+                            findUnique: mock(async () => ({
+                                id: 1,
+                                status,
+                                total_minor: 1000n,
+                                payments: paid === 0n ? [] : [{ amount_minor: paid }],
+                            })),
+                        },
+                    }),
+                ),
+            }) as unknown as PrismaClient;
+
+        await expect(
+            recordPayment(
+                makePrisma("ISSUED", 0n),
+                1,
+                { amountMinor: 1001n, method: "CASH", reference: "receipt-1" },
+                12,
+            ),
+        ).rejects.toMatchObject({ code: "PAYMENT_EXCEEDS_BALANCE" });
+        await expect(
+            recordPayment(
+                makePrisma("DRAFT", 0n),
+                1,
+                { amountMinor: 100n, method: "CASH", reference: "receipt-2" },
+                12,
+            ),
+        ).rejects.toMatchObject({ code: "INVALID_INVOICE_TRANSITION" });
+    });
+
+    test("rejects a repeated payment reference", async () => {
+        const prisma = {
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    invoices: {
+                        findUnique: mock(async () => ({
+                            id: 1,
+                            status: "ISSUED",
+                            total_minor: 1000n,
+                            payments: [],
+                        })),
+                    },
+                    payments: {
+                        create: mock(async () => {
+                            throw new Prisma.PrismaClientKnownRequestError("duplicate", {
+                                code: "P2002",
+                                clientVersion: "test",
+                                meta: { target: "uq_payment_invoice_reference" },
+                            });
+                        }),
+                    },
+                }),
+            ),
+        } as unknown as PrismaClient;
+
+        await expect(
+            recordPayment(prisma, 1, { amountMinor: 100n, method: "UPI", reference: "txn-1" }, 12),
+        ).rejects.toMatchObject({ status: 409, code: "DUPLICATE_PAYMENT" });
+    });
+
+    test("does not cancel a paid invoice", async () => {
+        const prisma = {
+            invoices: {
+                updateMany: mock(async () => ({ count: 0 })),
+                findUnique: mock(async () => ({ id: 1 })),
+            },
+        } as unknown as PrismaClient;
+
+        await expect(cancelInvoice(prisma, 1)).rejects.toMatchObject({
+            code: "INVALID_INVOICE_TRANSITION",
         });
     });
 });

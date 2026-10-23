@@ -136,9 +136,17 @@ describe("Billing Router HTTP Integration", () => {
                         findUnique: mock(async () => ({ patient_id: 7 })),
                     },
                     invoices: {
+                        findUnique: mock(async () => ({
+                            id: 1,
+                            status: "ISSUED",
+                            total_minor: 50000n,
+                            payments: [],
+                        })),
                         upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
                         update: mock(async () => ({ id: 1 })),
+                        updateMany: mock(async () => ({ count: 1 })),
                     },
+                    payments: { create: mock(async () => ({ id: 1 })) },
                 };
                 return cb(tx);
             }),
@@ -253,5 +261,29 @@ describe("Billing Router HTTP Integration", () => {
             body: JSON.stringify({ encounter_id: 42, source_id: 300 }),
         });
         expect(res.status).toBe(201);
+    });
+
+    test("POST /billing/invoices/:id/payments records a payment", async () => {
+        const res = await fetch(`${baseUrl}/invoices/1/payments`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({ amount_minor: "50000", method: "UPI", reference: "txn-1" }),
+        });
+        expect(res.status).toBe(201);
+    });
+
+    test("POST /billing/invoices/:id/payments rejects invalid payment data", async () => {
+        const res = await fetch(`${baseUrl}/invoices/1/payments`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({ amount_minor: "0", method: "UPI", reference: "txn-1" }),
+        });
+        expect(res.status).toBe(400);
     });
 });
