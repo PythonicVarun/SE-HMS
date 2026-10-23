@@ -18,6 +18,7 @@ import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
+import { notifyAppointmentEmail } from "../notifications/email.js";
 import type { AppointmentConfig } from "./config.js";
 import {
     bookAppointment,
@@ -149,7 +150,6 @@ export const createAppointmentRouter = (
                     "Patients can only book appointments for themselves",
                 );
             }
-
             const result = await bookAppointment(
                 prisma,
                 {
@@ -159,6 +159,7 @@ export const createAppointmentRouter = (
                 config,
             );
 
+            await notifyAppointmentEmail(prisma, authConfig, result.id, "confirmed");
             res.status(201).json(bookAppointmentResponseSchema.parse(result));
         },
     );
@@ -219,6 +220,7 @@ export const createAppointmentRouter = (
             ...(patientId === undefined ? {} : { patientId }),
             config,
         });
+        await notifyAppointmentEmail(prisma, authConfig, result.id, "cancelled");
         res.json(appointmentMutationResponseSchema.parse(result));
     });
 
@@ -261,6 +263,7 @@ export const createAppointmentRouter = (
                 },
                 config,
             );
+            await notifyAppointmentEmail(prisma, authConfig, result.id, "rescheduled");
             res.status(201).json(appointmentMutationResponseSchema.parse(result));
         },
     );

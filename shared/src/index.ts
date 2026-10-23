@@ -172,6 +172,36 @@ export const patientListQuerySchema = z.object({
 
 export type PatientListQuery = z.infer<typeof patientListQuerySchema>;
 
+export const notificationListQuerySchema = z.object({
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
+
+export const notificationSchema = z.object({
+    id: z.number().int().positive(),
+    type: z.string().min(1),
+    title: z.string().min(1),
+    body: z.string(),
+    read_at: z.iso.datetime().nullable(),
+    created_at: z.iso.datetime(),
+});
+
+export const notificationListResponseSchema = z.object({
+    notifications: z.array(notificationSchema),
+    total: z.number().int().nonnegative(),
+    unread_count: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    page_size: z.number().int().positive(),
+});
+
+export const notificationUnreadCountResponseSchema = z.object({
+    unread_count: z.number().int().nonnegative(),
+});
+
+export type Notification = z.infer<typeof notificationSchema>;
+
 export const patientListResponseSchema = z.object({
     patients: z.array(
         z.object({
