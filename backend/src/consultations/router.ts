@@ -54,7 +54,7 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
         },
     );
 
-    // GET /consultations/:id/history (or /patient-history) — previous clinical history (FR-CON-4)
+    // GET /consultations/:id/history — previous clinical history (FR-CON-4)
     const historyHandler = async (req: Request, res: Response): Promise<void> => {
         const consultationId = parseConsultationId(req.params.id);
         const { userId } = res.locals.authenticatedUser;
@@ -66,9 +66,8 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
     };
 
     router.get("/:id/history", requirePermission("medical_record", "read"), historyHandler);
-    router.get("/:id/patient-history", requirePermission("medical_record", "read"), historyHandler);
 
-    // POST /consultations/:id/prescriptions (or /prescription) — attach prescription (FR-CON-3)
+    // POST /consultations/:id/prescriptions — attach prescription (FR-CON-3)
     const prescriptionHandler = async (req: Request, res: Response): Promise<void> => {
         const consultationId = parseConsultationId(req.params.id);
         const { userId } = res.locals.authenticatedUser;
@@ -90,11 +89,6 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
 
     router.post(
         "/:id/prescriptions",
-        requirePermission("prescription", "write"),
-        prescriptionHandler,
-    );
-    router.post(
-        "/:id/prescription",
         requirePermission("prescription", "write"),
         prescriptionHandler,
     );

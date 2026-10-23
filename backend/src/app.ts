@@ -2,16 +2,21 @@ import type { HealthResponse, HelloResponse } from "@hms/shared";
 import cookieParser from "cookie-parser";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { createAdminRouter } from "./admin/router.js";
+import { loadAppointmentConfig } from "./appointments/config.js";
 import { createAppointmentRouter } from "./appointments/router.js";
 import type { AuthConfig } from "./auth/config.js";
 import { createAuthRouter } from "./auth/router.js";
 import { createBillingRouter } from "./billing/router.js";
 import { createConsultationRouter } from "./consultations/router.js";
+import { createConsultationWorkflowRouter } from "./consultations/workflow.router.js";
 import { createDoctorRouter } from "./doctors/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler, HttpError } from "./http/errors.js";
+import { createLabOrderRouter } from "./lab-orders/router.js";
 import { createLabTestRouter } from "./lab-tests/router.js";
+import { createNotificationRouter } from "./notifications/router.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
+import { createAdmissionRouter } from "./wards/router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
 export interface AppDependencies {
@@ -66,12 +71,16 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
 
     app.use("/auth", createAuthRouter(prisma, authConfig));
     app.use("/doctors", createDoctorRouter(prisma, authConfig));
+    app.use("/notifications", createNotificationRouter(prisma, authConfig));
     app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
     app.use("/admin", createAdminRouter(prisma, authConfig));
+    app.use("/appointments", createAppointmentRouter(prisma, authConfig, loadAppointmentConfig()));
+    app.use(createConsultationWorkflowRouter(prisma, authConfig));
     app.use("/consultations", createConsultationRouter(prisma, authConfig));
-    app.use("/appointments", createAppointmentRouter(prisma, authConfig));
+    app.use("/admissions", createAdmissionRouter(prisma, authConfig));
     app.use("/lab-tests", createLabTestRouter(prisma, authConfig));
     app.use("/billing", createBillingRouter(prisma, authConfig));
+    app.use("/lab-orders", createLabOrderRouter(prisma, authConfig));
 
     // Last, or it never sees anything.
     app.use(errorHandler);

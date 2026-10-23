@@ -172,6 +172,36 @@ export const patientListQuerySchema = z.object({
 
 export type PatientListQuery = z.infer<typeof patientListQuerySchema>;
 
+export const notificationListQuerySchema = z.object({
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
+
+export const notificationSchema = z.object({
+    id: z.number().int().positive(),
+    type: z.string().min(1),
+    title: z.string().min(1),
+    body: z.string(),
+    read_at: z.iso.datetime().nullable(),
+    created_at: z.iso.datetime(),
+});
+
+export const notificationListResponseSchema = z.object({
+    notifications: z.array(notificationSchema),
+    total: z.number().int().nonnegative(),
+    unread_count: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    page_size: z.number().int().positive(),
+});
+
+export const notificationUnreadCountResponseSchema = z.object({
+    unread_count: z.number().int().nonnegative(),
+});
+
+export type Notification = z.infer<typeof notificationSchema>;
+
 export const patientListResponseSchema = z.object({
     patients: z.array(
         z.object({
@@ -721,19 +751,169 @@ export const labOrderResponseSchema = z.object({
 
 export type LabOrderResponse = z.infer<typeof labOrderResponseSchema>;
 
+// ---------------------------------------------------------------------------
+// Ward and bed contracts (HMS-70 / FR-WRD-1)
+// ---------------------------------------------------------------------------
+
+const WARD_NAME_MAX = 100;
+
+export const bedStatusSchema = z.enum(["AVAILABLE", "OCCUPIED", "MAINTENANCE"]);
+
+export type BedStatus = z.infer<typeof bedStatusSchema>;
+
+export const createWardRequestSchema = z.object({
+    name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX),
+    type: z.string().trim().min(1, "Enter the ward type"),
+    floor: z.number().int("Floor must be a whole number"),
+});
+
+export type CreateWardRequest = z.infer<typeof createWardRequestSchema>;
+
+export const updateWardRequestSchema = z
+    .object({
+        name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX).optional(),
+        type: z.string().trim().min(1, "Enter the ward type").optional(),
+        floor: z.number().int("Floor must be a whole number").optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one ward field to update");
+
+export type UpdateWardRequest = z.infer<typeof updateWardRequestSchema>;
+
+export const createBedRequestSchema = z.object({
+    number: z.string().trim().min(1, "Enter the bed number"),
+    status: bedStatusSchema.optional(),
+    daily_charge_minor: z
+        .number()
+        .int("Charge must be a whole number (in minor units)")
+        .nonnegative("Charge cannot be negative")
+        .optional(),
+});
+
+export type CreateBedRequest = z.infer<typeof createBedRequestSchema>;
+
+export const updateBedRequestSchema = z
+    .object({
+        number: z.string().trim().min(1, "Enter the bed number").optional(),
+        status: bedStatusSchema.optional(),
+        daily_charge_minor: z
+            .number()
+            .int("Charge must be a whole number (in minor units)")
+            .nonnegative("Charge cannot be negative")
+            .optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one bed field to update");
+
+export type UpdateBedRequest = z.infer<typeof updateBedRequestSchema>;
+
+export const bedResponseSchema = z.object({
+    id: z.number().int().positive(),
+    ward_id: z.number().int().positive(),
+    number: z.string(),
+    status: bedStatusSchema,
+    daily_charge_minor: z.string().regex(/^\d+$/),
+});
+
+export type BedResponse = z.infer<typeof bedResponseSchema>;
+
+export const wardResponseSchema = z.object({
+    id: z.number().int().positive(),
+    name: z.string(),
+    type: z.string(),
+    floor: z.number().int(),
+    beds: z.array(bedResponseSchema).optional(),
+});
+
+export type WardResponse = z.infer<typeof wardResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Admission contracts (HMS-71 / FR-WRD-2, FR-WRD-4)
+// ---------------------------------------------------------------------------
+
+export const createAdmissionRequestSchema = z.object({
+    patient_id: z.number().int().positive(),
+    bed_id: z.number().int().positive(),
+    attending_doctor_id: z.number().int().positive(),
+    admitted_at: z.string().datetime().optional(),
+});
+
+export type CreateAdmissionRequest = z.infer<typeof createAdmissionRequestSchema>;
+
+export const dischargeAdmissionRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+    discharge_summary: z.string().trim().min(1).max(5000),
+});
+
+export type DischargeAdmissionRequest = z.infer<typeof dischargeAdmissionRequestSchema>;
+
+export const admissionResponseSchema = z.object({
+    id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    bed_id: z.number().int().positive(),
+    attending_doctor_id: z.number().int().positive(),
+    admitted_at: z.string().datetime(),
+    discharged_at: z.string().datetime().nullable(),
+    discharge_summary: z.string().nullable(),
+});
+
+export type AdmissionResponse = z.infer<typeof admissionResponseSchema>;
+
+export const enterLabResultsRequestSchema = z.object({
+    items: z
+        .array(
+            z.object({
+                id: z.number().int().positive(),
+                value: z.string().trim().min(1).max(500),
+                unit: z.string().trim().min(1).max(50),
+                reference_range: z.string().trim().max(200).nullable().optional(),
+                report_file_url: z
+                    .url()
+                    .regex(/^https?:\/\/[^?#]+\.pdf(?:[?#].*)?$/i, "Report must be a PDF URL")
+                    .nullable()
+                    .optional(),
+            }),
+        )
+        .min(1)
+        .max(50),
+});
+
+export type EnterLabResultsRequest = z.infer<typeof enterLabResultsRequestSchema>;
+
+export const verifiedLabOrderResponseSchema = labOrderResponseSchema.extend({
+    items: z.array(
+        labOrderResponseSchema.shape.items.element.extend({
+            value: z.string(),
+            unit: z.string(),
+            abnormal_flag: z.boolean(),
+            report_file_url: z.string().nullable(),
+        }),
+    ),
+});
+
+export type VerifiedLabOrderResponse = z.infer<typeof verifiedLabOrderResponseSchema>;
+
 // Appointment contracts (HMS-58)
 export {
     ACTIVE_APPOINTMENT_STATUSES,
     type AppointmentStatus,
     type AvailableSlotsQuery,
     type AvailableSlotsResponse,
+    appointmentMutationResponseSchema,
     appointmentStatusSchema,
+    appointmentTransitionRequestSchema,
     availableSlotsQuerySchema,
     availableSlotsResponseSchema,
     type BookAppointmentRequest,
     type BookAppointmentResponse,
     bookAppointmentRequestSchema,
     bookAppointmentResponseSchema,
+    type CompleteConsultationResponse,
+    type ConsultationRequest,
+    type ConsultationResponse,
+    cancelAppointmentRequestSchema,
+    completeConsultationResponseSchema,
+    consultationRequestSchema,
+    consultationResponseSchema,
+    rescheduleAppointmentRequestSchema,
     type Slot,
     slotSchema,
 } from "./appointments.js";
