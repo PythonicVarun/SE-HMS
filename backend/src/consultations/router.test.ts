@@ -163,6 +163,16 @@ describe("Consultations Router HTTP Integration", () => {
                     lab_order_items: {
                         createMany: mock(async () => ({ count: 1 })),
                     },
+                    consultation_amendments: {
+                        create: mock(async () => ({
+                            id: 1,
+                            consultation_id: 100,
+                            author_user_id: 10,
+                            text: "Physiotherapy twice weekly scheduled.",
+                            created_at: new Date("2026-10-07T11:00:00Z"),
+                        })),
+                    },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return cb(tx);
             }),

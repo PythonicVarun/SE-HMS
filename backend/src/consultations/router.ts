@@ -82,7 +82,7 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
         }
 
         const result = prescriptionResponseSchema.parse(
-            await createPrescription(prisma, userId, consultationId, parsed.data),
+            await createPrescription(prisma, userId, consultationId, parsed.data, req.ip),
         );
         res.status(201).json(result);
     };
@@ -107,7 +107,7 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
             }
 
             const result = amendmentResponseSchema.parse(
-                await createAmendment(prisma, userId, consultationId, parsed.data.text),
+                await createAmendment(prisma, userId, consultationId, parsed.data.text, req.ip),
             );
             res.status(201).json(result);
         },

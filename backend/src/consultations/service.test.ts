@@ -131,6 +131,7 @@ describe("FR-CON-3 — Prescriptions & Medication Orders", () => {
                             return { count: 2 };
                         }),
                     },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return callback(tx);
             }),
@@ -489,18 +490,23 @@ describe("FR-CON-6 — Immutable Completed Consultations & Append-Only Amendment
                 findUnique: mock(async () => createCompletedConsultationMock(1, 100)),
                 update: updateConsultationMock,
             },
-            consultation_amendments: {
-                create: mock(async (args: { data: unknown }) => {
-                    amendmentCreatedRows.push(args.data);
-                    return {
-                        id: 1,
-                        consultation_id: 100,
-                        author_user_id: 10,
-                        text: "Addendum: patient reported mild nausea after first dose.",
-                        created_at: new Date("2026-10-07T12:00:00Z"),
-                    };
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    consultation_amendments: {
+                        create: mock(async (args: { data: unknown }) => {
+                            amendmentCreatedRows.push(args.data);
+                            return {
+                                id: 1,
+                                consultation_id: 100,
+                                author_user_id: 10,
+                                text: "Addendum: patient reported mild nausea after first dose.",
+                                created_at: new Date("2026-10-07T12:00:00Z"),
+                            };
+                        }),
+                    },
+                    audit_logs: { create: mock(async () => ({})) },
                 }),
-            },
+            ),
         } as unknown as PrismaClient;
 
         const amendment = await createAmendment(
@@ -544,23 +550,32 @@ describe("FR-CON-6 — Immutable Completed Consultations & Append-Only Amendment
             consultations: {
                 findUnique: mock(async () => createCompletedConsultationMock(1, 100)),
             },
-            consultation_amendments: {
-                create: mock(
-                    async (args: {
-                        data: { consultation_id: number; author_user_id: number; text: string };
-                    }) => {
-                        const row = {
-                            id: nextId++,
-                            consultation_id: args.data.consultation_id,
-                            author_user_id: args.data.author_user_id,
-                            text: args.data.text,
-                            created_at: new Date(Date.now() + nextId * 1000),
-                        };
-                        storedAmendments.push(row);
-                        return row;
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    consultation_amendments: {
+                        create: mock(
+                            async (args: {
+                                data: {
+                                    consultation_id: number;
+                                    author_user_id: number;
+                                    text: string;
+                                };
+                            }) => {
+                                const row = {
+                                    id: nextId++,
+                                    consultation_id: args.data.consultation_id,
+                                    author_user_id: args.data.author_user_id,
+                                    text: args.data.text,
+                                    created_at: new Date(Date.now() + nextId * 1000),
+                                };
+                                storedAmendments.push(row);
+                                return row;
+                            },
+                        ),
                     },
-                ),
-            },
+                    audit_logs: { create: mock(async () => ({})) },
+                }),
+            ),
         } as unknown as PrismaClient;
 
         // Append first amendment
@@ -805,7 +820,17 @@ describe("consultation workflow", () => {
                 }),
             }),
         );
-        expect(createAudit).toHaveBeenCalledTimes(1);
+        expect(createAudit).toHaveBeenCalledTimes(3);
+        expect(createAudit).toHaveBeenCalledWith({
+            data: expect.objectContaining({
+                actor_user_id: 99,
+                action: "CREATE",
+                entity_type: "invoices",
+                entity_id: 55,
+                after_json: { total_minor: "85000", source_type: "CONSULTATION" },
+                ip_address: "203.0.113.4",
+            }),
+        });
     });
 
     test("does not post an invoice when the consultation was already completed", async () => {
