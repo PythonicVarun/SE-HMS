@@ -28,6 +28,7 @@ describe("recordDoctorLeave", () => {
                 findMany: findAppointments,
                 update: updateAppointment,
             },
+            audit_logs: { create: mock(async () => ({})) },
             notifications: { create: createNotification },
         };
         const prisma = {
