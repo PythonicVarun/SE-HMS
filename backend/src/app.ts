@@ -15,6 +15,7 @@ import { errorHandler, HttpError } from "./http/errors.js";
 import { createLabTestRouter } from "./lab-tests/router.js";
 import { createNotificationRouter } from "./notifications/router.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
+import { createAdmissionRouter } from "./wards/router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
 export interface AppDependencies {
@@ -75,6 +76,7 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     app.use("/appointments", createAppointmentRouter(prisma, authConfig, loadAppointmentConfig()));
     app.use(createConsultationWorkflowRouter(prisma, authConfig));
     app.use("/consultations", createConsultationRouter(prisma, authConfig));
+    app.use("/admissions", createAdmissionRouter(prisma, authConfig));
     app.use("/lab-tests", createLabTestRouter(prisma, authConfig));
     app.use("/billing", createBillingRouter(prisma, authConfig));
 

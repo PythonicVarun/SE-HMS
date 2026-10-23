@@ -263,6 +263,104 @@ export const getOrCreateEncounterInvoice = async (prisma: PrismaClient, encounte
     return toInvoiceResponse(invoice);
 };
 
+const postChargeInTransaction = async (tx: BillingClient, input: ChargeInput): Promise<number> => {
+    const existingCharge = await tx.invoice_line_items.findFirst({
+        where: {
+            source_type: input.sourceType,
+            source_id: input.sourceId,
+        },
+        select: { id: true },
+    });
+    if (existingCharge !== null) {
+        throw new HttpError(
+            409,
+            "DUPLICATE_CHARGE",
+            `This ${input.sourceType} charge has already been posted`,
+        );
+    }
+
+    const details = await getChargeDetails(tx, input);
+    const invoice = await tx.invoices.upsert({
+        where: { appointment_id: input.encounterId },
+        create: {
+            appointment_id: input.encounterId,
+            patient_id: details.patientId,
+            number: `ENC-${input.encounterId}`,
+        },
+        update: {},
+        select: { id: true, patient_id: true, status: true },
+    });
+    if (invoice.patient_id !== details.patientId) {
+        throw new HttpError(
+            409,
+            "ENCOUNTER_PATIENT_MISMATCH",
+            "Charge patient does not match encounter",
+        );
+    }
+    if (invoice.status !== "DRAFT") {
+        throw new HttpError(409, "INVOICE_NOT_EDITABLE", "Only draft invoices can receive charges");
+    }
+    const amount = calculateLineAmount(details.unitPriceMinor, details.quantity);
+    await tx.invoice_line_items.create({
+        data: {
+            invoice_id: invoice.id,
+            source_type: input.sourceType,
+            source_id: input.sourceId,
+            description: details.description,
+            quantity: details.quantity,
+            unit_price_minor: details.unitPriceMinor,
+            amount_minor: amount,
+        },
+    });
+    await tx.invoices.update({
+        where: { id: invoice.id },
+        data: { total_minor: { increment: amount } },
+    });
+    return invoice.id;
+};
+
+const translateDuplicateCharge = (error: unknown, input: ChargeInput): never => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const target = String(error.meta?.target ?? "");
+        if (target.includes("source") || target.includes("uq_invoice_line_item_source")) {
+            throw new HttpError(
+                409,
+                "DUPLICATE_CHARGE",
+                `This ${input.sourceType} charge has already been posted`,
+            );
+        }
+    }
+    throw error;
+};
+
+export const postBedChargeInTransaction = async (
+    tx: Prisma.TransactionClient,
+    encounterId: number,
+    admissionId: number,
+): Promise<void> => {
+    const encounter = await tx.appointments.findUnique({
+        where: { id: encounterId },
+        select: { status: true },
+    });
+    if (encounter === null) {
+        throw new HttpError(404, "ENCOUNTER_NOT_FOUND", "Encounter was not found");
+    }
+    if (encounter.status === "CANCELLED") {
+        throw new HttpError(409, "INVALID_ENCOUNTER_STATE", "Cannot bill a cancelled encounter");
+    }
+
+    const input: ChargeInput = {
+        encounterId,
+        sourceId: admissionId,
+        sourceType: "BED_CHARGE",
+    };
+    try {
+        await postChargeInTransaction(tx, input);
+    } catch (error) {
+        translateDuplicateCharge(error, input);
+    }
+};
+
 export const postCharge = async (prisma: PrismaClient, input: ChargeInput) => {
     const encounter = await prisma.appointments.findUnique({
         where: { id: input.encounterId },
@@ -277,78 +375,9 @@ export const postCharge = async (prisma: PrismaClient, input: ChargeInput) => {
 
     let invoiceId: number;
     try {
-        invoiceId = await prisma.$transaction(async (tx) => {
-            // Check for duplicate charge posting upfront
-            const existingCharge = await tx.invoice_line_items.findFirst({
-                where: {
-                    source_type: input.sourceType,
-                    source_id: input.sourceId,
-                },
-                select: { id: true },
-            });
-            if (existingCharge !== null) {
-                throw new HttpError(
-                    409,
-                    "DUPLICATE_CHARGE",
-                    `This ${input.sourceType} charge has already been posted`,
-                );
-            }
-
-            const details = await getChargeDetails(tx, input);
-            const invoice = await tx.invoices.upsert({
-                where: { appointment_id: input.encounterId },
-                create: {
-                    appointment_id: input.encounterId,
-                    patient_id: details.patientId,
-                    number: `ENC-${input.encounterId}`,
-                },
-                update: {},
-                select: { id: true, patient_id: true, status: true },
-            });
-            if (invoice.patient_id !== details.patientId) {
-                throw new HttpError(
-                    409,
-                    "ENCOUNTER_PATIENT_MISMATCH",
-                    "Charge patient does not match encounter",
-                );
-            }
-            if (invoice.status !== "DRAFT") {
-                throw new HttpError(
-                    409,
-                    "INVOICE_NOT_EDITABLE",
-                    "Only draft invoices can receive charges",
-                );
-            }
-            const amount = calculateLineAmount(details.unitPriceMinor, details.quantity);
-            await tx.invoice_line_items.create({
-                data: {
-                    invoice_id: invoice.id,
-                    source_type: input.sourceType,
-                    source_id: input.sourceId,
-                    description: details.description,
-                    quantity: details.quantity,
-                    unit_price_minor: details.unitPriceMinor,
-                    amount_minor: amount,
-                },
-            });
-            await tx.invoices.update({
-                where: { id: invoice.id },
-                data: { total_minor: { increment: amount } },
-            });
-            return invoice.id;
-        });
+        invoiceId = await prisma.$transaction((tx) => postChargeInTransaction(tx, input));
     } catch (error) {
-        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-            const target = String(error.meta?.target ?? "");
-            if (target.includes("source") || target.includes("uq_invoice_line_item_source")) {
-                throw new HttpError(
-                    409,
-                    "DUPLICATE_CHARGE",
-                    `This ${input.sourceType} charge has already been posted`,
-                );
-            }
-        }
-        throw error;
+        return translateDuplicateCharge(error, input);
     }
 
     const invoice = await prisma.invoices.findUnique({

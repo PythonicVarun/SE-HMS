@@ -1,12 +1,15 @@
 import type {
+    AdmissionResponse,
     BedResponse,
     BedStatus,
+    CreateAdmissionRequest,
     CreateBedRequest,
     CreateWardRequest,
     UpdateBedRequest,
     UpdateWardRequest,
     WardResponse,
 } from "@hms/shared";
+import { postBedChargeInTransaction } from "../billing/service.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
@@ -30,22 +33,32 @@ interface WardRow {
     beds?: BedRow[];
 }
 
-export interface CreateAdmissionInput {
-    patient_id: number;
-    bed_id: number;
-    attending_doctor_id: number;
+export interface CreateAdmissionInput extends Omit<CreateAdmissionRequest, "admitted_at"> {
     admitted_at?: Date;
 }
 
-export interface AdmissionResponse {
+export interface DischargeAdmissionInput {
+    encounter_id: number;
+    discharge_summary: string;
+}
+
+const toAdmissionResponse = (row: {
     id: number;
     patient_id: number;
     bed_id: number;
     attending_doctor_id: number;
-    admitted_at: string;
-    discharged_at: string | null;
+    admitted_at: Date;
+    discharged_at: Date | null;
     discharge_summary: string | null;
-}
+}): AdmissionResponse => ({
+    id: row.id,
+    patient_id: row.patient_id,
+    bed_id: row.bed_id,
+    attending_doctor_id: row.attending_doctor_id,
+    admitted_at: row.admitted_at.toISOString(),
+    discharged_at: row.discharged_at?.toISOString() ?? null,
+    discharge_summary: row.discharge_summary,
+});
 
 const toBedResponse = (row: BedRow): BedResponse => ({
     id: row.id,
@@ -303,24 +316,33 @@ export const createAdmission = async (
     input: CreateAdmissionInput,
 ): Promise<AdmissionResponse> => {
     try {
-        const row = await prisma.admissions.create({
-            data: {
-                patient_id: input.patient_id,
-                bed_id: input.bed_id,
-                attending_doctor_id: input.attending_doctor_id,
-                admitted_at: input.admitted_at ?? new Date(),
-            },
-        });
+        const row = await prisma.$transaction(async (tx) => {
+            const bed = await tx.beds.findUnique({
+                where: { id: input.bed_id },
+                select: { id: true, status: true },
+            });
+            if (bed === null) {
+                throw new HttpError(404, "BED_NOT_FOUND", "Bed was not found");
+            }
+            if (bed.status !== "AVAILABLE") {
+                throw new HttpError(409, "BED_NOT_AVAILABLE", "The bed is not available");
+            }
 
-        return {
-            id: row.id,
-            patient_id: row.patient_id,
-            bed_id: row.bed_id,
-            attending_doctor_id: row.attending_doctor_id,
-            admitted_at: row.admitted_at.toISOString(),
-            discharged_at: row.discharged_at?.toISOString() ?? null,
-            discharge_summary: row.discharge_summary,
-        };
+            const admission = await tx.admissions.create({
+                data: {
+                    patient_id: input.patient_id,
+                    bed_id: input.bed_id,
+                    attending_doctor_id: input.attending_doctor_id,
+                    admitted_at: input.admitted_at ?? new Date(),
+                },
+            });
+            await tx.beds.update({
+                where: { id: input.bed_id },
+                data: { status: "OCCUPIED" },
+            });
+            return admission;
+        });
+        return toAdmissionResponse(row);
     } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError) {
             if (error.code === "P2002") {
@@ -340,6 +362,68 @@ export const createAdmission = async (
                     "Referenced bed, patient, or doctor was not found",
                 );
             }
+        }
+        throw error;
+    }
+};
+
+export const dischargeAdmission = async (
+    prisma: PrismaClient,
+    admissionId: number,
+    input: DischargeAdmissionInput,
+): Promise<AdmissionResponse> => {
+    const dischargedAt = new Date();
+    try {
+        const row = await prisma.$transaction(async (tx) => {
+            const updated = await tx.admissions.updateMany({
+                where: { id: admissionId, discharged_at: null },
+                data: {
+                    discharged_at: dischargedAt,
+                    discharge_summary: input.discharge_summary,
+                },
+            });
+            if (updated.count === 0) {
+                const existing = await tx.admissions.findUnique({
+                    where: { id: admissionId },
+                    select: { id: true },
+                });
+                if (existing === null) {
+                    throw new HttpError(404, "ADMISSION_NOT_FOUND", "Admission was not found");
+                }
+                throw new HttpError(
+                    409,
+                    "ADMISSION_ALREADY_DISCHARGED",
+                    "The admission has already been discharged",
+                );
+            }
+
+            const admission = await tx.admissions.findUnique({
+                where: { id: admissionId },
+                select: {
+                    id: true,
+                    patient_id: true,
+                    bed_id: true,
+                    attending_doctor_id: true,
+                    admitted_at: true,
+                    discharged_at: true,
+                    discharge_summary: true,
+                },
+            });
+            if (admission === null) {
+                throw new HttpError(404, "ADMISSION_NOT_FOUND", "Admission was not found");
+            }
+
+            await tx.beds.update({
+                where: { id: admission.bed_id },
+                data: { status: "AVAILABLE" },
+            });
+            await postBedChargeInTransaction(tx, input.encounter_id, admissionId);
+            return admission;
+        });
+        return toAdmissionResponse(row);
+    } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+            throw new HttpError(404, "NOT_FOUND", "Referenced record was not found");
         }
         throw error;
     }
