@@ -4,6 +4,7 @@ import type {
     LabTestResponse,
     UpdateLabTestRequest,
 } from "@hms/shared";
+import { recordAudit } from "../audit/service.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
@@ -51,17 +52,36 @@ const SELECT = {
 export const createLabTest = async (
     prisma: PrismaClient,
     input: CreateLabTestRequest,
+    actorUserId: number,
+    ipAddress?: string,
 ): Promise<LabTestResponse> => {
     try {
-        const row = await prisma.lab_tests.create({
-            data: {
-                code: input.code,
-                name: input.name,
-                sample_type: input.sample_type,
-                price_minor: BigInt(input.price_minor),
-                reference_range: input.reference_range ?? null,
-            },
-            select: SELECT,
+        const row = await prisma.$transaction(async (tx) => {
+            const created = await tx.lab_tests.create({
+                data: {
+                    code: input.code,
+                    name: input.name,
+                    sample_type: input.sample_type,
+                    price_minor: BigInt(input.price_minor),
+                    reference_range: input.reference_range ?? null,
+                },
+                select: SELECT,
+            });
+            await recordAudit(tx, {
+                actorUserId,
+                action: "CREATE",
+                entityType: "lab_tests",
+                entityId: created.id,
+                after: {
+                    code: created.code,
+                    name: created.name,
+                    sample_type: created.sample_type,
+                    price_minor: created.price_minor.toString(),
+                    reference_range: created.reference_range,
+                },
+                ipAddress,
+            });
+            return created;
         });
 
         return toResponse(row);
@@ -115,16 +135,9 @@ export const updateLabTest = async (
     prisma: PrismaClient,
     testId: number,
     input: UpdateLabTestRequest,
+    actorUserId: number,
+    ipAddress?: string,
 ): Promise<LabTestResponse> => {
-    const existing = await prisma.lab_tests.findUnique({
-        where: { id: testId, deleted_at: null },
-        select: { id: true },
-    });
-
-    if (existing === null) {
-        throw new HttpError(404, "LAB_TEST_NOT_FOUND", "Lab test was not found");
-    }
-
     const data: Prisma.lab_testsUpdateInput = {};
     if (input.code !== undefined) data.code = input.code;
     if (input.name !== undefined) data.name = input.name;
@@ -133,10 +146,41 @@ export const updateLabTest = async (
     if (input.reference_range !== undefined) data.reference_range = input.reference_range;
 
     try {
-        const row = await prisma.lab_tests.update({
-            where: { id: testId },
-            data,
-            select: SELECT,
+        const row = await prisma.$transaction(async (tx) => {
+            const existing = await tx.lab_tests.findUnique({
+                where: { id: testId, deleted_at: null },
+                select: SELECT,
+            });
+            if (existing === null) {
+                throw new HttpError(404, "LAB_TEST_NOT_FOUND", "Lab test was not found");
+            }
+            const updated = await tx.lab_tests.update({
+                where: { id: testId },
+                data,
+                select: SELECT,
+            });
+            await recordAudit(tx, {
+                actorUserId,
+                action: "UPDATE",
+                entityType: "lab_tests",
+                entityId: testId,
+                before: {
+                    code: existing.code,
+                    name: existing.name,
+                    sample_type: existing.sample_type,
+                    price_minor: existing.price_minor.toString(),
+                    reference_range: existing.reference_range,
+                },
+                after: {
+                    code: updated.code,
+                    name: updated.name,
+                    sample_type: updated.sample_type,
+                    price_minor: updated.price_minor.toString(),
+                    reference_range: updated.reference_range,
+                },
+                ipAddress,
+            });
+            return updated;
         });
 
         return toResponse(row);
@@ -152,18 +196,33 @@ export const updateLabTest = async (
 // FR-LAB-1 — Deactivate (soft delete) a catalogue entry
 // ---------------------------------------------------------------------------
 
-export const deactivateLabTest = async (prisma: PrismaClient, testId: number): Promise<void> => {
-    const existing = await prisma.lab_tests.findUnique({
-        where: { id: testId, deleted_at: null },
-        select: { id: true },
-    });
-
-    if (existing === null) {
-        throw new HttpError(404, "LAB_TEST_NOT_FOUND", "Lab test was not found");
-    }
-
-    await prisma.lab_tests.update({
-        where: { id: testId },
-        data: { deleted_at: new Date() },
+export const deactivateLabTest = async (
+    prisma: PrismaClient,
+    testId: number,
+    actorUserId: number,
+    ipAddress?: string,
+): Promise<void> => {
+    await prisma.$transaction(async (tx) => {
+        const existing = await tx.lab_tests.findUnique({
+            where: { id: testId, deleted_at: null },
+            select: { id: true },
+        });
+        if (existing === null) {
+            throw new HttpError(404, "LAB_TEST_NOT_FOUND", "Lab test was not found");
+        }
+        const deletedAt = new Date();
+        await tx.lab_tests.update({
+            where: { id: testId },
+            data: { deleted_at: deletedAt },
+        });
+        await recordAudit(tx, {
+            actorUserId,
+            action: "DELETE",
+            entityType: "lab_tests",
+            entityId: testId,
+            before: { deleted_at: null },
+            after: { deleted_at: deletedAt.toISOString() },
+            ipAddress,
+        });
     });
 };
