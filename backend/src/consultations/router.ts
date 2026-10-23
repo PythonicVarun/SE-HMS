@@ -131,7 +131,7 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
             }
 
             const result = labOrderResponseSchema.parse(
-                await createLabOrder(prisma, userId, consultationId, parsed.data),
+                await createLabOrder(prisma, userId, consultationId, parsed.data, req.ip),
             );
             res.status(201).json(result);
         },
