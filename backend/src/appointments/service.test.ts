@@ -186,9 +186,11 @@ const createBookingMock = (opts: {
                     starts_at: args.data.starts_at,
                     ends_at: args.data.ends_at,
                     status: "BOOKED" as const,
+                    rescheduled_from_id: null,
                 };
             }),
         },
+        audit_logs: { create: mock(async () => ({})) },
     };
 
     return {
@@ -214,6 +216,7 @@ const createBookingMock = (opts: {
         doctor_leave: {
             findFirst: mock(async () => opts.leave ?? null),
         },
+        audit_logs: txMock.audit_logs,
         $transaction: mock(async (cb: (tx: typeof txMock) => Promise<unknown>) => cb(txMock)),
     } as unknown as PrismaClient;
 };
@@ -631,6 +634,11 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
                 return 1;
             },
         });
+        const auditCreate = (
+            prisma as unknown as {
+                audit_logs: { create: ReturnType<typeof mock> };
+            }
+        ).audit_logs.create;
 
         const result = await bookAppointment(prisma, {
             patientId: 10,
@@ -638,11 +646,30 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
             startsAt: validStartsAt,
             reason: "Routine checkup",
             bookedByUserId: 1,
+            ipAddress: "203.0.113.5",
         });
 
         expect(result.id).toBe(42);
         expect(result.status).toBe("BOOKED");
         expect(advisoryLockPatientId).toBe(10);
+        expect(auditCreate).toHaveBeenCalledWith({
+            data: {
+                actor_user_id: 1,
+                action: "CREATE",
+                entity_type: "appointments",
+                entity_id: 42,
+                before_json: undefined,
+                after_json: {
+                    patient_id: 10,
+                    doctor_id: 1,
+                    starts_at: expect.any(String),
+                    ends_at: expect.any(String),
+                    status: "BOOKED",
+                    rescheduled_from_id: null,
+                },
+                ip_address: "203.0.113.5",
+            },
+        });
     });
 });
 
@@ -673,7 +700,7 @@ describe("HMS-59 appointment lifecycle", () => {
                 }),
         } as unknown as PrismaClient;
 
-        await expect(transitionAppointment(prisma, 1, "COMPLETED")).rejects.toMatchObject({
+        await expect(transitionAppointment(prisma, 1, "COMPLETED", 2)).rejects.toMatchObject({
             status: 409,
             code: "INVALID_APPOINTMENT_TRANSITION",
         });
@@ -689,7 +716,7 @@ describe("HMS-59 appointment lifecycle", () => {
                 }),
         } as unknown as PrismaClient;
 
-        await expect(transitionAppointment(prisma, 1, "IN_CONSULTATION")).rejects.toMatchObject({
+        await expect(transitionAppointment(prisma, 1, "IN_CONSULTATION", 2)).rejects.toMatchObject({
             status: 409,
             code: "INVALID_APPOINTMENT_TRANSITION",
         });
@@ -718,6 +745,7 @@ describe("HMS-59 appointment lifecycle", () => {
                 appointmentId: 1,
                 patientId: 10,
                 reason: "Schedule conflict",
+                actorUserId: 2,
                 config: { bookingHorizonDays: 90, cancellationCutoffHours: 24 },
             }),
         ).rejects.toMatchObject({ code: "CANCELLATION_CUTOFF_PASSED" });
@@ -735,12 +763,16 @@ describe("HMS-59 appointment lifecycle", () => {
         const updateMany = mock(async () => ({ count: 1 }));
         const prisma = {
             $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
-                callback({ appointments: { findUnique: async () => appointment, updateMany } }),
+                callback({
+                    appointments: { findUnique: async () => appointment, updateMany },
+                    audit_logs: { create: async () => ({}) },
+                }),
         } as unknown as PrismaClient;
 
         const result = await cancelAppointment(prisma, {
             appointmentId: 1,
             reason: "Emergency closure",
+            actorUserId: 2,
         });
 
         expect(result.status).toBe("CANCELLED");
@@ -776,6 +808,7 @@ describe("HMS-59 appointment lifecycle", () => {
             $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
                 callback({
                     $executeRawUnsafe: async () => 1,
+                    audit_logs: { create: async () => ({}) },
                     appointments: {
                         updateMany: async () => {
                             operations.push("cancel");

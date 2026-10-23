@@ -155,6 +155,7 @@ export const createAppointmentRouter = (
                 {
                     ...parsed.data,
                     bookedByUserId: user.userId,
+                    ipAddress: req.ip,
                 },
                 config,
             );
@@ -191,7 +192,13 @@ export const createAppointmentRouter = (
                 "Only receptionists and doctors can change appointment status",
             );
         }
-        const result = await transitionAppointment(prisma, appointmentId, parsed.data.status);
+        const result = await transitionAppointment(
+            prisma,
+            appointmentId,
+            parsed.data.status,
+            user.userId,
+            req.ip,
+        );
         res.json(appointmentMutationResponseSchema.parse(result));
     });
 
@@ -217,6 +224,8 @@ export const createAppointmentRouter = (
         const result = await cancelAppointment(prisma, {
             appointmentId,
             reason: parsed.data.reason,
+            actorUserId: user.userId,
+            ipAddress: req.ip,
             ...(patientId === undefined ? {} : { patientId }),
             config,
         });
@@ -259,6 +268,7 @@ export const createAppointmentRouter = (
                     patientId,
                     appointmentId,
                     bookedByUserId: user.userId,
+                    ipAddress: req.ip,
                     ...(user.role === "PATIENT" ? { enforceCancellationCutoff: true } : {}),
                 },
                 config,

@@ -7,6 +7,7 @@
  *         FR-APT-10 � patient overlap prevention
  */
 import type { AppointmentStatus, BookAppointmentRequest, Slot } from "@hms/shared";
+import { recordAudit } from "../audit/service.js";
 import { type appointment_status, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { type AppointmentConfig, DEFAULT_APPOINTMENT_CONFIG } from "./config.js";
@@ -262,6 +263,7 @@ export async function getAvailableSlots(
 
 export interface BookAppointmentInput extends BookAppointmentRequest {
     bookedByUserId: number;
+    ipAddress?: string;
     rescheduledFromId?: number;
 }
 
@@ -413,6 +415,15 @@ export async function bookAppointment(
                             "Only a booked appointment can be rescheduled",
                         );
                     }
+                    await recordAudit(tx, {
+                        actorUserId: bookedByUserId,
+                        action: "UPDATE",
+                        entityType: "appointments",
+                        entityId: input.rescheduledFromId,
+                        before: { status: "BOOKED" },
+                        after: { status: "CANCELLED", cancellation_reason: "Rescheduled" },
+                        ipAddress: input.ipAddress,
+                    });
                 }
 
                 // FR-APT-10: Check for overlapping active appointments for this patient.
@@ -431,7 +442,7 @@ export async function bookAppointment(
                     throw new PatientOverlapError();
                 }
 
-                return tx.appointments.create({
+                const appointment = await tx.appointments.create({
                     data: {
                         patient_id: patientId,
                         doctor_id: doctorId,
@@ -450,6 +461,22 @@ export async function bookAppointment(
                         rescheduled_from_id: true,
                     },
                 });
+                await recordAudit(tx, {
+                    actorUserId: bookedByUserId,
+                    action: "CREATE",
+                    entityType: "appointments",
+                    entityId: appointment.id,
+                    after: {
+                        patient_id: patientId,
+                        doctor_id: doctorId,
+                        starts_at: appointment.starts_at.toISOString(),
+                        ends_at: appointment.ends_at.toISOString(),
+                        status: appointment.status,
+                        rescheduled_from_id: appointment.rescheduled_from_id,
+                    },
+                    ipAddress: input.ipAddress,
+                });
+                return appointment;
             },
             { maxWait: 15000, timeout: 30000 },
         );
@@ -486,6 +513,8 @@ export async function transitionAppointment(
     prisma: PrismaClient,
     appointmentId: number,
     status: appointment_status,
+    actorUserId: number,
+    ipAddress?: string,
 ): Promise<{
     id: number;
     status: appointment_status;
@@ -531,6 +560,15 @@ export async function transitionAppointment(
                 rescheduled_from_id: true,
             },
         });
+        await recordAudit(tx, {
+            actorUserId,
+            action: "UPDATE",
+            entityType: "appointments",
+            entityId: appointmentId,
+            before: { status: current.status },
+            after: { status: updated.status },
+            ipAddress,
+        });
         return {
             id: updated.id,
             status: updated.status,
@@ -546,6 +584,8 @@ export async function cancelAppointment(
     input: {
         appointmentId: number;
         reason: string;
+        actorUserId: number;
+        ipAddress?: string;
         patientId?: number;
         config?: AppointmentConfig;
     },
@@ -613,6 +653,15 @@ export async function cancelAppointment(
                 "Appointment status has changed",
             );
         }
+        await recordAudit(tx, {
+            actorUserId: input.actorUserId,
+            action: "UPDATE",
+            entityType: "appointments",
+            entityId: appointment.id,
+            before: { status: appointment.status },
+            after: { status: "CANCELLED" },
+            ipAddress: input.ipAddress,
+        });
         return {
             id: appointment.id,
             status: "CANCELLED",
