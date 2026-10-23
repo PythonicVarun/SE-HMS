@@ -37,7 +37,12 @@ export const createBillingRouter = (prisma: PrismaClient, authConfig: AuthConfig
         );
         res.status(201).json(
             invoiceResponseSchema.parse(
-                await getOrCreateEncounterInvoice(prisma, parsed.data.encounter_id),
+                await getOrCreateEncounterInvoice(
+                    prisma,
+                    parsed.data.encounter_id,
+                    res.locals.authenticatedUser.userId,
+                    req.ip,
+                ),
             ),
         );
     });
@@ -48,6 +53,8 @@ export const createBillingRouter = (prisma: PrismaClient, authConfig: AuthConfig
                 prisma: PrismaClient,
                 encounterId: number,
                 sourceId: number,
+                actorUserId: number,
+                ipAddress?: string,
             ) => Promise<unknown>,
         ) =>
         async (req: Request, res: Response): Promise<void> => {
@@ -66,7 +73,13 @@ export const createBillingRouter = (prisma: PrismaClient, authConfig: AuthConfig
             );
             res.status(201).json(
                 invoiceResponseSchema.parse(
-                    await handler(prisma, parsed.data.encounter_id, parsed.data.source_id),
+                    await handler(
+                        prisma,
+                        parsed.data.encounter_id,
+                        parsed.data.source_id,
+                        res.locals.authenticatedUser.userId,
+                        req.ip,
+                    ),
                 ),
             );
         };
@@ -94,7 +107,12 @@ export const createBillingRouter = (prisma: PrismaClient, authConfig: AuthConfig
         async (req: Request, res: Response): Promise<void> => {
             res.json(
                 invoiceResponseSchema.parse(
-                    await issueInvoice(prisma, invoiceId(req.params.invoiceId)),
+                    await issueInvoice(
+                        prisma,
+                        invoiceId(req.params.invoiceId),
+                        res.locals.authenticatedUser.userId,
+                        req.ip,
+                    ),
                 ),
             );
         },
@@ -105,7 +123,12 @@ export const createBillingRouter = (prisma: PrismaClient, authConfig: AuthConfig
         async (req: Request, res: Response): Promise<void> => {
             res.json(
                 invoiceResponseSchema.parse(
-                    await cancelInvoice(prisma, invoiceId(req.params.invoiceId)),
+                    await cancelInvoice(
+                        prisma,
+                        invoiceId(req.params.invoiceId),
+                        res.locals.authenticatedUser.userId,
+                        req.ip,
+                    ),
                 ),
             );
         },
@@ -133,6 +156,7 @@ export const createBillingRouter = (prisma: PrismaClient, authConfig: AuthConfig
                             reference: parsed.data.reference,
                         },
                         res.locals.authenticatedUser.userId,
+                        req.ip,
                     ),
                 ),
             );

@@ -29,10 +29,17 @@ export const createAdmissionRouter = (prisma: PrismaClient, authConfig: AuthConf
         if (!parsed.success) {
             throw new HttpError(400, "VALIDATION_FAILED", "Check the admission details");
         }
-        const result = await createAdmission(prisma, {
-            ...parsed.data,
-            admitted_at: parsed.data.admitted_at ? new Date(parsed.data.admitted_at) : undefined,
-        });
+        const result = await createAdmission(
+            prisma,
+            {
+                ...parsed.data,
+                admitted_at: parsed.data.admitted_at
+                    ? new Date(parsed.data.admitted_at)
+                    : undefined,
+            },
+            res.locals.authenticatedUser.userId,
+            req.ip,
+        );
         res.status(201).json(admissionResponseSchema.parse(result));
     });
 
@@ -42,7 +49,13 @@ export const createAdmissionRouter = (prisma: PrismaClient, authConfig: AuthConf
         if (!parsed.success) {
             throw new HttpError(400, "VALIDATION_FAILED", "Check the discharge details");
         }
-        const result = await dischargeAdmission(prisma, admissionId, parsed.data);
+        const result = await dischargeAdmission(
+            prisma,
+            admissionId,
+            parsed.data,
+            res.locals.authenticatedUser.userId,
+            req.ip,
+        );
         res.json(admissionResponseSchema.parse(result));
     });
 

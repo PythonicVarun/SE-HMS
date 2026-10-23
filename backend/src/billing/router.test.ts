@@ -142,11 +142,12 @@ describe("Billing Router HTTP Integration", () => {
                             total_minor: 50000n,
                             payments: [],
                         })),
-                        upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
-                        update: mock(async () => ({ id: 1 })),
+                        upsert: mock(async () => mockInvoiceResponse),
+                        update: mock(async () => ({ total_minor: 200000n })),
                         updateMany: mock(async () => ({ count: 1 })),
                     },
                     payments: { create: mock(async () => ({ id: 1 })) },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return cb(tx);
             }),
