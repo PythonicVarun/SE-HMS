@@ -1,6 +1,8 @@
 import type { EnterLabResultsRequest, VerifiedLabOrderResponse } from "@hms/shared";
+import type { AuthConfig } from "../auth/config.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
+import { notifyVerifiedLabReportEmail } from "../notifications/email.js";
 
 export const isAbnormalLabResult = (value: string, range: string | null): boolean => {
     if (range === null) return false;
@@ -91,6 +93,7 @@ export const enterLabResults = async (
 
 export const verifyLabResults = async (
     prisma: PrismaClient,
+    config: AuthConfig,
     orderId: number,
     verifierId: number,
 ): Promise<void> => {
@@ -99,7 +102,7 @@ export const verifyLabResults = async (
         select: {
             status: true,
             patients: { select: { user_id: true } },
-            lab_order_items: { select: { value: true, unit: true } },
+            lab_order_items: { select: { id: true, value: true, unit: true } },
         },
     });
     if (order === null) throw new HttpError(404, "LAB_ORDER_NOT_FOUND", "Lab order was not found");
@@ -140,6 +143,9 @@ export const verifyLabResults = async (
                 },
             });
     });
+    await Promise.all(
+        order.lab_order_items.map((item) => notifyVerifiedLabReportEmail(prisma, config, item.id)),
+    );
 };
 
 export const getVerifiedLabOrder = async (
