@@ -825,6 +825,10 @@ export const wardResponseSchema = z.object({
 
 export type WardResponse = z.infer<typeof wardResponseSchema>;
 
+export const wardListResponseSchema = z.array(wardResponseSchema);
+
+export type WardListResponse = z.infer<typeof wardListResponseSchema>;
+
 // ---------------------------------------------------------------------------
 // Admission contracts (HMS-71 / FR-WRD-2, FR-WRD-4)
 // ---------------------------------------------------------------------------
