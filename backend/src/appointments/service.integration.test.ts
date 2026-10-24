@@ -42,8 +42,11 @@ describeIf(typeof DATABASE_URL === "string" && DATABASE_URL.length > 0)(
         let futureMonday: string;
 
         beforeAll(async () => {
+            if (DATABASE_URL === undefined || DATABASE_URL.length === 0) {
+                throw new Error("DATABASE_URL is required for appointment integration tests");
+            }
             prisma = new PrismaClient({
-                adapter: new PrismaPg(DATABASE_URL!),
+                adapter: new PrismaPg(DATABASE_URL),
             });
 
             // Compute a future Monday.

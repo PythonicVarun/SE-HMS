@@ -8,7 +8,12 @@ export type Resource =
     | "prescription"
     | "account"
     | "appointment"
-    | "doctor_schedule";
+    | "doctor_schedule"
+    | "lab_catalogue"
+    | "billing"
+    | "admission"
+    | "lab_order"
+    | "lab_results";
 
 export type Action = "read" | "write";
 
@@ -39,4 +44,18 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
         read: [DOCTOR],
         write: [DOCTOR],
     },
+    lab_catalogue: {
+        read: [DOCTOR, ADMIN, SUPER_ADMIN],
+        write: [ADMIN, SUPER_ADMIN],
+    },
+    billing: {
+        read: [PATIENT, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+        write: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+    },
+    admission: {
+        read: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+        write: [DOCTOR, RECEPTIONIST],
+    },
+    lab_order: { read: [DOCTOR], write: [DOCTOR] },
+    lab_results: { read: [PATIENT, DOCTOR], write: ["LAB_TECHNICIAN"] },
 };

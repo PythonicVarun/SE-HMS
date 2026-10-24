@@ -1,16 +1,17 @@
 /**
  * Appointment slot engine and booking service.
  *
- * HMS-58: FR-APT-2  — available-slot derivation
- *         FR-APT-3  — atomic booking
- *         FR-APT-4  — database slot exclusivity (partial unique index)
- *         FR-APT-10 — patient overlap prevention
+ * HMS-58: FR-APT-2  � available-slot derivation
+ *         FR-APT-3  � atomic booking
+ *         FR-APT-4  � database slot exclusivity (partial unique index)
+ *         FR-APT-10 � patient overlap prevention
  */
 import type { AppointmentStatus, BookAppointmentRequest, Slot } from "@hms/shared";
 import { type appointment_status, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
+import { type AppointmentConfig, DEFAULT_APPOINTMENT_CONFIG } from "./config.js";
 
-// ── Constants ───────────────────────────────────────────────────────────────
+// -- Constants ---------------------------------------------------------------
 
 /**
  * Hospital timezone. The schema stores availability start/end as TIME(6) which
@@ -20,6 +21,7 @@ import { HttpError } from "../http/errors.js";
  * If the project later introduces a per-hospital config, replace this constant.
  */
 const HOSPITAL_TZ = "Asia/Kolkata";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Statuses that occupy a slot. Everything except CANCELLED.
@@ -32,7 +34,7 @@ const SLOT_OCCUPYING_STATUSES: appointment_status[] = [
     "NO_SHOW",
 ];
 
-// ── Domain errors ───────────────────────────────────────────────────────────
+// -- Domain errors -----------------------------------------------------------
 
 export class SlotUnavailableError extends HttpError {
     constructor(message = "That appointment slot is no longer available") {
@@ -46,7 +48,7 @@ export class PatientOverlapError extends HttpError {
     }
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
+// -- Helpers -----------------------------------------------------------------
 
 /**
  * Returns the JS day-of-week (0 = Sunday, 6 = Saturday) for a date string
@@ -132,7 +134,7 @@ const timeToHoursMinutes = (time: Date): { hours: number; minutes: number } => (
     minutes: time.getUTCMinutes(),
 });
 
-// ── FR-APT-2: Slot derivation ──────────────────────────────────────────────
+// -- FR-APT-2: Slot derivation ----------------------------------------------
 
 export interface GetAvailableSlotsInput {
     doctorId: number;
@@ -152,6 +154,7 @@ export interface GetAvailableSlotsInput {
 export async function getAvailableSlots(
     prisma: PrismaClient,
     input: GetAvailableSlotsInput,
+    config: AppointmentConfig = DEFAULT_APPOINTMENT_CONFIG,
 ): Promise<Slot[]> {
     const { doctorId, date } = input;
     const requestedDate = new Date(`${date}T00:00:00.000Z`);
@@ -225,7 +228,11 @@ export async function getAvailableSlots(
 
     // Step 4: Remove slots whose start time has already passed.
     const now = nowInHospitalTz();
-    const futureSlots = candidates.filter((s) => new Date(s.startsAt) > now);
+    const latestBookableTime = new Date(now.getTime() + config.bookingHorizonDays * DAY_MS);
+    const futureSlots = candidates.filter((s) => {
+        const startsAt = new Date(s.startsAt);
+        return startsAt > now && startsAt <= latestBookableTime;
+    });
 
     if (futureSlots.length === 0) {
         return [];
@@ -251,10 +258,11 @@ export async function getAvailableSlots(
     return futureSlots.filter((s) => !occupiedTimes.has(new Date(s.startsAt).getTime()));
 }
 
-// ── FR-APT-3 + FR-APT-4 + FR-APT-10: Atomic booking ───────────────────────
+// -- FR-APT-3 + FR-APT-4 + FR-APT-10: Atomic booking -----------------------
 
 export interface BookAppointmentInput extends BookAppointmentRequest {
     bookedByUserId: number;
+    rescheduledFromId?: number;
 }
 
 export interface BookedAppointment {
@@ -262,6 +270,7 @@ export interface BookedAppointment {
     startsAt: string;
     endsAt: string;
     status: AppointmentStatus;
+    rescheduledFromId: number | null;
 }
 
 /**
@@ -269,12 +278,12 @@ export interface BookedAppointment {
  *
  * Concurrency guarantees:
  *
- *   FR-APT-4 — The partial unique index `uq_active_doctor_appointment` on
+ *   FR-APT-4 � The partial unique index `uq_active_doctor_appointment` on
  *   (doctor_id, starts_at) WHERE status <> 'CANCELLED' is the final authority.
  *   If two concurrent requests race past the application check, the database
  *   rejects the second INSERT with a unique violation (Prisma P2002).
  *
- *   FR-APT-10 — Patient overlap is checked inside a SERIALIZABLE transaction
+ *   FR-APT-10 � Patient overlap is checked inside a SERIALIZABLE transaction
  *   so that two concurrent bookings for the same patient cannot both pass the
  *   overlap query. The serialisation failure is caught and retried up to once.
  *   Combined with the partial unique index on doctor slots, this ensures that
@@ -283,6 +292,7 @@ export interface BookedAppointment {
 export async function bookAppointment(
     prisma: PrismaClient,
     input: BookAppointmentInput,
+    config: AppointmentConfig = DEFAULT_APPOINTMENT_CONFIG,
 ): Promise<BookedAppointment> {
     const { patientId, doctorId, startsAt: startsAtIso, reason, bookedByUserId } = input;
     const startsAt = new Date(startsAtIso);
@@ -355,6 +365,9 @@ export async function bookAppointment(
     if (startsAt <= nowInHospitalTz()) {
         throw new SlotUnavailableError("Cannot book a slot in the past");
     }
+    if (startsAt.getTime() > Date.now() + config.bookingHorizonDays * DAY_MS) {
+        throw new SlotUnavailableError("The requested date is beyond the booking horizon");
+    }
 
     // Check for doctor leave.
     const leave = await prisma.doctor_leave.findFirst({
@@ -379,6 +392,28 @@ export async function bookAppointment(
                 // where two concurrent transactions both pass the overlap SELECT
                 // before either INSERT has committed.
                 await tx.$executeRawUnsafe("SELECT pg_advisory_xact_lock($1)", patientId);
+
+                if (input.rescheduledFromId !== undefined) {
+                    const cancelled = await tx.appointments.updateMany({
+                        where: {
+                            id: input.rescheduledFromId,
+                            patient_id: patientId,
+                            status: "BOOKED",
+                        },
+                        data: {
+                            status: "CANCELLED",
+                            cancelled_at: new Date(),
+                            cancellation_reason: "Rescheduled",
+                        },
+                    });
+                    if (cancelled.count !== 1) {
+                        throw new HttpError(
+                            409,
+                            "APPOINTMENT_NOT_RESCHEDULABLE",
+                            "Only a booked appointment can be rescheduled",
+                        );
+                    }
+                }
 
                 // FR-APT-10: Check for overlapping active appointments for this patient.
                 // Uses half-open interval semantics: [startsAt, endsAt)
@@ -405,12 +440,14 @@ export async function bookAppointment(
                         status: "BOOKED",
                         reason: reason ?? null,
                         booked_by_user_id: bookedByUserId,
+                        rescheduled_from_id: input.rescheduledFromId ?? null,
                     },
                     select: {
                         id: true,
                         starts_at: true,
                         ends_at: true,
                         status: true,
+                        rescheduled_from_id: true,
                     },
                 });
             },
@@ -422,6 +459,7 @@ export async function bookAppointment(
             startsAt: created.starts_at.toISOString(),
             endsAt: created.ends_at.toISOString(),
             status: created.status,
+            rescheduledFromId: created.rescheduled_from_id,
         };
     } catch (error) {
         // FR-APT-4: The partial unique index rejects the second concurrent
@@ -438,4 +476,194 @@ export async function bookAppointment(
 
         throw error;
     }
+}
+
+const NEXT_STATUSES: Partial<Record<appointment_status, appointment_status[]>> = {
+    BOOKED: ["CHECKED_IN", "NO_SHOW"],
+};
+
+export async function transitionAppointment(
+    prisma: PrismaClient,
+    appointmentId: number,
+    status: appointment_status,
+): Promise<{
+    id: number;
+    status: appointment_status;
+    startsAt: string;
+    endsAt: string;
+    rescheduledFromId: number | null;
+}> {
+    return prisma.$transaction(async (tx) => {
+        const current = await tx.appointments.findUnique({
+            where: { id: appointmentId },
+            select: { status: true },
+        });
+        if (current === null) {
+            throw new HttpError(404, "NOT_FOUND", "Appointment not found");
+        }
+        if (!NEXT_STATUSES[current.status]?.includes(status)) {
+            throw new HttpError(
+                409,
+                "INVALID_APPOINTMENT_TRANSITION",
+                "Invalid appointment status transition",
+            );
+        }
+
+        const changed = await tx.appointments.updateMany({
+            where: { id: appointmentId, status: current.status },
+            data: { status },
+        });
+        if (changed.count !== 1) {
+            throw new HttpError(
+                409,
+                "INVALID_APPOINTMENT_TRANSITION",
+                "Appointment status has changed",
+            );
+        }
+
+        const updated = await tx.appointments.findUniqueOrThrow({
+            where: { id: appointmentId },
+            select: {
+                id: true,
+                status: true,
+                starts_at: true,
+                ends_at: true,
+                rescheduled_from_id: true,
+            },
+        });
+        return {
+            id: updated.id,
+            status: updated.status,
+            startsAt: updated.starts_at.toISOString(),
+            endsAt: updated.ends_at.toISOString(),
+            rescheduledFromId: updated.rescheduled_from_id,
+        };
+    });
+}
+
+export async function cancelAppointment(
+    prisma: PrismaClient,
+    input: {
+        appointmentId: number;
+        reason: string;
+        patientId?: number;
+        config?: AppointmentConfig;
+    },
+): Promise<{
+    id: number;
+    status: "CANCELLED";
+    startsAt: string;
+    endsAt: string;
+    rescheduledFromId: number | null;
+}> {
+    const config = input.config ?? DEFAULT_APPOINTMENT_CONFIG;
+    return prisma.$transaction(async (tx) => {
+        const appointment = await tx.appointments.findUnique({
+            where: { id: input.appointmentId },
+            select: {
+                id: true,
+                patient_id: true,
+                starts_at: true,
+                ends_at: true,
+                status: true,
+                rescheduled_from_id: true,
+            },
+        });
+        if (appointment === null) {
+            throw new HttpError(404, "NOT_FOUND", "Appointment not found");
+        }
+        if (input.patientId !== undefined && appointment.patient_id !== input.patientId) {
+            throw new HttpError(404, "NOT_FOUND", "Appointment not found");
+        }
+        const cancellableStatuses: appointment_status[] =
+            input.patientId === undefined
+                ? ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"]
+                : ["BOOKED"];
+        if (!cancellableStatuses.includes(appointment.status)) {
+            throw new HttpError(
+                409,
+                "APPOINTMENT_NOT_CANCELLABLE",
+                "This appointment cannot be cancelled",
+            );
+        }
+        if (
+            input.patientId !== undefined &&
+            Date.now() >
+                appointment.starts_at.getTime() - config.cancellationCutoffHours * 60 * 60 * 1000
+        ) {
+            throw new HttpError(
+                409,
+                "CANCELLATION_CUTOFF_PASSED",
+                "The cancellation cut-off has passed",
+            );
+        }
+
+        const changed = await tx.appointments.updateMany({
+            where: { id: appointment.id, status: appointment.status },
+            data: {
+                status: "CANCELLED",
+                cancelled_at: new Date(),
+                cancellation_reason: input.reason,
+            },
+        });
+        if (changed.count !== 1) {
+            throw new HttpError(
+                409,
+                "APPOINTMENT_NOT_CANCELLABLE",
+                "Appointment status has changed",
+            );
+        }
+        return {
+            id: appointment.id,
+            status: "CANCELLED",
+            startsAt: appointment.starts_at.toISOString(),
+            endsAt: appointment.ends_at.toISOString(),
+            rescheduledFromId: appointment.rescheduled_from_id,
+        };
+    });
+}
+
+export async function rescheduleAppointment(
+    prisma: PrismaClient,
+    input: BookAppointmentInput & { appointmentId: number; enforceCancellationCutoff?: boolean },
+    config: AppointmentConfig = DEFAULT_APPOINTMENT_CONFIG,
+): Promise<BookedAppointment> {
+    const original = await prisma.appointments.findUnique({
+        where: { id: input.appointmentId },
+        select: { id: true, patient_id: true, status: true, reason: true, starts_at: true },
+    });
+    if (original === null) {
+        throw new HttpError(404, "NOT_FOUND", "Appointment not found");
+    }
+    if (original.patient_id !== input.patientId) {
+        throw new HttpError(404, "NOT_FOUND", "Appointment not found");
+    }
+    if (original.status !== "BOOKED") {
+        throw new HttpError(
+            409,
+            "APPOINTMENT_NOT_RESCHEDULABLE",
+            "Only a booked appointment can be rescheduled",
+        );
+    }
+    if (
+        input.enforceCancellationCutoff === true &&
+        Date.now() > original.starts_at.getTime() - config.cancellationCutoffHours * 60 * 60 * 1000
+    ) {
+        throw new HttpError(
+            409,
+            "CANCELLATION_CUTOFF_PASSED",
+            "The cancellation cut-off has passed",
+        );
+    }
+
+    const { appointmentId, ...booking } = input;
+    return bookAppointment(
+        prisma,
+        {
+            ...booking,
+            reason: booking.reason ?? original.reason ?? undefined,
+            rescheduledFromId: appointmentId,
+        },
+        config,
+    );
 }

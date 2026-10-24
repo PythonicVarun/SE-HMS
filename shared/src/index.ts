@@ -172,6 +172,36 @@ export const patientListQuerySchema = z.object({
 
 export type PatientListQuery = z.infer<typeof patientListQuerySchema>;
 
+export const notificationListQuerySchema = z.object({
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;
+
+export const notificationSchema = z.object({
+    id: z.number().int().positive(),
+    type: z.string().min(1),
+    title: z.string().min(1),
+    body: z.string(),
+    read_at: z.iso.datetime().nullable(),
+    created_at: z.iso.datetime(),
+});
+
+export const notificationListResponseSchema = z.object({
+    notifications: z.array(notificationSchema),
+    total: z.number().int().nonnegative(),
+    unread_count: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    page_size: z.number().int().positive(),
+});
+
+export const notificationUnreadCountResponseSchema = z.object({
+    unread_count: z.number().int().nonnegative(),
+});
+
+export type Notification = z.infer<typeof notificationSchema>;
+
 export const patientListResponseSchema = z.object({
     patients: z.array(
         z.object({
@@ -463,9 +493,447 @@ export type UpdateAccountStatusRequest = z.infer<typeof updateAccountStatusSchem
 
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 
+export const invoiceLineItemSchema = z.object({
+    id: z.number().int().positive(),
+    source_type: z.enum(["CONSULTATION", "LAB_TEST", "BED_CHARGE"]),
+    source_id: z.number().int().positive().nullable(),
+    description: z.string().min(1),
+    quantity: z.number().int().positive(),
+    unit_price_minor: z.string().regex(/^\d+$/),
+    amount_minor: z.string().regex(/^\d+$/),
+});
+
+export const invoiceResponseSchema = z.object({
+    id: z.number().int().positive(),
+    number: z.string().min(1),
+    encounter_id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    status: z.enum(["DRAFT", "ISSUED", "PARTIALLY_PAID", "PAID", "CANCELLED"]),
+    subtotal_minor: z.string().regex(/^\d+$/),
+    total_minor: z.string().regex(/^\d+$/),
+    outstanding_minor: z.string().regex(/^\d+$/),
+    line_items: z.array(invoiceLineItemSchema),
+    payments: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            amount_minor: z.string().regex(/^[1-9]\d*$/),
+            method: z.enum(["CASH", "CARD", "UPI"]),
+            reference: z.string().nullable(),
+            received_at: z.string(),
+        }),
+    ),
+});
+
+export type InvoiceResponse = z.infer<typeof invoiceResponseSchema>;
+
+export const postChargeRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+});
+
+export type PostChargeRequest = z.infer<typeof postChargeRequestSchema>;
+
+export const postSourceChargeRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+    source_id: z.number().int().positive(),
+});
+
+export type PostSourceChargeRequest = z.infer<typeof postSourceChargeRequestSchema>;
+
+export const recordPaymentRequestSchema = z.object({
+    amount_minor: z
+        .string()
+        .regex(/^[1-9]\d*$/)
+        .max(19)
+        .refine(
+            (amount) =>
+                /^[1-9]\d*$/.test(amount) &&
+                (amount.length < 19 || amount <= "9223372036854775807"),
+        ),
+    method: z.enum(["CASH", "CARD", "UPI"]),
+    reference: z.string().trim().min(1).max(120),
+});
+
+export type RecordPaymentRequest = z.infer<typeof recordPaymentRequestSchema>;
+
 export const toTitleCase = (str: string): string => {
     return str.replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 };
+
+// ---------------------------------------------------------------------------
+// Consultation, prescription and amendment contracts (HMS-62)
+// ---------------------------------------------------------------------------
+
+// FR-CON-3: prescription item input, validated at the API boundary.
+export const prescriptionItemInputSchema = z.object({
+    drug_name: z.string().trim().min(1, "Enter the drug name").max(200),
+    strength: z.string().trim().min(1, "Enter the strength").max(100),
+    dose: z.string().trim().min(1, "Enter the dose").max(100),
+    frequency: z.string().trim().min(1, "Enter the frequency").max(100),
+    duration_days: z
+        .number()
+        .int()
+        .positive("Duration must be at least one day")
+        .max(365, "Duration cannot exceed 365 days"),
+    instructions: z
+        .string()
+        .trim()
+        .max(500)
+        .optional()
+        .nullable()
+        .transform((v) => (v === undefined || v === null || v.length === 0 ? null : v)),
+    medicine_id: z
+        .number()
+        .int()
+        .positive()
+        .optional()
+        .nullable()
+        .transform((v) => (v === undefined || v === null ? null : v)),
+});
+
+export type PrescriptionItemInput = z.infer<typeof prescriptionItemInputSchema>;
+
+export const createPrescriptionRequestSchema = z.object({
+    items: z
+        .array(prescriptionItemInputSchema)
+        .min(1, "Add at least one prescription item")
+        .max(50),
+});
+
+export type CreatePrescriptionRequest = z.infer<typeof createPrescriptionRequestSchema>;
+
+// Prescription response shapes, reused in detail and history responses.
+const prescriptionItemResponseShape = z.object({
+    id: z.number().int().positive(),
+    drug_name: z.string(),
+    strength: z.string(),
+    dose: z.string(),
+    frequency: z.string(),
+    duration_days: z.number().int(),
+    instructions: z.string().nullable(),
+    medicine_id: z.number().int().positive().nullable(),
+});
+
+export const prescriptionResponseSchema = z.object({
+    id: z.number().int().positive(),
+    consultation_id: z.number().int().positive(),
+    issued_at: z.string(),
+    items: z.array(prescriptionItemResponseShape),
+});
+
+export type PrescriptionResponse = z.infer<typeof prescriptionResponseSchema>;
+
+// FR-CON-6: amendment input.
+export const createAmendmentRequestSchema = z.object({
+    text: z.string().trim().min(1, "Enter the amendment text").max(5000),
+});
+
+export type CreateAmendmentRequest = z.infer<typeof createAmendmentRequestSchema>;
+
+// Amendment response, used both standalone and nested in consultation detail.
+const amendmentResponseShape = z.object({
+    id: z.number().int().positive(),
+    author_name: z.string(),
+    text: z.string(),
+    created_at: z.string(),
+});
+
+export const amendmentResponseSchema = z.object({
+    id: z.number().int().positive(),
+    consultation_id: z.number().int().positive(),
+    author_user_id: z.number().int().positive(),
+    author_name: z.string(),
+    text: z.string(),
+    created_at: z.string(),
+});
+
+export type AmendmentResponse = z.infer<typeof amendmentResponseSchema>;
+
+// Consultation detail, returned when a doctor opens a single consultation.
+export const consultationDetailResponseSchema = z.object({
+    id: z.number().int().positive(),
+    appointment_id: z.number().int().positive(),
+    chief_complaint: z.string(),
+    findings: z.string().nullable(),
+    diagnosis: z.string().nullable(),
+    advice: z.string().nullable(),
+    follow_up_date: z.string().nullable(),
+    completed_at: z.string().nullable(),
+    created_at: z.string(),
+    doctor_name: z.string(),
+    patient_id: z.number().int().positive(),
+    patient_name: z.string(),
+    prescription: prescriptionResponseSchema.nullable(),
+    amendments: z.array(amendmentResponseShape),
+});
+
+export type ConsultationDetailResponse = z.infer<typeof consultationDetailResponseSchema>;
+
+// FR-CON-4: patient clinical history while writing a consultation.
+const historyPrescriptionShape = z
+    .object({
+        id: z.number().int().positive(),
+        issued_at: z.string(),
+        items: z.array(prescriptionItemResponseShape),
+    })
+    .nullable();
+
+const historyConsultationShape = z.object({
+    id: z.number().int().positive(),
+    chief_complaint: z.string(),
+    findings: z.string().nullable(),
+    diagnosis: z.string().nullable(),
+    advice: z.string().nullable(),
+    follow_up_date: z.string().nullable(),
+    completed_at: z.string().nullable(),
+    created_at: z.string(),
+    doctor_name: z.string(),
+    prescription: historyPrescriptionShape,
+    amendments: z.array(amendmentResponseShape),
+});
+
+export const patientClinicalHistoryResponseSchema = z.object({
+    patient: z.object({
+        id: z.number().int().positive(),
+        name: z.string(),
+        allergies: z.string().nullable(),
+        chronic_conditions: z.string().nullable(),
+    }),
+    consultations: z.array(historyConsultationShape),
+});
+
+export type PatientClinicalHistoryResponse = z.infer<typeof patientClinicalHistoryResponseSchema>;
+// ---------------------------------------------------------------------------
+// Lab test catalogue contracts (HMS-64 / FR-LAB-1)
+// ---------------------------------------------------------------------------
+
+const LAB_TEST_CODE_MAX = 50;
+const LAB_TEST_NAME_MAX = 200;
+const LAB_SAMPLE_TYPE_MAX = 100;
+const LAB_REFERENCE_RANGE_MAX = 200;
+
+export const createLabTestRequestSchema = z.object({
+    code: z.string().trim().min(1, "Enter a test code").max(LAB_TEST_CODE_MAX),
+    name: z.string().trim().min(1, "Enter the test name").max(LAB_TEST_NAME_MAX),
+    sample_type: z.string().trim().min(1, "Enter the sample type").max(LAB_SAMPLE_TYPE_MAX),
+    price_minor: z
+        .number()
+        .int("Price must be a whole number (in minor units)")
+        .nonnegative("Price cannot be negative"),
+    reference_range: z.string().trim().max(LAB_REFERENCE_RANGE_MAX).nullable().optional(),
+});
+
+export type CreateLabTestRequest = z.infer<typeof createLabTestRequestSchema>;
+
+export const updateLabTestRequestSchema = z.object({
+    code: z.string().trim().min(1, "Enter a test code").max(LAB_TEST_CODE_MAX).optional(),
+    name: z.string().trim().min(1, "Enter the test name").max(LAB_TEST_NAME_MAX).optional(),
+    sample_type: z
+        .string()
+        .trim()
+        .min(1, "Enter the sample type")
+        .max(LAB_SAMPLE_TYPE_MAX)
+        .optional(),
+    price_minor: z
+        .number()
+        .int("Price must be a whole number (in minor units)")
+        .nonnegative("Price cannot be negative")
+        .optional(),
+    reference_range: z.string().trim().max(LAB_REFERENCE_RANGE_MAX).nullable().optional(),
+});
+
+export type UpdateLabTestRequest = z.infer<typeof updateLabTestRequestSchema>;
+
+export const labTestResponseSchema = z.object({
+    id: z.number().int().positive(),
+    code: z.string(),
+    name: z.string(),
+    sample_type: z.string(),
+    price_minor: z.string().regex(/^\d+$/),
+    reference_range: z.string().nullable(),
+    created_at: z.string(),
+    updated_at: z.string(),
+});
+
+export type LabTestResponse = z.infer<typeof labTestResponseSchema>;
+
+export const labTestListResponseSchema = z.object({
+    tests: z.array(labTestResponseSchema),
+});
+
+export type LabTestListResponse = z.infer<typeof labTestListResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Lab order contracts (HMS-64 / FR-LAB-2)
+// ---------------------------------------------------------------------------
+
+export const createLabOrderRequestSchema = z.object({
+    test_ids: z
+        .array(z.number().int().positive("Each test ID must be a positive integer"))
+        .min(1, "Select at least one test to order")
+        .max(50),
+});
+
+export type CreateLabOrderRequest = z.infer<typeof createLabOrderRequestSchema>;
+
+const labOrderItemResponseShape = z.object({
+    id: z.number().int().positive(),
+    lab_test_id: z.number().int().positive(),
+    test_code: z.string(),
+    test_name: z.string(),
+    reference_range: z.string().nullable(),
+});
+
+export const labOrderResponseSchema = z.object({
+    id: z.number().int().positive(),
+    consultation_id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    ordered_by_doctor_id: z.number().int().positive(),
+    status: z.string(),
+    ordered_at: z.string(),
+    items: z.array(labOrderItemResponseShape),
+});
+
+export type LabOrderResponse = z.infer<typeof labOrderResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Ward and bed contracts (HMS-70 / FR-WRD-1)
+// ---------------------------------------------------------------------------
+
+const WARD_NAME_MAX = 100;
+
+export const bedStatusSchema = z.enum(["AVAILABLE", "OCCUPIED", "MAINTENANCE"]);
+
+export type BedStatus = z.infer<typeof bedStatusSchema>;
+
+export const createWardRequestSchema = z.object({
+    name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX),
+    type: z.string().trim().min(1, "Enter the ward type"),
+    floor: z.number().int("Floor must be a whole number"),
+});
+
+export type CreateWardRequest = z.infer<typeof createWardRequestSchema>;
+
+export const updateWardRequestSchema = z
+    .object({
+        name: z.string().trim().min(1, "Enter the ward name").max(WARD_NAME_MAX).optional(),
+        type: z.string().trim().min(1, "Enter the ward type").optional(),
+        floor: z.number().int("Floor must be a whole number").optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one ward field to update");
+
+export type UpdateWardRequest = z.infer<typeof updateWardRequestSchema>;
+
+export const createBedRequestSchema = z.object({
+    number: z.string().trim().min(1, "Enter the bed number"),
+    status: bedStatusSchema.optional(),
+    daily_charge_minor: z
+        .number()
+        .int("Charge must be a whole number (in minor units)")
+        .nonnegative("Charge cannot be negative")
+        .optional(),
+});
+
+export type CreateBedRequest = z.infer<typeof createBedRequestSchema>;
+
+export const updateBedRequestSchema = z
+    .object({
+        number: z.string().trim().min(1, "Enter the bed number").optional(),
+        status: bedStatusSchema.optional(),
+        daily_charge_minor: z
+            .number()
+            .int("Charge must be a whole number (in minor units)")
+            .nonnegative("Charge cannot be negative")
+            .optional(),
+    })
+    .refine((value) => Object.keys(value).length > 0, "Enter at least one bed field to update");
+
+export type UpdateBedRequest = z.infer<typeof updateBedRequestSchema>;
+
+export const bedResponseSchema = z.object({
+    id: z.number().int().positive(),
+    ward_id: z.number().int().positive(),
+    number: z.string(),
+    status: bedStatusSchema,
+    daily_charge_minor: z.string().regex(/^\d+$/),
+});
+
+export type BedResponse = z.infer<typeof bedResponseSchema>;
+
+export const wardResponseSchema = z.object({
+    id: z.number().int().positive(),
+    name: z.string(),
+    type: z.string(),
+    floor: z.number().int(),
+    beds: z.array(bedResponseSchema).optional(),
+});
+
+export type WardResponse = z.infer<typeof wardResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Admission contracts (HMS-71 / FR-WRD-2, FR-WRD-4)
+// ---------------------------------------------------------------------------
+
+export const createAdmissionRequestSchema = z.object({
+    patient_id: z.number().int().positive(),
+    bed_id: z.number().int().positive(),
+    attending_doctor_id: z.number().int().positive(),
+    admitted_at: z.string().datetime().optional(),
+});
+
+export type CreateAdmissionRequest = z.infer<typeof createAdmissionRequestSchema>;
+
+export const dischargeAdmissionRequestSchema = z.object({
+    encounter_id: z.number().int().positive(),
+    discharge_summary: z.string().trim().min(1).max(5000),
+});
+
+export type DischargeAdmissionRequest = z.infer<typeof dischargeAdmissionRequestSchema>;
+
+export const admissionResponseSchema = z.object({
+    id: z.number().int().positive(),
+    patient_id: z.number().int().positive(),
+    bed_id: z.number().int().positive(),
+    attending_doctor_id: z.number().int().positive(),
+    admitted_at: z.string().datetime(),
+    discharged_at: z.string().datetime().nullable(),
+    discharge_summary: z.string().nullable(),
+});
+
+export type AdmissionResponse = z.infer<typeof admissionResponseSchema>;
+
+export const enterLabResultsRequestSchema = z.object({
+    items: z
+        .array(
+            z.object({
+                id: z.number().int().positive(),
+                value: z.string().trim().min(1).max(500),
+                unit: z.string().trim().min(1).max(50),
+                reference_range: z.string().trim().max(200).nullable().optional(),
+                report_file_url: z
+                    .url()
+                    .regex(/^https?:\/\/[^?#]+\.pdf(?:[?#].*)?$/i, "Report must be a PDF URL")
+                    .nullable()
+                    .optional(),
+            }),
+        )
+        .min(1)
+        .max(50),
+});
+
+export type EnterLabResultsRequest = z.infer<typeof enterLabResultsRequestSchema>;
+
+export const verifiedLabOrderResponseSchema = labOrderResponseSchema.extend({
+    items: z.array(
+        labOrderResponseSchema.shape.items.element.extend({
+            value: z.string(),
+            unit: z.string(),
+            abnormal_flag: z.boolean(),
+            report_file_url: z.string().nullable(),
+        }),
+    ),
+});
+
+export type VerifiedLabOrderResponse = z.infer<typeof verifiedLabOrderResponseSchema>;
 
 // Appointment contracts (HMS-58)
 export {
@@ -473,13 +941,23 @@ export {
     type AppointmentStatus,
     type AvailableSlotsQuery,
     type AvailableSlotsResponse,
+    appointmentMutationResponseSchema,
     appointmentStatusSchema,
+    appointmentTransitionRequestSchema,
     availableSlotsQuerySchema,
     availableSlotsResponseSchema,
     type BookAppointmentRequest,
     type BookAppointmentResponse,
     bookAppointmentRequestSchema,
     bookAppointmentResponseSchema,
+    type CompleteConsultationResponse,
+    type ConsultationRequest,
+    type ConsultationResponse,
+    cancelAppointmentRequestSchema,
+    completeConsultationResponseSchema,
+    consultationRequestSchema,
+    consultationResponseSchema,
+    rescheduleAppointmentRequestSchema,
     type Slot,
     slotSchema,
 } from "./appointments.js";
