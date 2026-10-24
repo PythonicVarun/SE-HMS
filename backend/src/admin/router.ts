@@ -6,6 +6,7 @@ import {
     createDoctorRequestSchema,
     createDoctorResponseSchema,
     createStaffRequestSchema,
+    createStaffResponseSchema,
     updateAccountStatusSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
@@ -262,7 +263,7 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
             }
 
             const existing = await prisma.users.findFirst({
-                where: { email: parsed.data.email },
+                where: { email: { equals: parsed.data.email, mode: "insensitive" } },
             });
 
             if (existing !== null) {
@@ -280,7 +281,7 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                 },
             });
 
-            res.status(201).json({ id: user.id });
+            res.status(201).json(createStaffResponseSchema.parse({ id: user.id }));
         },
     );
 
