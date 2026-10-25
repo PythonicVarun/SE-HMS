@@ -396,6 +396,12 @@ export const createStaffRequestSchema = z.object({
 
 export type CreateStaffRequest = z.infer<typeof createStaffRequestSchema>;
 
+export const createStaffResponseSchema = z.object({
+    id: z.number().int().positive(),
+});
+
+export type CreateStaffResponse = z.infer<typeof createStaffResponseSchema>;
+
 export const createDoctorRequestSchema = z.object({
     user_id: z.number().int().positive(),
     specialisation_id: z.number().int().positive(),
