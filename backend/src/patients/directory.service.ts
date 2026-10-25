@@ -1,4 +1,5 @@
 import type { PatientListQuery, PatientProfileResponse, UserRole } from "@hms/shared";
+import { recordAuditLog } from "../audit/service.js";
 import type { AuthenticatedPrincipal } from "../auth/middleware.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
@@ -144,6 +145,7 @@ export const getPatientProfile = async (
     prisma: PrismaClient,
     principal: AuthenticatedPrincipal,
     identifier: string,
+    ipAddress?: string,
 ): Promise<PatientProfileResponse> => {
     const access = await resolvePatientAccess(prisma, principal);
     const numericId = /^\d+$/.test(identifier) ? Number(identifier) : null;
@@ -258,6 +260,16 @@ export const getPatientProfile = async (
               })
             : Promise.resolve([]),
     ]);
+
+    if (access.clinical) {
+        await recordAuditLog(prisma, {
+            actorUserId: principal.userId,
+            action: "MEDICAL_RECORD_READ",
+            entityType: "patients",
+            entityId: patient.id,
+            ipAddress,
+        });
+    }
 
     return {
         patient: {
