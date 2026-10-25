@@ -16,4 +16,5 @@ export default [
     route("doctors", "routes/doctors.tsx"),
     route("doctors/:doctorId", "routes/doctors.$doctorId.tsx"),
     route("book-appointment", "routes/book-appointment.tsx"),
+    route("notifications", "routes/notifications.tsx"),
 ] satisfies RouteConfig;
