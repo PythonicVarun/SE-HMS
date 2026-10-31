@@ -3,8 +3,7 @@ if (!baseUrl)
     throw new Error("Set HMS_PERF_BASE_URL to the API using the seeded performance database");
 
 const endpoints = (
-    process.env.HMS_PERF_ENDPOINTS ??
-    "/api/public/overview,/api/doctors/directory?page=1&pageSize=20"
+    process.env.HMS_PERF_ENDPOINTS ?? "/public/overview,/doctors/directory?page=1&pageSize=20"
 )
     .split(",")
     .map((path) => path.trim())

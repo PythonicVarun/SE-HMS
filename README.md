@@ -97,7 +97,7 @@ doctor and user for booking rows, then seed and benchmark the API connected to t
 HMS_PERF_DATABASE_URL='postgresql://…/hms_perf' HMS_PERF_DOCTOR_ID=1 HMS_PERF_BOOKED_BY_USER_ID=1 \
   bun run --filter backend perf:seed
 HMS_PERF_BASE_URL=http://localhost:4000 \
-  HMS_PERF_ENDPOINTS='/api/public/overview,/api/doctors/directory?page=1&pageSize=20' \
+  HMS_PERF_ENDPOINTS='/public/overview,/doctors/directory?page=1&pageSize=20' \
   bun run --filter backend perf:benchmark
 ```
 
