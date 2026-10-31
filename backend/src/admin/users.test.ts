@@ -40,6 +40,7 @@ describe("admin user role management", () => {
         id: 21,
         role: data.role,
     }));
+    const createAdmin = mock(async () => ({}));
     const transaction = async <T>(
         callback: (tx: Record<string, unknown>) => Promise<T>,
     ): Promise<T> =>
@@ -58,7 +59,7 @@ describe("admin user role management", () => {
                 findUnique: async () => null,
                 create: async () => ({ id: 31 }),
             },
-            admins: { create: async () => ({}) },
+            admins: { create: createAdmin },
             audit_logs: { create: async () => ({}) },
         });
 
@@ -136,5 +137,38 @@ describe("admin user role management", () => {
 
         expect(response.status).toBe(200);
         expect(await response.json()).toEqual({ id: 21, role: "DOCTOR" });
+    });
+
+    test("creates an admin profile when promoting a patient to Admin", async () => {
+        const response = await request("/admin/users/21/role", {
+            method: "PATCH",
+            body: JSON.stringify({ role: "ADMIN" }),
+        });
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ id: 21, role: "ADMIN" });
+        expect(createAdmin).toHaveBeenCalledWith({
+            data: {
+                user_id: 21,
+                employee_id: "ADM-21",
+                designation: "Administrator",
+            },
+        });
+    });
+
+    test("blocks non-admin role updates", async () => {
+        const response = await fetch(`${baseUrl}/admin/users/21/role`, {
+            method: "PATCH",
+            headers: {
+                Authorization: `Bearer ${signAccessToken(
+                    { userId: 8, role: "RECEPTIONIST" },
+                    config,
+                )}`,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ role: "ADMIN" }),
+        });
+
+        expect(response.status).toBe(403);
     });
 });
