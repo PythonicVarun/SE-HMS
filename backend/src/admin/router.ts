@@ -292,7 +292,7 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
             const parsed = updateAccountStatusSchema.safeParse(req.body);
             const id = Number(req.params.id);
 
-            if (!parsed.success || Number.isNaN(id)) {
+            if (!parsed.success || !Number.isSafeInteger(id) || id < 1) {
                 throw new HttpError(400, "VALIDATION_FAILED", "Invalid request");
             }
 
