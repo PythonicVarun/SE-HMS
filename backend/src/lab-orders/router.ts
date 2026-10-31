@@ -44,6 +44,7 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
                 res.locals.authenticatedUser.userId,
                 parseId(req.params.consultationId),
                 input.data,
+                req.ip,
             );
             res.status(201).json(labOrderResponseSchema.parse(order));
         },
@@ -66,7 +67,12 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
         "/:id/collect",
         requirePermission("lab_results", "write"),
         async (req: Request, res: Response): Promise<void> => {
-            await collectLabSample(prisma, parseId(req.params.id));
+            await collectLabSample(
+                prisma,
+                parseId(req.params.id),
+                res.locals.authenticatedUser.userId,
+                req.ip,
+            );
             res.sendStatus(204);
         },
     );
@@ -78,7 +84,13 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
             const input = enterLabResultsRequestSchema.safeParse(req.body);
             if (!input.success)
                 throw new HttpError(400, "VALIDATION_FAILED", "Check the lab results you entered");
-            await enterLabResults(prisma, parseId(req.params.id), input.data);
+            await enterLabResults(
+                prisma,
+                parseId(req.params.id),
+                input.data,
+                res.locals.authenticatedUser.userId,
+                req.ip,
+            );
             res.sendStatus(204);
         },
     );
@@ -92,6 +104,7 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
                 authConfig,
                 parseId(req.params.id),
                 res.locals.authenticatedUser.userId,
+                req.ip,
             );
             res.sendStatus(204);
         },

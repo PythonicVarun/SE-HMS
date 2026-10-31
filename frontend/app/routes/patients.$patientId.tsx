@@ -1,17 +1,19 @@
 import type {
     AdminUserListResponse,
     PatientProfileResponse,
+    RecordPaymentRequest,
     UpdateUserRoleRequest,
     UserRole,
 } from "@hms/shared";
 import { toTitleCase } from "@hms/shared";
-import { type JSX, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { fetchAdminDoctors } from "../lib/admin-doctors";
 import { AdminUserApiError, fetchAdminUsers, updateAdminUserRole } from "../lib/admin-users";
 import { getSession, roleLabels } from "../lib/auth";
+import { BillingApiError, recordInvoicePayment } from "../lib/billing";
 import { formatDate, formatDateTime, formatMinorCurrencyString } from "../lib/format";
 import { fetchPatientProfile } from "../lib/patients";
 import type { Route } from "./+types/patients.$patientId";
@@ -35,6 +37,13 @@ function Section({ title, children }: SectionProps): JSX.Element {
 }
 
 const displayValue = (value: string | null | undefined): string => value ?? "Not recorded";
+
+const outstandingMinor = (totalMinor: string, payments: { amount_minor: string }[]): string => {
+    const outstanding =
+        BigInt(totalMinor) -
+        payments.reduce((paid, payment) => paid + BigInt(payment.amount_minor), 0n);
+    return (outstanding > 0n ? outstanding : 0n).toString();
+};
 
 export default function PatientProfile(): JSX.Element {
     const navigate = useNavigate();
@@ -62,6 +71,12 @@ export default function PatientProfile(): JSX.Element {
         consultation_fee_minor: 0,
         bio: "",
     });
+    const [paymentInvoiceId, setPaymentInvoiceId] = useState<number | null>(null);
+    const [paymentAmount, setPaymentAmount] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState<RecordPaymentRequest["method"]>("CASH");
+    const [paymentReference, setPaymentReference] = useState("");
+    const [paymentLoading, setPaymentLoading] = useState(false);
+    const [paymentError, setPaymentError] = useState<string | null>(null);
 
     useEffect(() => {
         const session = getSession();
@@ -71,6 +86,9 @@ export default function PatientProfile(): JSX.Element {
             setSessionRole(session.role);
         }
     }, [navigate]);
+
+    const canRecordPayment =
+        sessionRole === "RECEPTIONIST" || sessionRole === "ADMIN" || sessionRole === "SUPER_ADMIN";
 
     useEffect(() => {
         if (patientId === undefined || getSession() === null) {
@@ -201,6 +219,63 @@ export default function PatientProfile(): JSX.Element {
             );
         } finally {
             setRoleLoading(false);
+        }
+    };
+
+    const submitPayment = async (invoiceId: number): Promise<void> => {
+        const amount = Number(paymentAmount);
+        if (!Number.isSafeInteger(amount) || amount <= 0) {
+            setPaymentError("Enter a whole amount in paise.");
+            return;
+        }
+        if (paymentReference.trim().length === 0) {
+            setPaymentError("Enter a payment reference.");
+            return;
+        }
+
+        setPaymentLoading(true);
+        setPaymentError(null);
+        try {
+            const updated = await recordInvoicePayment(invoiceId, {
+                amount_minor: String(amount),
+                method: paymentMethod,
+                reference: paymentReference.trim(),
+            });
+            setProfile((current) => {
+                if (current === null) {
+                    return current;
+                }
+                return {
+                    ...current,
+                    invoices: current.invoices.map((invoice) =>
+                        invoice.id === updated.id
+                            ? {
+                                  ...invoice,
+                                  status: updated.status,
+                                  total_minor: updated.total_minor,
+                                  payments: updated.payments.map((payment) => ({
+                                      amount_minor: payment.amount_minor,
+                                      method: payment.method,
+                                      received_at: payment.received_at,
+                                  })),
+                              }
+                            : invoice,
+                    ),
+                };
+            });
+            setPaymentInvoiceId(null);
+            setPaymentAmount("");
+            setPaymentReference("");
+        } catch (caught: unknown) {
+            setPaymentError(
+                caught instanceof BillingApiError
+                    ? caught.message
+                    : caught instanceof Error
+                      ? caught.message
+                      : "Unable to record the payment.",
+            );
+        } finally {
+            setPaymentLoading(false);
         }
     };
 
@@ -550,6 +625,14 @@ export default function PatientProfile(): JSX.Element {
                                                     <h3 className="mt-1 text-sm font-semibold text-fg">
                                                         {consultation.chief_complaint}
                                                     </h3>
+                                                    {consultation.prescription_id && (
+                                                        <Link
+                                                            to={`/consultations/${consultation.id}`}
+                                                            className="mt-2 inline-flex text-sm font-medium text-primary-soft-fg hover:underline"
+                                                        >
+                                                            View / print prescription
+                                                        </Link>
+                                                    )}
                                                     <dl className="mt-3 grid gap-3 sm:grid-cols-2">
                                                         <div>
                                                             <dt className="text-xs font-medium text-fg-subtle">
@@ -678,44 +761,183 @@ export default function PatientProfile(): JSX.Element {
                                                     <th className="px-4 py-3">Issued</th>
                                                     <th className="px-4 py-3">Status</th>
                                                     <th className="px-4 py-3 text-right">Total</th>
+                                                    <th className="px-4 py-3 text-right">
+                                                        Outstanding
+                                                    </th>
                                                     <th className="px-4 py-3">Payments</th>
+                                                    {canRecordPayment && (
+                                                        <th className="px-4 py-3">Actions</th>
+                                                    )}
                                                 </tr>
                                             </thead>
                                             <tbody>
                                                 {profile.invoices.map((invoice) => (
-                                                    <tr
-                                                        key={invoice.id}
-                                                        className="border-t border-line"
-                                                    >
-                                                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
-                                                            {invoice.number}
-                                                        </td>
-                                                        <td className="whitespace-nowrap px-4 py-3">
-                                                            {invoice.issued_at
-                                                                ? formatDate(invoice.issued_at)
-                                                                : "Not issued"}
-                                                        </td>
-                                                        <td className="px-4 py-3">
-                                                            {invoice.status
-                                                                .toLowerCase()
-                                                                .replaceAll("_", " ")}
-                                                        </td>
-                                                        <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
-                                                            {formatMinorCurrencyString(
-                                                                invoice.total_minor,
+                                                    <Fragment key={invoice.id}>
+                                                        <tr className="border-t border-line">
+                                                            <td className="whitespace-nowrap px-4 py-3 font-mono text-xs">
+                                                                {invoice.number}
+                                                            </td>
+                                                            <td className="whitespace-nowrap px-4 py-3">
+                                                                {invoice.issued_at
+                                                                    ? formatDate(invoice.issued_at)
+                                                                    : "Not issued"}
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                {invoice.status
+                                                                    .toLowerCase()
+                                                                    .replaceAll("_", " ")}
+                                                            </td>
+                                                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                                                                {formatMinorCurrencyString(
+                                                                    invoice.total_minor,
+                                                                )}
+                                                            </td>
+                                                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                                                                {formatMinorCurrencyString(
+                                                                    outstandingMinor(
+                                                                        invoice.total_minor,
+                                                                        invoice.payments,
+                                                                    ),
+                                                                )}
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                {invoice.payments.length === 0
+                                                                    ? "No payments"
+                                                                    : invoice.payments
+                                                                          .map(
+                                                                              (payment) =>
+                                                                                  `${formatMinorCurrencyString(payment.amount_minor)} · ${payment.method.toLowerCase().replaceAll("_", " ")} · ${formatDate(payment.received_at)}`,
+                                                                          )
+                                                                          .join("; ")}
+                                                            </td>
+                                                            {canRecordPayment && (
+                                                                <td className="px-4 py-3">
+                                                                    <button
+                                                                        type="button"
+                                                                        className="font-medium text-primary hover:text-primary-hover disabled:opacity-60"
+                                                                        disabled={
+                                                                            paymentLoading ||
+                                                                            invoice.status ===
+                                                                                "PAID" ||
+                                                                            invoice.status ===
+                                                                                "CANCELLED"
+                                                                        }
+                                                                        onClick={() => {
+                                                                            setPaymentInvoiceId(
+                                                                                invoice.id,
+                                                                            );
+                                                                            setPaymentError(null);
+                                                                        }}
+                                                                    >
+                                                                        Record payment
+                                                                    </button>
+                                                                </td>
                                                             )}
-                                                        </td>
-                                                        <td className="px-4 py-3">
-                                                            {invoice.payments.length === 0
-                                                                ? "No payments"
-                                                                : invoice.payments
-                                                                      .map(
-                                                                          (payment) =>
-                                                                              `${formatMinorCurrencyString(payment.amount_minor)} · ${payment.method.toLowerCase().replaceAll("_", " ")} · ${formatDate(payment.received_at)}`,
-                                                                      )
-                                                                      .join("; ")}
-                                                        </td>
-                                                    </tr>
+                                                        </tr>
+                                                        {paymentInvoiceId === invoice.id && (
+                                                            <tr className="border-t border-line bg-surface-sunken">
+                                                                <td
+                                                                    colSpan={
+                                                                        canRecordPayment ? 7 : 6
+                                                                    }
+                                                                    className="px-4 py-4"
+                                                                >
+                                                                    <div className="grid gap-3 sm:grid-cols-4">
+                                                                        <label className="text-sm text-fg-muted">
+                                                                            Amount (paise)
+                                                                            <input
+                                                                                className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                                                inputMode="numeric"
+                                                                                value={
+                                                                                    paymentAmount
+                                                                                }
+                                                                                onChange={(event) =>
+                                                                                    setPaymentAmount(
+                                                                                        event.target
+                                                                                            .value,
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
+                                                                        <label className="text-sm text-fg-muted">
+                                                                            Method
+                                                                            <select
+                                                                                className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                                                value={
+                                                                                    paymentMethod
+                                                                                }
+                                                                                onChange={(event) =>
+                                                                                    setPaymentMethod(
+                                                                                        event.target
+                                                                                            .value as RecordPaymentRequest["method"],
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                <option value="CASH">
+                                                                                    Cash
+                                                                                </option>
+                                                                                <option value="CARD">
+                                                                                    Card
+                                                                                </option>
+                                                                                <option value="UPI">
+                                                                                    UPI
+                                                                                </option>
+                                                                            </select>
+                                                                        </label>
+                                                                        <label className="text-sm text-fg-muted">
+                                                                            Reference
+                                                                            <input
+                                                                                className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                                                value={
+                                                                                    paymentReference
+                                                                                }
+                                                                                onChange={(event) =>
+                                                                                    setPaymentReference(
+                                                                                        event.target
+                                                                                            .value,
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </label>
+                                                                        <div className="flex items-end gap-2">
+                                                                            <button
+                                                                                type="button"
+                                                                                className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg disabled:opacity-60"
+                                                                                disabled={
+                                                                                    paymentLoading
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    void submitPayment(
+                                                                                        invoice.id,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                {paymentLoading
+                                                                                    ? "Saving..."
+                                                                                    : "Save payment"}
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                className="rounded-lg border border-line px-3 py-2 text-sm text-fg"
+                                                                                onClick={() =>
+                                                                                    setPaymentInvoiceId(
+                                                                                        null,
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                Cancel
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
+                                                                    {paymentError !== null && (
+                                                                        <p className="mt-2 text-sm text-danger-soft-fg">
+                                                                            {paymentError}
+                                                                        </p>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </Fragment>
                                                 ))}
                                             </tbody>
                                         </table>

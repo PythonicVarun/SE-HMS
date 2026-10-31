@@ -19,4 +19,5 @@ export default [
     route("book-appointment", "routes/book-appointment.tsx"),
     route("wards", "routes/wards.tsx"),
     route("notifications", "routes/notifications.tsx"),
+    route("consultations/:consultationId?", "routes/consultations.tsx"),
 ] satisfies RouteConfig;

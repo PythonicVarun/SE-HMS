@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { type DirectoryDoctor, departmentOptions, fetchDoctor, fetchDoctors } from "../lib/doctors";
+import { bookAppointment, fetchAvailableAppointmentSlots } from "../lib/appointments";
+import { getSession } from "../lib/auth";
+import { type DirectoryDoctor, fetchDoctor, fetchDoctors } from "../lib/doctors";
 import { formatMinorCurrencyString, initials } from "../lib/format";
+import { fetchCurrentPatientProfile } from "../lib/patients";
 import { upcomingSlots } from "../lib/scheduling";
 import type { Route } from "./+types/book-appointment";
 
@@ -38,6 +41,14 @@ const stepLabels: Record<Step, string> = {
     4: "Confirm",
 };
 
+const formatHospitalTime = (value: string): string =>
+    new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    }).format(new Date(value));
+
 function Stepper({ step }: { step: Step }) {
     return (
         <ol className="flex items-center gap-2" aria-label="Booking progress">
@@ -70,77 +81,192 @@ function Stepper({ step }: { step: Step }) {
 export default function BookAppointment() {
     const [searchParams] = useSearchParams();
     const preselectedDoctorId = searchParams.get("doctor");
-    const [directory, setDirectory] = useState<Awaited<ReturnType<typeof fetchDoctors>> | null>(
-        null,
-    );
-    const [doctorDetails, setDoctorDetails] = useState<Awaited<
+    const [step, setStep] = useState<Step>(1);
+    const [doctors, setDoctors] = useState<DirectoryDoctor[]>([]);
+    const [specialisations, setSpecialisations] = useState<
+        Awaited<ReturnType<typeof fetchDoctors>>["specialisations"]
+    >([]);
+    const [selectedDoctor, setSelectedDoctor] = useState<DirectoryDoctor | null>(null);
+    const [doctorDetail, setDoctorDetail] = useState<Awaited<
         ReturnType<typeof fetchDoctor>
     > | null>(null);
-    const preselectedDoctor = directory?.doctors.find(
-        (doctor) => String(doctor.id) === preselectedDoctorId && doctor.status === "ACTIVE",
-    );
-
-    useEffect(() => {
-        void fetchDoctors(new URLSearchParams({ page: "1", pageSize: "100" })).then(setDirectory);
-    }, []);
-
-    useEffect(() => {
-        if (preselectedDoctorId !== null) {
-            void fetchDoctor(preselectedDoctorId).then(setDoctorDetails);
-        }
-    }, [preselectedDoctorId]);
-
-    const [step, setStep] = useState<Step>(preselectedDoctor ? 2 : 1);
-    const [departmentId, setDepartmentId] = useState<number | null>(
-        preselectedDoctor?.department_id ?? null,
-    );
-    const [specialisationId, setSpecialisationId] = useState<number | null>(
-        preselectedDoctor?.specialisation_id ?? null,
-    );
-    const [doctor, setDoctor] = useState<DirectoryDoctor | null>(preselectedDoctor ?? null);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [bookingError, setBookingError] = useState<string | null>(null);
+    const [slotError, setSlotError] = useState<string | null>(null);
+    const [availableSlotTimes, setAvailableSlotTimes] = useState<string[]>([]);
+    const [loadingSlots, setLoadingSlots] = useState(false);
+    const [booking, setBooking] = useState(false);
+    const [appointmentId, setAppointmentId] = useState<number | null>(null);
+    const [departmentId, setDepartmentId] = useState<number | null>(null);
+    const [specialisationId, setSpecialisationId] = useState<number | null>(null);
     const [isoDate, setIsoDate] = useState<string | null>(null);
     const [time, setTime] = useState<string | null>(null);
     const [reason, setReason] = useState("");
 
-    const specialisationsInDepartment = useMemo(
+    useEffect(() => {
+        let active = true;
+        void fetchDoctors(new URLSearchParams({ page: "1", pageSize: "100" }))
+            .then((result) => {
+                if (!active) return;
+                setDoctors(result.doctors);
+                setSpecialisations(result.specialisations);
+                const preselected = result.doctors.find(
+                    (candidate) =>
+                        String(candidate.id) === preselectedDoctorId &&
+                        candidate.status === "ACTIVE",
+                );
+                if (preselected) {
+                    setSelectedDoctor(preselected);
+                    setDepartmentId(preselected.department_id);
+                    setSpecialisationId(preselected.specialisation_id);
+                    setStep(2);
+                }
+            })
+            .catch((caught: unknown) => {
+                if (active) {
+                    setLoadError(
+                        caught instanceof Error
+                            ? caught.message
+                            : "Unable to load doctors for booking.",
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [preselectedDoctorId]);
+
+    useEffect(() => {
+        if (selectedDoctor === null) {
+            setDoctorDetail(null);
+            return;
+        }
+        let active = true;
+        setDoctorDetail(null);
+        void fetchDoctor(String(selectedDoctor.id))
+            .then((result) => {
+                if (active) setDoctorDetail(result);
+            })
+            .catch((caught: unknown) => {
+                if (active) {
+                    setLoadError(
+                        caught instanceof Error
+                            ? caught.message
+                            : "Unable to load this doctor's schedule.",
+                    );
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [selectedDoctor]);
+
+    const departments = useMemo(
         () =>
-            (directory?.specialisations ?? []).filter(
-                (specialisation) => specialisation.department_id === departmentId,
-            ),
-        [directory?.specialisations, departmentId],
+            Array.from(
+                new Map(
+                    specialisations.map((specialisation) => [
+                        specialisation.department_id,
+                        { id: specialisation.department_id, name: specialisation.department },
+                    ]),
+                ).values(),
+            ).sort((left, right) => left.name.localeCompare(right.name)),
+        [specialisations],
+    );
+
+    const specialisationsInDepartment = specialisations.filter(
+        (specialisation) => specialisation.department_id === departmentId,
     );
 
     const availableDoctors = useMemo(
         () =>
-            (directory?.doctors ?? []).filter(
+            doctors.filter(
                 (candidate) =>
                     candidate.status === "ACTIVE" &&
-                    (specialisationId ? candidate.specialisation_id === specialisationId : true),
+                    candidate.department_id === departmentId &&
+                    (specialisationId === null || candidate.specialisation_id === specialisationId),
             ),
-        [directory?.doctors, specialisationId],
+        [departmentId, doctors, specialisationId],
     );
-    const departments = departmentOptions(directory?.specialisations ?? []);
 
     const days = useMemo(() => {
-        if (!doctor) {
+        if (doctorDetail === null) {
             return [];
         }
-        if (doctorDetails === null) {
-            return [];
-        }
-        return upcomingSlots(
-            doctorDetails.availability,
-            doctorDetails.leave.find(
-                (leave) =>
-                    leave.start_date <= new Date().toISOString().slice(0, 10) &&
-                    leave.end_date >= new Date().toISOString().slice(0, 10),
-            ),
-        );
-    }, [doctor, doctorDetails]);
+        return upcomingSlots(doctorDetail.availability, doctorDetail.leave);
+    }, [doctorDetail]);
 
     const selectedDay = days.find((day) => day.isoDate === isoDate) ?? days[0] ?? null;
+    const selectedDoctorId = selectedDoctor?.id ?? null;
+    const selectedDate = selectedDay?.isoDate ?? null;
 
-    const canConfirm = Boolean(doctor && selectedDay && time && reason.trim().length >= 5);
+    useEffect(() => {
+        if (selectedDoctorId === null || selectedDate === null) {
+            setAvailableSlotTimes([]);
+            return;
+        }
+        let active = true;
+        setLoadingSlots(true);
+        setSlotError(null);
+        setAvailableSlotTimes([]);
+        void fetchAvailableAppointmentSlots(selectedDoctorId, selectedDate)
+            .then((result) => {
+                if (active) {
+                    setAvailableSlotTimes(
+                        result.slots.map((slot) => formatHospitalTime(slot.startsAt)),
+                    );
+                }
+            })
+            .catch((caught: unknown) => {
+                if (active) {
+                    setSlotError(
+                        caught instanceof Error
+                            ? caught.message
+                            : "Unable to load available appointment times.",
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) setLoadingSlots(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [selectedDate, selectedDoctorId]);
+
+    const canConfirm = Boolean(selectedDoctor && selectedDay && time && reason.trim().length >= 5);
+
+    const submitBooking = async (): Promise<void> => {
+        setBookingError(null);
+        if (getSession()?.role !== "PATIENT") {
+            setBookingError("Sign in with a patient account to book this appointment.");
+            return;
+        }
+        if (selectedDoctor === null || selectedDay === null || time === null) return;
+
+        setBooking(true);
+        try {
+            const { patient } = await fetchCurrentPatientProfile();
+            const startsAt = new Date(`${selectedDay.isoDate}T${time}:00+05:30`).toISOString();
+            const appointment = await bookAppointment({
+                patientId: patient.id,
+                doctorId: selectedDoctor.id,
+                startsAt,
+                reason: reason.trim(),
+            });
+            setAppointmentId(appointment.id);
+        } catch (caught) {
+            setBookingError(
+                caught instanceof Error ? caught.message : "Unable to book this appointment.",
+            );
+        } finally {
+            setBooking(false);
+        }
+    };
 
     return (
         <div className="min-h-screen bg-canvas text-fg">
@@ -164,28 +290,52 @@ export default function BookAppointment() {
                 {step === 1 && (
                     <section className="mt-8 rounded-xl border border-line bg-surface p-5 shadow-xs sm:p-6">
                         <h2 className="text-sm font-semibold text-fg">Choose a department</h2>
-                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                            {departments.map((department) => (
-                                <button
-                                    type="button"
-                                    key={department.id}
-                                    onClick={() => {
-                                        setDepartmentId(department.id);
-                                        setSpecialisationId(null);
-                                    }}
-                                    className={`rounded-lg border p-4 text-left transition-colors ${
-                                        departmentId === department.id
-                                            ? "border-primary-line bg-primary-soft"
-                                            : "border-line-strong bg-surface hover:bg-surface-hover"
-                                    }`}
-                                >
-                                    <p className="text-sm font-medium text-fg">{department.name}</p>
-                                    <p className="mt-1 text-xs text-fg-muted">
-                                        Browse available doctors in this department.
-                                    </p>
-                                </button>
-                            ))}
-                        </div>
+                        {loading ? (
+                            <p className="mt-4 text-sm text-fg-muted" role="status">
+                                Loading departments and doctors…
+                            </p>
+                        ) : loadError !== null ? (
+                            <p className="mt-4 text-sm text-danger-soft-fg" role="alert">
+                                {loadError}
+                            </p>
+                        ) : departments.length === 0 ? (
+                            <p className="mt-4 text-sm text-fg-muted">
+                                No departments with active doctors are available for booking.
+                            </p>
+                        ) : (
+                            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                                {departments.map((department) => (
+                                    <button
+                                        type="button"
+                                        key={department.id}
+                                        onClick={() => {
+                                            setDepartmentId(department.id);
+                                            setSpecialisationId(null);
+                                            setSelectedDoctor(null);
+                                        }}
+                                        className={`rounded-lg border p-4 text-left transition-colors ${
+                                            departmentId === department.id
+                                                ? "border-primary-line bg-primary-soft"
+                                                : "border-line-strong bg-surface hover:bg-surface-hover"
+                                        }`}
+                                    >
+                                        <p className="text-sm font-medium text-fg">
+                                            {department.name}
+                                        </p>
+                                        <p className="mt-1 text-xs text-fg-muted">
+                                            {
+                                                specialisations.filter(
+                                                    (specialisation) =>
+                                                        specialisation.department_id ===
+                                                        department.id,
+                                                ).length
+                                            }{" "}
+                                            specialisations
+                                        </p>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
 
                         {departmentId !== null && (
                             <div className="mt-6 space-y-1.5">
@@ -231,7 +381,15 @@ export default function BookAppointment() {
                 {step === 2 && (
                     <section className="mt-8 rounded-xl border border-line bg-surface p-5 shadow-xs sm:p-6">
                         <h2 className="text-sm font-semibold text-fg">Choose a doctor</h2>
-                        {availableDoctors.length === 0 ? (
+                        {loadError !== null ? (
+                            <p className="mt-4 text-sm text-danger-soft-fg" role="alert">
+                                {loadError}
+                            </p>
+                        ) : loading ? (
+                            <p className="mt-4 text-sm text-fg-muted" role="status">
+                                Loading doctors…
+                            </p>
+                        ) : availableDoctors.length === 0 ? (
                             <p className="mt-4 text-sm text-fg-muted">
                                 No doctors are currently accepting patients in this specialisation.
                                 Try another department.
@@ -243,13 +401,12 @@ export default function BookAppointment() {
                                         type="button"
                                         key={candidate.id}
                                         onClick={() => {
-                                            setDoctor(candidate);
-                                            void fetchDoctor(String(candidate.id)).then(
-                                                setDoctorDetails,
-                                            );
+                                            setSelectedDoctor(candidate);
+                                            setIsoDate(null);
+                                            setTime(null);
                                         }}
                                         className={`flex w-full items-center justify-between gap-4 rounded-lg border p-4 text-left transition-colors ${
-                                            doctor?.id === candidate.id
+                                            selectedDoctor?.id === candidate.id
                                                 ? "border-primary-line bg-primary-soft"
                                                 : "border-line-strong bg-surface hover:bg-surface-hover"
                                         }`}
@@ -287,7 +444,7 @@ export default function BookAppointment() {
                             </button>
                             <button
                                 type="button"
-                                disabled={!doctor}
+                                disabled={!selectedDoctor}
                                 onClick={() => setStep(3)}
                                 className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-50"
                             >
@@ -297,13 +454,21 @@ export default function BookAppointment() {
                     </section>
                 )}
 
-                {step === 3 && doctor && (
+                {step === 3 && selectedDoctor && (
                     <section className="mt-8 rounded-xl border border-line bg-surface p-5 shadow-xs sm:p-6">
                         <h2 className="text-sm font-semibold text-fg">
-                            Choose a date and time with {doctor.name}
+                            Choose a date and time with {selectedDoctor.name}
                         </h2>
 
-                        {days.length === 0 ? (
+                        {loadError !== null ? (
+                            <p className="mt-4 text-sm text-danger-soft-fg" role="alert">
+                                {loadError}
+                            </p>
+                        ) : doctorDetail === null ? (
+                            <p className="mt-4 text-sm text-fg-muted" role="status">
+                                Loading this doctor's schedule…
+                            </p>
+                        ) : days.length === 0 ? (
                             <p className="mt-4 text-sm text-fg-muted">
                                 No upcoming slots on file for this doctor right now.
                             </p>
@@ -333,7 +498,7 @@ export default function BookAppointment() {
 
                                 {selectedDay && (
                                     <div className="mt-4 flex flex-wrap gap-2">
-                                        {selectedDay.slots.map((slot) => (
+                                        {availableSlotTimes.map((slot) => (
                                             <button
                                                 type="button"
                                                 key={slot}
@@ -347,6 +512,23 @@ export default function BookAppointment() {
                                                 {slot}
                                             </button>
                                         ))}
+                                        {loadingSlots && (
+                                            <p className="text-sm text-fg-muted" role="status">
+                                                Checking available times…
+                                            </p>
+                                        )}
+                                        {slotError !== null && (
+                                            <p className="text-sm text-danger-soft-fg" role="alert">
+                                                {slotError}
+                                            </p>
+                                        )}
+                                        {!loadingSlots &&
+                                            slotError === null &&
+                                            availableSlotTimes.length === 0 && (
+                                                <p className="text-sm text-fg-muted">
+                                                    No appointment times are available on this date.
+                                                </p>
+                                            )}
                                     </div>
                                 )}
                             </>
@@ -385,32 +567,26 @@ export default function BookAppointment() {
                     </section>
                 )}
 
-                {step === 4 && doctor && selectedDay && time && (
+                {step === 4 && selectedDoctor && selectedDay && time && (
                     <section className="mt-8 rounded-xl border border-line bg-surface p-5 shadow-xs sm:p-6">
-                        <div className="flex gap-3 rounded-xl border border-success-line bg-success-soft p-4 text-sm text-success-soft-fg">
-                            <svg
-                                className="mt-0.5 size-4.5 shrink-0"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.75"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
+                        {appointmentId !== null ? (
+                            <p
+                                className="rounded-xl border border-success-line bg-success-soft p-4 text-sm text-success-soft-fg"
+                                role="status"
                             >
-                                <circle cx="12" cy="12" r="9" />
-                                <path d="m8.5 12.5 2.5 2.5 4.5-5" />
-                            </svg>
-                            <p>
-                                This is a preview of your booking. The scheduling API isn't
-                                connected yet, so nothing has actually been reserved.
+                                Appointment #{appointmentId} is booked.
                             </p>
-                        </div>
+                        ) : (
+                            <p className="rounded-xl border border-primary-line bg-primary-soft p-4 text-sm text-primary-soft-fg">
+                                Review these details before booking. The appointment is reserved
+                                after you confirm.
+                            </p>
+                        )}
 
                         <dl className="mt-6 space-y-3 text-sm">
                             <div className="flex justify-between border-b border-line pb-3">
                                 <dt className="text-fg-muted">Doctor</dt>
-                                <dd className="font-medium text-fg">{doctor.name}</dd>
+                                <dd className="font-medium text-fg">{selectedDoctor.name}</dd>
                             </div>
                             <div className="flex justify-between border-b border-line pb-3">
                                 <dt className="text-fg-muted">Date and time</dt>
@@ -421,7 +597,9 @@ export default function BookAppointment() {
                             <div className="flex justify-between border-b border-line pb-3">
                                 <dt className="text-fg-muted">Consultation fee</dt>
                                 <dd className="tabular-nums text-fg">
-                                    {formatMinorCurrencyString(doctor.consultation_fee_minor)}
+                                    {formatMinorCurrencyString(
+                                        selectedDoctor.consultation_fee_minor,
+                                    )}
                                 </dd>
                             </div>
                             <div className="flex justify-between gap-4">
@@ -429,6 +607,23 @@ export default function BookAppointment() {
                                 <dd className="text-right text-fg">{reason}</dd>
                             </div>
                         </dl>
+
+                        {bookingError !== null && (
+                            <div
+                                className="mt-4 rounded-lg border border-danger-line bg-danger-soft p-3 text-sm text-danger-soft-fg"
+                                role="alert"
+                            >
+                                <p>{bookingError}</p>
+                                {getSession()?.role !== "PATIENT" && (
+                                    <Link
+                                        className="mt-2 inline-flex font-medium underline"
+                                        to={`/login?redirect=${encodeURIComponent(`/book-appointment?doctor=${selectedDoctor.id}`)}`}
+                                    >
+                                        Sign in as a patient
+                                    </Link>
+                                )}
+                            </div>
+                        )}
 
                         <div className="mt-6 flex flex-wrap justify-between gap-3">
                             <button
@@ -438,12 +633,23 @@ export default function BookAppointment() {
                             >
                                 Back
                             </button>
-                            <Link
-                                to="/doctors"
-                                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover"
-                            >
-                                Done <Arrow />
-                            </Link>
+                            {appointmentId === null ? (
+                                <button
+                                    type="button"
+                                    disabled={booking}
+                                    onClick={() => void submitBooking()}
+                                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-50"
+                                >
+                                    {booking ? "Booking…" : "Book appointment"} <Arrow />
+                                </button>
+                            ) : (
+                                <Link
+                                    to="/dashboard"
+                                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover"
+                                >
+                                    Go to dashboard <Arrow />
+                                </Link>
+                            )}
                         </div>
                     </section>
                 )}

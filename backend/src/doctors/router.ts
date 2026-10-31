@@ -337,6 +337,7 @@ export const createDoctorRouter = (prisma: PrismaClient, authConfig: AuthConfig)
                         prisma,
                         res.locals.authenticatedUser.userId,
                         parsed.data,
+                        req.ip,
                     ),
                 ),
             );

@@ -211,6 +211,7 @@ export const getPatientProfile = async (
                       advice: true,
                       follow_up_date: true,
                       completed_at: true,
+                      prescriptions: { select: { id: true, deleted_at: true } },
                   },
               })
             : Promise.resolve([]),
@@ -269,6 +270,24 @@ export const getPatientProfile = async (
             entityId: patient.id,
             ipAddress,
         });
+        for (const consultation of consultations) {
+            await recordAuditLog(prisma, {
+                actorUserId: principal.userId,
+                action: "MEDICAL_RECORD_READ",
+                entityType: "consultations",
+                entityId: consultation.id,
+                ipAddress,
+            });
+        }
+        for (const order of labOrders) {
+            await recordAuditLog(prisma, {
+                actorUserId: principal.userId,
+                action: "MEDICAL_RECORD_READ",
+                entityType: "lab_orders",
+                entityId: order.id,
+                ipAddress,
+            });
+        }
     }
 
     return {
@@ -299,6 +318,11 @@ export const getPatientProfile = async (
             advice: consultation.advice,
             follow_up_date: consultation.follow_up_date?.toISOString().slice(0, 10) ?? null,
             completed_at: consultation.completed_at?.toISOString() ?? null,
+            prescription_id:
+                consultation.prescriptions !== null &&
+                consultation.prescriptions.deleted_at === null
+                    ? consultation.prescriptions.id
+                    : null,
         })),
         lab_reports: labOrders.map((order) => ({
             id: order.id,

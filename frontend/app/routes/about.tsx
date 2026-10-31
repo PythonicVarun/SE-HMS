@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
+import { fetchPublicOverview } from "../lib/public-overview";
 import type { Route } from "./+types/about";
 
 export function meta(_args: Route.MetaArgs) {
@@ -44,6 +46,25 @@ function Arrow() {
 }
 
 export default function About() {
+    const [overview, setOverview] = useState<Awaited<
+        ReturnType<typeof fetchPublicOverview>
+    > | null>(null);
+    const [overviewError, setOverviewError] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        void fetchPublicOverview()
+            .then((response) => {
+                if (active) setOverview(response);
+            })
+            .catch(() => {
+                if (active) setOverviewError(true);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
+
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
@@ -64,16 +85,22 @@ export default function About() {
 
                     <div className="mt-10 grid gap-4 sm:grid-cols-3">
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                            <p className="text-2xl font-semibold tracking-tight text-fg">01</p>
-                            <p className="mt-1 text-sm text-fg-muted">Connected platform</p>
+                            <p className="text-2xl font-semibold tracking-tight text-fg">
+                                {overview?.departments.length ?? "—"}
+                            </p>
+                            <p className="mt-1 text-sm text-fg-muted">Clinical departments</p>
                         </div>
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                            <p className="text-2xl font-semibold tracking-tight text-fg">07</p>
-                            <p className="mt-1 text-sm text-fg-muted">Supported user roles</p>
+                            <p className="text-2xl font-semibold tracking-tight text-fg">
+                                {overview?.active_doctors ?? "—"}
+                            </p>
+                            <p className="mt-1 text-sm text-fg-muted">Doctors on staff</p>
                         </div>
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                            <p className="text-2xl font-semibold tracking-tight text-fg">06</p>
-                            <p className="mt-1 text-sm text-fg-muted">Clinical workflows</p>
+                            <p className="text-2xl font-semibold tracking-tight text-fg">
+                                {overview?.registered_patients.toLocaleString("en-IN") ?? "—"}
+                            </p>
+                            <p className="mt-1 text-sm text-fg-muted">Registered patients</p>
                         </div>
                     </div>
                 </section>
@@ -102,6 +129,55 @@ export default function About() {
                                 </div>
                             ))}
                         </div>
+                    </div>
+                </section>
+
+                <section
+                    className="mx-auto w-full max-w-7xl px-4 py-16 sm:px-6 md:py-24 lg:px-8"
+                    aria-labelledby="departments-title"
+                >
+                    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+                        <div>
+                            <p className="text-xs font-medium uppercase tracking-[0.16em] text-accent-soft-fg">
+                                Departments
+                            </p>
+                            <h2
+                                id="departments-title"
+                                className="mt-3 text-2xl font-semibold tracking-tight text-fg sm:text-3xl"
+                            >
+                                Where care happens.
+                            </h2>
+                        </div>
+                        <Link
+                            to="/doctors"
+                            className="inline-flex h-9 w-fit items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface px-4 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
+                        >
+                            Browse doctors <Arrow />
+                        </Link>
+                    </div>
+                    <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {overview?.departments.map((department) => (
+                            <div
+                                className="rounded-xl border border-line bg-surface p-5 shadow-xs"
+                                key={department.id}
+                            >
+                                <h3 className="text-sm font-semibold text-fg">{department.name}</h3>
+                                <p className="mt-3 text-sm leading-6 text-fg-muted">
+                                    {department.description ??
+                                        `${department.specialisations.length} specialisations`}
+                                </p>
+                            </div>
+                        ))}
+                        {overviewError && (
+                            <p className="text-sm text-danger-soft-fg" role="status">
+                                Hospital departments are unavailable right now.
+                            </p>
+                        )}
+                        {overview !== null && overview.departments.length === 0 && (
+                            <p className="text-sm text-fg-muted">
+                                No departments have been added yet.
+                            </p>
+                        )}
                     </div>
                 </section>
 

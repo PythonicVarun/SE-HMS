@@ -1,4 +1,5 @@
 import type { CreateLabOrderRequest, LabOrderResponse } from "@hms/shared";
+import { recordAudit } from "../audit/service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
@@ -49,6 +50,7 @@ export const createLabOrder = async (
     userId: number,
     consultationId: number,
     input: CreateLabOrderRequest,
+    ipAddress?: string,
 ): Promise<LabOrderResponse> => {
     const { doctorId } = await resolveDoctorFromUser(prisma, userId);
 
@@ -108,6 +110,14 @@ export const createLabOrder = async (
                 lab_test_id: test.id,
                 reference_range: test.reference_range,
             })),
+        });
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "CREATE",
+            entityType: "lab_orders",
+            entityId: order.id,
+            after: { consultation_id: consultationId, item_count: tests.length },
+            ipAddress,
         });
 
         // Fetch the created order with items for the response

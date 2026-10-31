@@ -103,6 +103,7 @@ const createMockPrisma = (overrides?: {
                 lab_order_items: {
                     createMany: mock(async () => ({ count: tests.length })),
                 },
+                audit_logs: { create: mock(async () => ({})) },
             };
             return callback(tx);
         }),
@@ -143,6 +144,7 @@ describe("FR-LAB-2 — Consultation-linked lab order creation", () => {
                     lab_order_items: {
                         createMany: mock(async () => ({ count: 1 })),
                     },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return callback(tx);
             }),
@@ -176,6 +178,7 @@ describe("FR-LAB-2 — Consultation-linked lab order creation", () => {
                     lab_order_items: {
                         createMany: mock(async () => ({ count: 1 })),
                     },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return callback(tx);
             }),
@@ -269,6 +272,7 @@ describe("FR-LAB-2 — Consultation-linked lab order creation", () => {
                     lab_order_items: {
                         createMany: mock(async () => ({ count: 2 })),
                     },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return callback(tx);
             }),

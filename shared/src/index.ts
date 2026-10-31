@@ -17,6 +17,22 @@ export const healthResponseSchema = z.object({
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
+export const publicOverviewResponseSchema = z.object({
+    departments: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            description: z.string().nullable(),
+            specialisations: z.array(z.string().min(1)),
+        }),
+    ),
+    active_doctors: z.number().int().nonnegative(),
+    registered_patients: z.number().int().nonnegative(),
+    appointments_today: z.number().int().nonnegative(),
+});
+
+export type PublicOverviewResponse = z.infer<typeof publicOverviewResponseSchema>;
+
 // Auth contracts. One login endpoint serves every role.
 export const userRoleSchema = z.enum([
     "PATIENT",
@@ -382,6 +398,7 @@ export const patientProfileResponseSchema = z.object({
             advice: z.string().nullable(),
             follow_up_date: z.string().nullable(),
             completed_at: z.string().nullable(),
+            prescription_id: z.number().int().positive().nullable().optional(),
         }),
     ),
     lab_reports: z.array(
@@ -495,6 +512,8 @@ export const doctorAvailabilityResponseSchema = z.object({
     valid_to: z.iso.date().nullable(),
 });
 
+export type DoctorAvailabilityResponse = z.infer<typeof doctorAvailabilityResponseSchema>;
+
 export const doctorAvailabilityListResponseSchema = z.object({
     availability: z.array(doctorAvailabilityResponseSchema),
 });
@@ -518,6 +537,8 @@ export const doctorLeaveResponseSchema = z.object({
     end_date: z.iso.date(),
     reason: z.string().nullable(),
 });
+
+export type DoctorLeaveResponse = z.infer<typeof doctorLeaveResponseSchema>;
 
 export const doctorLeaveListResponseSchema = z.object({
     leave: z.array(doctorLeaveResponseSchema),
@@ -759,6 +780,7 @@ export const consultationDetailResponseSchema = z.object({
     completed_at: z.string().nullable(),
     created_at: z.string(),
     doctor_name: z.string(),
+    doctor_registration_no: z.string(),
     patient_id: z.number().int().positive(),
     patient_name: z.string(),
     prescription: prescriptionResponseSchema.nullable(),
@@ -1056,11 +1078,15 @@ export {
     type CompleteConsultationResponse,
     type ConsultationRequest,
     type ConsultationResponse,
+    type ConsultationWorklistResponse,
     cancelAppointmentRequestSchema,
     completeConsultationResponseSchema,
     consultationRequestSchema,
     consultationResponseSchema,
+    consultationWorklistResponseSchema,
     rescheduleAppointmentRequestSchema,
     type Slot,
     slotSchema,
+    type UpdateConsultationRequest,
+    updateConsultationRequestSchema,
 } from "./appointments.js";
