@@ -252,6 +252,20 @@ export const getConsultationDetail = async (
     }
 
     const rx = consultation.prescriptions;
+    await recordAudit(prisma, {
+        actorUserId: userId,
+        action: "MEDICAL_RECORD_READ",
+        entityType: "consultations",
+        entityId: consultation.id,
+    });
+    if (rx !== null && rx.deleted_at === null) {
+        await recordAudit(prisma, {
+            actorUserId: userId,
+            action: "MEDICAL_RECORD_READ",
+            entityType: "prescriptions",
+            entityId: rx.id,
+        });
+    }
 
     return {
         id: consultation.id,
@@ -380,6 +394,13 @@ export const getPatientClinicalHistory = async (
     if (patient === null) {
         throw new HttpError(404, "PATIENT_NOT_FOUND", "Patient record was not found");
     }
+
+    await recordAudit(prisma, {
+        actorUserId: userId,
+        action: "MEDICAL_RECORD_READ",
+        entityType: "patients",
+        entityId: patientId,
+    });
 
     return {
         patient: {

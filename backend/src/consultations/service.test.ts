@@ -314,6 +314,7 @@ describe("FR-CON-4 — Previous Consultation, Prescription & Allergy History", (
         let queriedConsultationsWhere: unknown;
 
         const prismaMock = {
+            audit_logs: { create: mock(async () => ({})) },
             doctors: {
                 findUnique: mock(async () => createDoctorMock(1, "Dr. Jane Smith")),
             },
@@ -649,6 +650,7 @@ describe("FR-CON-6 — Immutable Completed Consultations & Append-Only Amendment
 describe("Consultation Detail endpoint service", () => {
     test("Doctor can fetch consultation detail with prescription and amendments", async () => {
         const prismaMock = {
+            audit_logs: { create: mock(async () => ({})) },
             doctors: {
                 findUnique: mock(async () => createDoctorMock(1, "Dr. Jane Smith")),
             },
