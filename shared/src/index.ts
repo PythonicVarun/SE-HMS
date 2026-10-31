@@ -259,40 +259,41 @@ export const adminDoctorListResponseSchema = z.object({
 
 export type AdminDoctorListResponse = z.infer<typeof adminDoctorListResponseSchema>;
 
-export const doctorDirectoryQuerySchema = z.object({
-    q: z.string().trim().max(120).optional(),
-    specialisation_id: z.coerce.number().int().positive().optional(),
-    department_id: z.coerce.number().int().positive().optional(),
-    sort: z.enum(["name", "experience", "fee"]).default("name"),
-    page: z.coerce.number().int().positive().default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(20),
-});
+export const auditLogListQuerySchema = z
+    .object({
+        actor: z.string().trim().max(120).optional(),
+        entity_type: z.string().trim().max(100).optional(),
+        start_date: z.iso.date().optional(),
+        end_date: z.iso.date().optional(),
+        page: z.coerce.number().int().positive().default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    })
+    .refine(
+        (value) =>
+            value.start_date === undefined ||
+            value.end_date === undefined ||
+            value.end_date >= value.start_date,
+        {
+            path: ["end_date"],
+            message: "End date must be on or after start date",
+        },
+    );
 
-export type DoctorDirectoryQuery = z.infer<typeof doctorDirectoryQuerySchema>;
+export type AuditLogListQuery = z.infer<typeof auditLogListQuerySchema>;
 
-const publicDoctorShape = z.object({
-    id: z.number().int().positive(),
-    name: z.string().min(1),
-    specialisation_id: z.number().int().positive(),
-    specialisation: z.string().min(1),
-    department_id: z.number().int().positive(),
-    department: z.string().min(1),
-    qualification: z.string().min(1),
-    registration_no: z.string().min(1),
-    years_experience: z.number().int().nonnegative(),
-    consultation_fee_minor: z.string().regex(/^\d+$/),
-    bio: z.string(),
-    status: doctorStatusSchema,
-});
-
-export const doctorDirectoryResponseSchema = z.object({
-    doctors: z.array(publicDoctorShape),
-    specialisations: z.array(
+export const auditLogListResponseSchema = z.object({
+    audit_logs: z.array(
         z.object({
             id: z.number().int().positive(),
-            name: z.string().min(1),
-            department_id: z.number().int().positive(),
-            department: z.string().min(1),
+            created_at: z.string(),
+            action: z.string().min(1),
+            entity_type: z.string().min(1),
+            entity_id: z.number().int().positive().nullable(),
+            actor: z.object({
+                id: z.number().int().positive(),
+                name: z.string().min(1),
+                role: userRoleSchema,
+            }),
         }),
     ),
     page: z.number().int().positive(),
@@ -300,7 +301,7 @@ export const doctorDirectoryResponseSchema = z.object({
     total: z.number().int().nonnegative(),
 });
 
-export type DoctorDirectoryResponse = z.infer<typeof doctorDirectoryResponseSchema>;
+export type AuditLogListResponse = z.infer<typeof auditLogListResponseSchema>;
 
 export const patientProfileResponseSchema = z.object({
     patient: z.object({
@@ -394,6 +395,12 @@ export const createStaffRequestSchema = z.object({
 });
 
 export type CreateStaffRequest = z.infer<typeof createStaffRequestSchema>;
+
+export const createStaffResponseSchema = z.object({
+    id: z.number().int().positive(),
+});
+
+export type CreateStaffResponse = z.infer<typeof createStaffResponseSchema>;
 
 export const createDoctorRequestSchema = z.object({
     user_id: z.number().int().positive(),
