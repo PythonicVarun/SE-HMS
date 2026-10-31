@@ -3,10 +3,13 @@ import type {
     AmendmentResponse,
     ConsultationDetailResponse,
     ConsultationRequest,
+    ConsultationResponse,
+    ConsultationWorklistResponse,
     CreatePrescriptionRequest,
     PatientClinicalHistoryResponse,
     PrescriptionItemInput,
     PrescriptionResponse,
+    UpdateConsultationRequest,
 } from "@hms/shared";
 import { recordAudit } from "../audit/service.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
@@ -40,6 +43,120 @@ const resolveDoctorFromUser = async (
     }
 
     return { doctorId: doctor.id, doctorName: doctor.users.name };
+};
+
+export const getDoctorConsultationWorklist = async (
+    prisma: PrismaClient,
+    userId: number,
+): Promise<ConsultationWorklistResponse> => {
+    const { doctorId } = await resolveDoctorFromUser(prisma, userId);
+    const appointments = await prisma.appointments.findMany({
+        where: {
+            doctor_id: doctorId,
+            status: { in: ["CHECKED_IN", "IN_CONSULTATION"] },
+            patients: { deleted_at: null },
+        },
+        select: {
+            id: true,
+            starts_at: true,
+            status: true,
+            patients: { select: { name: true } },
+            consultations: { select: { id: true, deleted_at: true } },
+        },
+        orderBy: { starts_at: "asc" },
+    });
+
+    return appointments.map((appointment) => ({
+        appointment_id: appointment.id,
+        patient_name: appointment.patients.name,
+        starts_at: appointment.starts_at.toISOString(),
+        status: appointment.status as "CHECKED_IN" | "IN_CONSULTATION",
+        consultation_id:
+            appointment.consultations !== null && appointment.consultations.deleted_at === null
+                ? appointment.consultations.id
+                : null,
+    }));
+};
+
+export const updateConsultation = async (
+    prisma: PrismaClient,
+    consultationId: number,
+    userId: number,
+    input: UpdateConsultationRequest,
+    ipAddress?: string,
+): Promise<ConsultationResponse> => {
+    const { doctorId } = await resolveDoctorFromUser(prisma, userId);
+    const consultation = await prisma.consultations.findUnique({
+        where: { id: consultationId, deleted_at: null },
+        select: {
+            id: true,
+            chief_complaint: true,
+            findings: true,
+            diagnosis: true,
+            advice: true,
+            follow_up_date: true,
+            completed_at: true,
+            appointments: { select: { doctor_id: true } },
+        },
+    });
+    if (consultation === null) {
+        throw new HttpError(404, "CONSULTATION_NOT_FOUND", "Consultation was not found");
+    }
+    if (consultation.appointments.doctor_id !== doctorId) {
+        throw new HttpError(403, "FORBIDDEN", "You are not the doctor for this consultation");
+    }
+    if (consultation.completed_at !== null) {
+        throw new HttpError(409, "CONSULTATION_COMPLETED", "Completed consultations are immutable");
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+        const changed = await tx.consultations.updateMany({
+            where: { id: consultationId, completed_at: null },
+            data: {
+                chief_complaint: input.chiefComplaint,
+                findings: input.findings ?? null,
+                diagnosis: input.diagnosis ?? null,
+                advice: input.advice ?? null,
+                follow_up_date: input.followUpDate ? new Date(input.followUpDate) : null,
+            },
+        });
+        if (changed.count !== 1) {
+            throw new HttpError(
+                409,
+                "CONSULTATION_COMPLETED",
+                "Completed consultations are immutable",
+            );
+        }
+        const result = await tx.consultations.findUniqueOrThrow({
+            where: { id: consultationId },
+        });
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "UPDATE",
+            entityType: "consultations",
+            entityId: consultationId,
+            before: {
+                chief_complaint: consultation.chief_complaint,
+                findings: consultation.findings,
+                diagnosis: consultation.diagnosis,
+                advice: consultation.advice,
+                follow_up_date: consultation.follow_up_date,
+            },
+            after: input,
+            ipAddress,
+        });
+        return result;
+    });
+    return {
+        id: updated.id,
+        appointmentId: updated.appointment_id,
+        chiefComplaint: updated.chief_complaint,
+        findings: updated.findings,
+        diagnosis: updated.diagnosis,
+        advice: updated.advice,
+        followUpDate: updated.follow_up_date?.toISOString().slice(0, 10) ?? null,
+        completedAt: updated.completed_at?.toISOString() ?? null,
+    };
 };
 
 // ---------------------------------------------------------------------------
@@ -188,7 +305,17 @@ export const getConsultationDetail = async (
     userId: number,
     consultationId: number,
 ): Promise<ConsultationDetailResponse> => {
-    const { doctorId } = await resolveDoctorFromUser(prisma, userId);
+    const doctor = await prisma.doctors.findUnique({
+        where: { user_id: userId },
+        select: { id: true },
+    });
+    const patient =
+        doctor === null
+            ? await prisma.patients.findUnique({
+                  where: { user_id: userId },
+                  select: { id: true },
+              })
+            : null;
 
     const consultation = await prisma.consultations.findUnique({
         where: { id: consultationId, deleted_at: null },
@@ -206,7 +333,9 @@ export const getConsultationDetail = async (
                 select: {
                     doctor_id: true,
                     patient_id: true,
-                    doctors: { select: { users: { select: { name: true } } } },
+                    doctors: {
+                        select: { registration_no: true, users: { select: { name: true } } },
+                    },
                     patients: { select: { name: true } },
                 },
             },
@@ -247,8 +376,21 @@ export const getConsultationDetail = async (
         throw new HttpError(404, "CONSULTATION_NOT_FOUND", "Consultation was not found");
     }
 
-    if (consultation.appointments.doctor_id !== doctorId) {
-        throw new HttpError(403, "FORBIDDEN", "You are not the doctor for this consultation");
+    if (
+        (doctor !== null && consultation.appointments.doctor_id !== doctor.id) ||
+        (patient !== null && consultation.appointments.patient_id !== patient.id) ||
+        (doctor === null && patient === null)
+    ) {
+        throw new HttpError(403, "FORBIDDEN", "You cannot view this consultation");
+    }
+
+    if (
+        patient !== null &&
+        (consultation.completed_at === null ||
+            consultation.prescriptions === null ||
+            consultation.prescriptions.deleted_at !== null)
+    ) {
+        throw new HttpError(404, "CONSULTATION_NOT_FOUND", "Prescription was not found");
     }
 
     const rx = consultation.prescriptions;
@@ -278,6 +420,7 @@ export const getConsultationDetail = async (
         completed_at: consultation.completed_at?.toISOString() ?? null,
         created_at: consultation.created_at.toISOString(),
         doctor_name: consultation.appointments.doctors.users.name,
+        doctor_registration_no: consultation.appointments.doctors.registration_no,
         patient_id: consultation.appointments.patient_id,
         patient_name: consultation.appointments.patients.name,
         prescription:

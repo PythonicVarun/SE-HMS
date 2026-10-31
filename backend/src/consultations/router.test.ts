@@ -81,7 +81,10 @@ describe("Consultations Router HTTP Integration", () => {
                             appointments: {
                                 doctor_id: 1,
                                 patient_id: 42,
-                                doctors: { users: { name: "Dr. Jane Smith" } },
+                                doctors: {
+                                    registration_no: "DOC-12345",
+                                    users: { name: "Dr. Jane Smith" },
+                                },
                                 patients: { name: "Asha Rao" },
                             },
                             consultation_amendments: [],
@@ -104,7 +107,10 @@ describe("Consultations Router HTTP Integration", () => {
                             appointments: {
                                 doctor_id: 1,
                                 patient_id: 42,
-                                doctors: { users: { name: "Dr. Jane Smith" } },
+                                doctors: {
+                                    registration_no: "DOC-12345",
+                                    users: { name: "Dr. Jane Smith" },
+                                },
                                 patients: { name: "Asha Rao" },
                             },
                             consultation_amendments: [],

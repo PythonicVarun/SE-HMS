@@ -322,6 +322,14 @@ export default function PatientProfile(): JSX.Element {
                                                     <h3 className="mt-1 text-sm font-semibold text-fg">
                                                         {consultation.chief_complaint}
                                                     </h3>
+                                                    {consultation.prescription_id && (
+                                                        <Link
+                                                            to={`/consultations/${consultation.id}`}
+                                                            className="mt-2 inline-flex text-sm font-medium text-primary-soft-fg hover:underline"
+                                                        >
+                                                            View / print prescription
+                                                        </Link>
+                                                    )}
                                                     <dl className="mt-3 grid gap-3 sm:grid-cols-2">
                                                         <div>
                                                             <dt className="text-xs font-medium text-fg-subtle">
