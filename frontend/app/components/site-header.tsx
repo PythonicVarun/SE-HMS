@@ -47,7 +47,7 @@ const adminLinks = [
     ["Patients", "/patients"],
     ["Doctors", "/admin/doctors"],
     ["Audit log", "/admin/audit-logs"],
-    ["Staff / Users", "/dashboard#staff"],
+    ["Staff / Users", "/admin/users"],
     ["Beds / Rooms", "/wards"],
     ["Billing / Invoices", "/dashboard#billing"],
     ["Reports / Analytics", "/dashboard#reports"],
