@@ -8,11 +8,13 @@
         "start": "node dist/src/index.js",
         "typecheck": "tsc --noEmit",
         "test": "bun test",
+        "test:coverage": "bun test --coverage --coverage-reporter=lcov && bun run scripts/check-service-coverage.ts",
         "db:generate": "prisma generate",
         "db:migrate": "prisma migrate dev",
         "db:deploy": "prisma migrate deploy",
         "db:studio": "prisma studio",
         "perf:seed": "bun run prisma/performance-seed.ts",
+        "demo:seed": "bun run prisma/demo-seed.ts",
         "perf:benchmark": "bun run scripts/performance-benchmark.ts",
         "create:admin": "bun run src/scripts/create-admin.ts"
     },
