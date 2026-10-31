@@ -12,6 +12,8 @@
         "db:migrate": "prisma migrate dev",
         "db:deploy": "prisma migrate deploy",
         "db:studio": "prisma studio",
+        "perf:seed": "bun run prisma/performance-seed.ts",
+        "perf:benchmark": "bun run scripts/performance-benchmark.ts",
         "create:admin": "bun run src/scripts/create-admin.ts"
     },
     "dependencies": {

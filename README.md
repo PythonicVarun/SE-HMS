@@ -88,6 +88,27 @@ removes the database volume.
 
 ### Scripts
 
+#### NFR-1 performance check
+
+Use a disposable PostgreSQL database with `perf` in its name. Apply migrations, choose an existing
+doctor and user for booking rows, then seed and benchmark the API connected to that database:
+
+```bash
+HMS_PERF_DATABASE_URL='postgresql://…/hms_perf' HMS_PERF_DOCTOR_ID=1 HMS_PERF_BOOKED_BY_USER_ID=1 \
+  bun run --filter backend perf:seed
+HMS_PERF_BASE_URL=http://localhost:4000 \
+  HMS_PERF_ENDPOINTS='/public/overview,/doctors/directory?page=1&pageSize=20' \
+  bun run --filter backend perf:benchmark
+```
+
+The seed adds 5,000 synthetic patients and 20,000 appointments in tagged batches. It refuses a
+database whose name lacks `perf`, checks the configured foreign keys, and refuses partial or
+existing tagged data instead of deleting records. The benchmark warms each endpoint, then records
+100 requests by default and exits nonzero if any request fails, p95 reaches 500 ms, or a response
+reaches 1 second. Set `HMS_PERF_BEARER_TOKEN` for protected routes and `HMS_PERF_ENDPOINTS` to
+include the list routes under evaluation. Save the printed JSON with the test environment as the
+NFR-1 report; measurements depend on the database and host and are not portable between runs.
+
 Every package uses the same script names, run from its own directory.
 
 | Script              | `frontend/`                             | `backend/`                     | `shared/`        |
