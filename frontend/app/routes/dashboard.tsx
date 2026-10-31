@@ -1,6 +1,7 @@
 import type { PatientProfileResponse } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+//import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
