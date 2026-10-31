@@ -104,6 +104,20 @@ describe("POST /auth/login audit logging", () => {
         });
     });
 
+    test("returns 401 for invalid credentials instead of exposing an internal error", async () => {
+        foundUser = makeUser("ACTIVE");
+
+        const response = await loginRequest("test.patient@example.invalid", "wrong-password");
+
+        expect(response.status).toBe(401);
+        expect(await response.json()).toEqual({
+            error: {
+                code: "INVALID_CREDENTIALS",
+                message: "Email or password is incorrect",
+            },
+        });
+    });
+
     test("logs incorrect passwords with the matching user id", async () => {
         createAttempt.mockClear();
         foundUser = makeUser("ACTIVE");
