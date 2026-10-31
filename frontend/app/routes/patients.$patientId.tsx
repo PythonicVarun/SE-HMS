@@ -30,6 +30,13 @@ function Section({ title, children }: SectionProps): JSX.Element {
 
 const displayValue = (value: string | null | undefined): string => value ?? "Not recorded";
 
+const outstandingMinor = (totalMinor: string, payments: { amount_minor: string }[]): string => {
+    const outstanding =
+        BigInt(totalMinor) -
+        payments.reduce((paid, payment) => paid + BigInt(payment.amount_minor), 0n);
+    return (outstanding > 0n ? outstanding : 0n).toString();
+};
+
 export default function PatientProfile(): JSX.Element {
     const navigate = useNavigate();
     const { patientId } = useParams();
@@ -476,19 +483,10 @@ export default function PatientProfile(): JSX.Element {
                                                             </td>
                                                             <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                                                                 {formatMinorCurrencyString(
-                                                                    (
-                                                                        BigInt(
-                                                                            invoice.total_minor,
-                                                                        ) -
-                                                                        invoice.payments.reduce(
-                                                                            (paid, payment) =>
-                                                                                paid +
-                                                                                BigInt(
-                                                                                    payment.amount_minor,
-                                                                                ),
-                                                                            0n,
-                                                                        )
-                                                                    ).toString(),
+                                                                    outstandingMinor(
+                                                                        invoice.total_minor,
+                                                                        invoice.payments,
+                                                                    ),
                                                                 )}
                                                             </td>
                                                             <td className="px-4 py-3">
