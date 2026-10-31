@@ -569,6 +569,16 @@ export type AdminUserListResponse = z.infer<typeof adminUserListResponseSchema>;
 
 export const updateUserRoleSchema = z.object({
     role: userRoleSchema,
+    doctor_profile: z
+        .object({
+            specialisation_id: z.number().int().positive(),
+            qualification: z.string().trim().min(2).max(120),
+            registration_no: z.string().trim().min(1).max(100),
+            years_experience: z.number().int().min(0).max(100),
+            consultation_fee_minor: z.number().int().nonnegative(),
+            bio: optionalText(1000),
+        })
+        .optional(),
 });
 
 export type UpdateUserRoleRequest = z.infer<typeof updateUserRoleSchema>;
