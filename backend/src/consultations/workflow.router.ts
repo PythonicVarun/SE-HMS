@@ -2,13 +2,20 @@ import {
     completeConsultationResponseSchema,
     consultationRequestSchema,
     consultationResponseSchema,
+    consultationWorklistResponseSchema,
+    updateConsultationRequestSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
-import { completeConsultation, openConsultation } from "./service.js";
+import {
+    completeConsultation,
+    getDoctorConsultationWorklist,
+    openConsultation,
+    updateConsultation,
+} from "./service.js";
 
 const pathId = (value: string | string[] | undefined): number => {
     if (typeof value !== "string" || !/^[1-9]\d*$/.test(value)) {
@@ -50,6 +57,22 @@ export const createConsultationWorkflowRouter = (
         },
     );
 
+    router.get(
+        "/appointments",
+        requireAuthentication(prisma, authConfig),
+        requirePermission("medical_record", "read"),
+        async (_req: Request, res: Response): Promise<void> => {
+            res.json(
+                consultationWorklistResponseSchema.parse(
+                    await getDoctorConsultationWorklist(
+                        prisma,
+                        res.locals.authenticatedUser.userId,
+                    ),
+                ),
+            );
+        },
+    );
+
     router.post(
         "/consultations/:consultationId/complete",
         requireAuthentication(prisma, authConfig),
@@ -61,6 +84,29 @@ export const createConsultationWorkflowRouter = (
                         prisma,
                         pathId(req.params.consultationId),
                         res.locals.authenticatedUser.userId,
+                        req.ip,
+                    ),
+                ),
+            );
+        },
+    );
+
+    router.patch(
+        "/consultations/:consultationId",
+        requireAuthentication(prisma, authConfig),
+        requirePermission("medical_record", "write"),
+        async (req: Request, res: Response): Promise<void> => {
+            const parsed = updateConsultationRequestSchema.safeParse(req.body);
+            if (!parsed.success) {
+                throw new HttpError(400, "VALIDATION_FAILED", "Check the consultation details");
+            }
+            res.json(
+                consultationResponseSchema.parse(
+                    await updateConsultation(
+                        prisma,
+                        pathId(req.params.consultationId),
+                        res.locals.authenticatedUser.userId,
+                        parsed.data,
                         req.ip,
                     ),
                 ),

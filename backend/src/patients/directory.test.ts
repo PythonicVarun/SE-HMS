@@ -77,6 +77,7 @@ test("audits the clinical records returned in a patient profile", async () => {
                     advice: null,
                     follow_up_date: null,
                     completed_at: null,
+                    prescriptions: null,
                 },
             ]),
         },

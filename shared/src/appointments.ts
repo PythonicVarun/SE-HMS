@@ -83,6 +83,12 @@ export const consultationRequestSchema = z.object({
 
 export type ConsultationRequest = z.infer<typeof consultationRequestSchema>;
 
+export const updateConsultationRequestSchema = consultationRequestSchema.extend({
+    chiefComplaint: z.string().trim().min(1).max(2000),
+});
+
+export type UpdateConsultationRequest = z.infer<typeof updateConsultationRequestSchema>;
+
 export const consultationResponseSchema = z.object({
     id: z.number().int().positive(),
     appointmentId: z.number().int().positive(),
@@ -104,6 +110,18 @@ export const completeConsultationResponseSchema = z.object({
 });
 
 export type CompleteConsultationResponse = z.infer<typeof completeConsultationResponseSchema>;
+
+export const consultationWorklistResponseSchema = z.array(
+    z.object({
+        appointment_id: z.number().int().positive(),
+        patient_name: z.string(),
+        starts_at: z.string(),
+        status: z.enum(["CHECKED_IN", "IN_CONSULTATION"]),
+        consultation_id: z.number().int().positive().nullable(),
+    }),
+);
+
+export type ConsultationWorklistResponse = z.infer<typeof consultationWorklistResponseSchema>;
 
 export const cancelAppointmentRequestSchema = z.object({
     reason: z.string().trim().min(1).max(500),

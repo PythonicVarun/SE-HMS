@@ -7,8 +7,10 @@ import {
     createAmendment,
     createPrescription,
     getConsultationDetail,
+    getDoctorConsultationWorklist,
     getPatientClinicalHistory,
     openConsultation,
+    updateConsultation,
 } from "./service.js";
 
 // Helper to construct a mock doctor lookup
@@ -687,7 +689,10 @@ describe("Consultation Detail endpoint service", () => {
                     appointments: {
                         doctor_id: 1,
                         patient_id: 42,
-                        doctors: { users: { name: "Dr. Jane Smith" } },
+                        doctors: {
+                            registration_no: "DOC-12345",
+                            users: { name: "Dr. Jane Smith" },
+                        },
                         patients: { name: "Asha Rao" },
                     },
                     prescriptions: {
@@ -873,5 +878,97 @@ describe("consultation workflow", () => {
             status: 409,
         });
         expect(createInvoice).not.toHaveBeenCalled();
+    });
+});
+
+describe("consultation screens", () => {
+    test("limits the worklist query to the signed-in doctor's checked-in patients", async () => {
+        const findAppointments = mock(async () => [
+            {
+                id: 12,
+                starts_at: new Date("2026-11-01T10:00:00Z"),
+                status: "CHECKED_IN",
+                patients: { name: "Synthetic Patient" },
+                consultations: null,
+            },
+        ]);
+        const prisma = createMock({ appointments: { findMany: findAppointments } });
+        Object.assign(prisma, { appointments: { findMany: findAppointments } });
+
+        const result = await getDoctorConsultationWorklist(prisma, 10);
+
+        expect(findAppointments).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    doctor_id: 4,
+                    status: { in: ["CHECKED_IN", "IN_CONSULTATION"] },
+                }),
+            }),
+        );
+        expect(result).toEqual([
+            {
+                appointment_id: 12,
+                patient_name: "Synthetic Patient",
+                starts_at: "2026-11-01T10:00:00.000Z",
+                status: "CHECKED_IN",
+                consultation_id: null,
+            },
+        ]);
+    });
+
+    test("rejects edits to a completed consultation", async () => {
+        const findConsultation = mock(async () => ({
+            id: 7,
+            chief_complaint: "Headache",
+            findings: null,
+            diagnosis: null,
+            advice: null,
+            follow_up_date: null,
+            completed_at: new Date(),
+            appointments: { doctor_id: 4 },
+        }));
+        const update = mock(async () => consultation);
+        const prisma = createMock({ consultations: { update } });
+        Object.assign(prisma, { consultations: { findUnique: findConsultation } });
+
+        await expect(
+            updateConsultation(prisma, 7, 10, { chiefComplaint: "Changed note" }),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    test("does not overwrite a consultation completed after the initial read", async () => {
+        const findConsultation = mock(async () => ({
+            id: 7,
+            chief_complaint: "Headache",
+            findings: null,
+            diagnosis: null,
+            advice: null,
+            follow_up_date: null,
+            completed_at: null,
+            appointments: { doctor_id: 4 },
+        }));
+        const updateMany = mock(async () => ({ count: 0 }));
+        const prisma = createMock({ consultations: { updateMany } });
+        Object.assign(prisma, { consultations: { findUnique: findConsultation } });
+
+        await expect(
+            updateConsultation(prisma, 7, 10, { chiefComplaint: "Changed note" }),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { id: 7, completed_at: null } }),
+        );
+    });
+
+    test("does not let a patient read another patient's prescription", async () => {
+        const prisma = {
+            doctors: { findUnique: mock(async () => null) },
+            patients: { findUnique: mock(async () => ({ id: 99 })) },
+            consultations: {
+                findUnique: mock(async () => ({ appointments: { doctor_id: 4, patient_id: 42 } })),
+            },
+        } as unknown as PrismaClient;
+
+        await expect(getConsultationDetail(prisma, 77, 7)).rejects.toMatchObject({ status: 403 });
     });
 });

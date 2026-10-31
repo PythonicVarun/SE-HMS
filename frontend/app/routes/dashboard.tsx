@@ -156,8 +156,18 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
         <section className="rounded-xl border border-line bg-surface p-6 shadow-xs">
             <h2 className="font-semibold text-fg">{title}</h2>
             <p className="mt-2 text-sm text-fg-muted">
-                Role-specific dashboard tools will appear here.
+                {role === "DOCTOR"
+                    ? "Review checked-in patients and continue their consultations."
+                    : "Role-specific dashboard tools will appear here."}
             </p>
+            {role === "DOCTOR" && (
+                <Link
+                    to="/consultations"
+                    className="mt-4 inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
+                >
+                    Open consultation worklist
+                </Link>
+            )}
         </section>
     );
 }
