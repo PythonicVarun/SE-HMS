@@ -1,6 +1,7 @@
 import {
     adminDoctorListQuerySchema,
     adminDoctorListResponseSchema,
+    adminUserListResponseSchema,
     auditLogListQuerySchema,
     auditLogListResponseSchema,
     createDoctorRequestSchema,
@@ -8,8 +9,11 @@ import {
     createStaffRequestSchema,
     createStaffResponseSchema,
     updateAccountStatusSchema,
+    updateUserRoleResponseSchema,
+    updateUserRoleSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
+import { recordAuditLog } from "../audit/service.js";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
 import { hashPassword } from "../auth/password.js";
@@ -101,6 +105,138 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                     pageSize,
                     total,
                 }),
+            );
+
+            router.get(
+                "/users",
+                requirePermission("account", "read"),
+                async (_req: Request, res: Response): Promise<void> => {
+                    const users = await prisma.users.findMany({
+                        orderBy: [{ name: "asc" }, { id: "asc" }],
+                        select: {
+                            id: true,
+                            name: true,
+                            email: true,
+                            role: true,
+                            status: true,
+                            created_at: true,
+                            patients: { select: { id: true } },
+                            doctors: { select: { id: true } },
+                            admins: { select: { id: true } },
+                        },
+                    });
+
+                    res.json(
+                        adminUserListResponseSchema.parse({
+                            users: users.map((user) => ({
+                                id: user.id,
+                                name: user.name,
+                                email: user.email,
+                                role: user.role,
+                                status: user.status,
+                                created_at: user.created_at.toISOString(),
+                                has_patient_profile: user.patients !== null,
+                                has_doctor_profile: user.doctors !== null,
+                                has_admin_profile: user.admins !== null,
+                            })),
+                        }),
+                    );
+                },
+            );
+
+            router.patch(
+                "/users/:id/role",
+                requirePermission("account", "write"),
+                async (req: Request, res: Response): Promise<void> => {
+                    const parsed = updateUserRoleSchema.safeParse(req.body);
+                    const id = Number(req.params.id);
+                    const actor = res.locals.authenticatedUser;
+
+                    if (!parsed.success || !Number.isInteger(id) || id <= 0) {
+                        throw new HttpError(
+                            400,
+                            "VALIDATION_FAILED",
+                            "Invalid role update request",
+                        );
+                    }
+
+                    if (!["DOCTOR", "RECEPTIONIST", "ADMIN"].includes(parsed.data.role)) {
+                        throw new HttpError(
+                            400,
+                            "INVALID_ROLE",
+                            "Admins can assign Doctor, Receptionist, or Admin roles",
+                        );
+                    }
+
+                    const updated = await prisma.$transaction(async (tx) => {
+                        const user = await tx.users.findUnique({
+                            where: { id },
+                            select: {
+                                id: true,
+                                name: true,
+                                email: true,
+                                role: true,
+                                doctors: { select: { id: true } },
+                                admins: { select: { id: true } },
+                            },
+                        });
+
+                        if (user === null) {
+                            throw new HttpError(404, "NOT_FOUND", "Account not found");
+                        }
+
+                        if (user.id === actor.userId) {
+                            throw new HttpError(
+                                400,
+                                "INVALID_ROLE",
+                                "You cannot change your own role",
+                            );
+                        }
+
+                        if (user.role === parsed.data.role) {
+                            return user;
+                        }
+
+                        if (parsed.data.role === "DOCTOR" && user.doctors === null) {
+                            throw new HttpError(
+                                409,
+                                "DOCTOR_PROFILE_REQUIRED",
+                                "Create a doctor profile before assigning the Doctor role",
+                            );
+                        }
+
+                        const next = await tx.users.update({
+                            where: { id },
+                            data: { role: parsed.data.role },
+                            select: { id: true, role: true },
+                        });
+
+                        if (parsed.data.role === "ADMIN" && user.admins === null) {
+                            await tx.admins.create({
+                                data: {
+                                    user_id: id,
+                                    employee_id: `ADM-${id}`,
+                                    designation: "Administrator",
+                                },
+                            });
+                        }
+
+                        await recordAuditLog(tx, {
+                            actorUserId: actor.userId,
+                            action: "ROLE_CHANGED",
+                            entityType: "USER",
+                            entityId: id,
+                            ipAddress: req.ip,
+                            beforeJson: { id: user.id, role: user.role },
+                            afterJson: { id: next.id, role: next.role },
+                        });
+
+                        return next;
+                    });
+
+                    await invalidateCachedUser(id);
+                    res.json(updateUserRoleResponseSchema.parse(updated));
+                },
             );
         },
     );
