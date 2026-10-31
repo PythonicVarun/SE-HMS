@@ -1,7 +1,8 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { departments, liveCounters } from "../lib/placeholder-data";
+import { fetchPublicOverview } from "../lib/public-overview";
 import type { Route } from "./+types/about";
 
 export function meta(_args: Route.MetaArgs) {
@@ -45,6 +46,25 @@ function Arrow() {
 }
 
 export default function About() {
+    const [overview, setOverview] = useState<Awaited<
+        ReturnType<typeof fetchPublicOverview>
+    > | null>(null);
+    const [overviewError, setOverviewError] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        void fetchPublicOverview()
+            .then((response) => {
+                if (active) setOverview(response);
+            })
+            .catch(() => {
+                if (active) setOverviewError(true);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
+
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
@@ -66,19 +86,19 @@ export default function About() {
                     <div className="mt-10 grid gap-4 sm:grid-cols-3">
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
                             <p className="text-2xl font-semibold tracking-tight text-fg">
-                                {liveCounters.totalDepartments}
+                                {overview?.departments.length ?? "—"}
                             </p>
                             <p className="mt-1 text-sm text-fg-muted">Clinical departments</p>
                         </div>
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
                             <p className="text-2xl font-semibold tracking-tight text-fg">
-                                {liveCounters.totalDoctors}
+                                {overview?.active_doctors ?? "—"}
                             </p>
                             <p className="mt-1 text-sm text-fg-muted">Doctors on staff</p>
                         </div>
                         <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
                             <p className="text-2xl font-semibold tracking-tight text-fg">
-                                {liveCounters.totalPatients.toLocaleString("en-IN")}
+                                {overview?.registered_patients.toLocaleString("en-IN") ?? "—"}
                             </p>
                             <p className="mt-1 text-sm text-fg-muted">Registered patients</p>
                         </div>
@@ -136,17 +156,28 @@ export default function About() {
                         </Link>
                     </div>
                     <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        {departments.map((department) => (
+                        {overview?.departments.map((department) => (
                             <div
                                 className="rounded-xl border border-line bg-surface p-5 shadow-xs"
                                 key={department.id}
                             >
                                 <h3 className="text-sm font-semibold text-fg">{department.name}</h3>
                                 <p className="mt-3 text-sm leading-6 text-fg-muted">
-                                    {department.description}
+                                    {department.description ??
+                                        `${department.specialisations.length} specialisations`}
                                 </p>
                             </div>
                         ))}
+                        {overviewError && (
+                            <p className="text-sm text-danger-soft-fg" role="status">
+                                Hospital departments are unavailable right now.
+                            </p>
+                        )}
+                        {overview !== null && overview.departments.length === 0 && (
+                            <p className="text-sm text-fg-muted">
+                                No departments have been added yet.
+                            </p>
+                        )}
                     </div>
                 </section>
 
