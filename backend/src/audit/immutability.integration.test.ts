@@ -3,7 +3,7 @@ import "@dotenvx/dotenvx/config";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient, type Prisma } from "../generated/prisma/client.js";
+import { type Prisma, PrismaClient } from "../generated/prisma/client.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const describeIf = (condition: boolean) => (condition ? describe : describe.skip);
@@ -63,7 +63,9 @@ describeIf(typeof DATABASE_URL === "string" && DATABASE_URL.length > 0)(
         });
 
         test("rejects audit row deletes", async () => {
-            await attemptMutation((tx, auditId) => tx.audit_logs.delete({ where: { id: auditId } }));
+            await attemptMutation((tx, auditId) =>
+                tx.audit_logs.delete({ where: { id: auditId } }),
+            );
         });
     },
 );

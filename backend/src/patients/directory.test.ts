@@ -1,7 +1,7 @@
 // @ts-expect-error Bun's test module is available when running the test with Bun.
 import { describe, expect, mock, test } from "bun:test";
-import { patientRecordPolicyForRole, getPatientProfile } from "./directory.service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
+import { getPatientProfile, patientRecordPolicyForRole } from "./directory.service.js";
 
 describe("patientRecordPolicyForRole", () => {
     test("limits patient records to the patient's own account", () => {
@@ -60,7 +60,11 @@ test("audits the clinical records returned in a patient profile", async () => {
                 address: null,
                 emergency_contact: null,
             })),
-            findUnique: mock(async () => ({ blood_group: null, allergies: null, chronic_conditions: null })),
+            findUnique: mock(async () => ({
+                blood_group: null,
+                allergies: null,
+                chronic_conditions: null,
+            })),
         },
         appointments: { findMany: mock(async () => []) },
         consultations: {
