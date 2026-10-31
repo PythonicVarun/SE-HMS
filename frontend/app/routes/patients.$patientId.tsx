@@ -1,10 +1,11 @@
-import type { PatientProfileResponse } from "@hms/shared";
+import type { AdminUserListResponse, PatientProfileResponse, UserRole } from "@hms/shared";
 import { toTitleCase } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { getSession } from "../lib/auth";
+import { AdminUserApiError, fetchAdminUsers, updateAdminUserRole } from "../lib/admin-users";
+import { getSession, roleLabels } from "../lib/auth";
 import { formatDate, formatDateTime, formatMinorCurrencyString } from "../lib/format";
 import { fetchPatientProfile } from "../lib/patients";
 import type { Route } from "./+types/patients.$patientId";
@@ -33,12 +34,21 @@ export default function PatientProfile(): JSX.Element {
     const navigate = useNavigate();
     const { patientId } = useParams();
     const [profile, setProfile] = useState<PatientProfileResponse | null>(null);
+    const [adminUser, setAdminUser] = useState<AdminUserListResponse["users"][number] | null>(null);
+    const [sessionRole, setSessionRole] = useState<UserRole | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [roleLoading, setRoleLoading] = useState(false);
+    const [roleSuccess, setRoleSuccess] = useState<string | null>(null);
+    const [roleError, setRoleError] = useState<string | null>(null);
+    const [selectedRole, setSelectedRole] = useState<"RECEPTIONIST">("RECEPTIONIST");
 
     useEffect(() => {
-        if (getSession() === null) {
+        const session = getSession();
+        if (session === null) {
             navigate("/login", { replace: true });
+        } else {
+            setSessionRole(session.role);
         }
     }, [navigate]);
 
@@ -78,6 +88,71 @@ export default function PatientProfile(): JSX.Element {
         };
     }, [patientId]);
 
+    useEffect(() => {
+        if (sessionRole !== "ADMIN" && sessionRole !== "SUPER_ADMIN") {
+            return;
+        }
+
+        let active = true;
+        const loadAdminUser = async (): Promise<void> => {
+            try {
+                const response = await fetchAdminUsers();
+                if (active && profile !== null) {
+                    const patientUser = response.users.find(
+                        (user) => user.has_patient_profile && user.name === profile.patient.name,
+                    );
+                    setAdminUser(patientUser ?? null);
+                }
+            } catch (caught: unknown) {
+                if (active) {
+                    setRoleError(
+                        caught instanceof AdminUserApiError && caught.status === 403
+                            ? "Your role cannot manage account roles."
+                            : caught instanceof Error
+                              ? caught.message
+                              : "Unable to load the patient's account role.",
+                    );
+                }
+            }
+        };
+
+        void loadAdminUser();
+        return () => {
+            active = false;
+        };
+    }, [profile, sessionRole]);
+
+    const changeRole = async (): Promise<void> => {
+        if (adminUser === null || profile === null || roleLoading) {
+            return;
+        }
+
+        if (
+            !window.confirm(
+                `Change ${profile.patient.name}'s role from ${roleLabels[adminUser.role]} to Receptionist?`,
+            )
+        ) {
+            return;
+        }
+
+        setRoleLoading(true);
+        setRoleError(null);
+        setRoleSuccess(null);
+        try {
+            const updated = await updateAdminUserRole(adminUser.id, { role: selectedRole });
+            setAdminUser((current) =>
+                current === null ? current : { ...current, role: updated.role },
+            );
+            setRoleSuccess("The patient's role was changed to Receptionist.");
+        } catch (caught: unknown) {
+            setRoleError(
+                caught instanceof Error ? caught.message : "Unable to change the patient's role.",
+            );
+        } finally {
+            setRoleLoading(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
@@ -112,17 +187,83 @@ export default function PatientProfile(): JSX.Element {
                 ) : (
                     <>
                         <header className="mt-6 border-b border-line pb-6">
-                            <p className="font-mono text-xs text-fg-subtle">
-                                {profile.patient.mrn}
-                            </p>
-                            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg">
-                                {profile.patient.name}
-                            </h1>
-                            <p className="mt-2 text-sm text-fg-muted">
-                                {toTitleCase(profile.patient.gender)} · Born{" "}
-                                {formatDate(profile.patient.date_of_birth)}
-                            </p>
+                            <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                                <div>
+                                    <p className="font-mono text-xs text-fg-subtle">
+                                        {profile.patient.mrn}
+                                    </p>
+                                    <h1 className="mt-1 text-2xl font-semibold tracking-tight text-fg">
+                                        {profile.patient.name}
+                                    </h1>
+                                    <p className="mt-2 text-sm text-fg-muted">
+                                        {toTitleCase(profile.patient.gender)} · Born{" "}
+                                        {formatDate(profile.patient.date_of_birth)}
+                                    </p>
+                                </div>
+                                {sessionRole === "ADMIN" || sessionRole === "SUPER_ADMIN" ? (
+                                    <div className="sm:text-right">
+                                        <p className="text-sm text-fg-muted">
+                                            Current role:{" "}
+                                            <span className="font-medium text-fg">
+                                                {adminUser === null
+                                                    ? "Loading..."
+                                                    : roleLabels[adminUser.role]}
+                                            </span>
+                                        </p>
+                                        {adminUser?.role === "PATIENT" && (
+                                            <div className="mt-3 flex items-center gap-2 sm:justify-end">
+                                                <label
+                                                    htmlFor="patient-new-role"
+                                                    className="text-sm text-fg-muted"
+                                                >
+                                                    New role
+                                                </label>
+                                                <select
+                                                    id="patient-new-role"
+                                                    className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-fg"
+                                                    value={selectedRole}
+                                                    disabled={roleLoading}
+                                                    onChange={(event) =>
+                                                        setSelectedRole(
+                                                            event.target.value as "RECEPTIONIST",
+                                                        )
+                                                    }
+                                                >
+                                                    <option value="RECEPTIONIST">
+                                                        Receptionist
+                                                    </option>
+                                                </select>
+                                                <button
+                                                    type="button"
+                                                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                                                    disabled={roleLoading}
+                                                    onClick={() => void changeRole()}
+                                                >
+                                                    {roleLoading
+                                                        ? "Changing role..."
+                                                        : "Change role"}
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ) : null}
+                            </div>
                         </header>
+
+                        {sessionRole === "ADMIN" || sessionRole === "SUPER_ADMIN" ? (
+                            <div className="space-y-2 pt-5" aria-live="polite">
+                                {roleSuccess !== null && (
+                                    <p className="rounded-lg bg-success-soft p-3 text-sm text-success-soft-fg">
+                                        {roleSuccess}
+                                    </p>
+                                )}
+                                {roleError !== null && (
+                                    <p className="rounded-lg bg-danger-soft p-3 text-sm text-danger-soft-fg">
+                                        {roleError}
+                                    </p>
+                                )}
+                            </div>
+                        ) : null}
 
                         <Section title="Demographics">
                             <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
