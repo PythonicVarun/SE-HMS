@@ -1,6 +1,6 @@
 import type { PatientProfileResponse } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
@@ -146,6 +146,292 @@ function PatientDashboard({ profile }: { profile: PatientProfileResponse | null 
     );
 }
 
+type PatientSection =
+    | "overview"
+    | "appointments"
+    | "prescriptions"
+    | "bills"
+    | "medicines"
+    | "records"
+    | "lab-reports"
+    | "messages";
+
+const patientSections: ReadonlySet<PatientSection> = new Set([
+    "overview",
+    "appointments",
+    "prescriptions",
+    "bills",
+    "medicines",
+    "records",
+    "lab-reports",
+    "messages",
+]);
+
+const sectionFromHash = (hash: string): PatientSection => {
+    const section = hash.replace(/^#/, "");
+    return patientSections.has(section as PatientSection)
+        ? (section as PatientSection)
+        : "overview";
+};
+
+function PatientAppointments({ profile }: { profile: PatientProfileResponse }): JSX.Element {
+    return (
+        <DashboardSection title="My appointments">
+            {profile.appointments.length === 0 ? (
+                <EmptyState>No appointments recorded.</EmptyState>
+            ) : (
+                <div className="overflow-x-auto rounded-lg border border-line">
+                    <table className="w-full text-left text-sm">
+                        <thead className="bg-surface-sunken text-xs uppercase tracking-wide text-fg-subtle">
+                            <tr>
+                                <th className="px-4 py-3">Date and time</th>
+                                <th className="px-4 py-3">Doctor</th>
+                                <th className="px-4 py-3">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {profile.appointments.map((appointment) => (
+                                <tr key={appointment.id} className="border-t border-line">
+                                    <td className="whitespace-nowrap px-4 py-3">
+                                        {formatDateTime(appointment.starts_at)}
+                                    </td>
+                                    <td className="px-4 py-3">{appointment.doctor_name}</td>
+                                    <td className="px-4 py-3 capitalize">
+                                        {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </DashboardSection>
+    );
+}
+
+function PatientRecords({ profile }: { profile: PatientProfileResponse }): JSX.Element {
+    return (
+        <DashboardSection title="Medical records">
+            {profile.consultations.length === 0 ? (
+                <EmptyState>No medical records recorded.</EmptyState>
+            ) : (
+                <div className="space-y-4">
+                    {profile.consultations.map((consultation) => (
+                        <article
+                            key={consultation.id}
+                            className="border-l-2 border-primary-line pl-4"
+                        >
+                            <p className="text-xs text-fg-subtle">
+                                {consultation.completed_at
+                                    ? formatDateTime(consultation.completed_at)
+                                    : "In progress"}
+                            </p>
+                            <h3 className="mt-1 text-sm font-semibold text-fg">
+                                {consultation.chief_complaint}
+                            </h3>
+                            <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <dt className="text-xs font-medium text-fg-subtle">Findings</dt>
+                                    <dd className="mt-1 text-sm text-fg">
+                                        {consultation.findings ?? "Not recorded"}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-medium text-fg-subtle">
+                                        Diagnosis
+                                    </dt>
+                                    <dd className="mt-1 text-sm text-fg">
+                                        {consultation.diagnosis ?? "Not recorded"}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-medium text-fg-subtle">Advice</dt>
+                                    <dd className="mt-1 text-sm text-fg">
+                                        {consultation.advice ?? "Not recorded"}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="text-xs font-medium text-fg-subtle">
+                                        Follow-up
+                                    </dt>
+                                    <dd className="mt-1 text-sm text-fg">
+                                        {consultation.follow_up_date
+                                            ? formatDate(consultation.follow_up_date)
+                                            : "Not scheduled"}
+                                    </dd>
+                                </div>
+                            </dl>
+                        </article>
+                    ))}
+                </div>
+            )}
+        </DashboardSection>
+    );
+}
+
+function PatientLabReports({ profile }: { profile: PatientProfileResponse }): JSX.Element {
+    return (
+        <DashboardSection title="Lab reports">
+            {profile.lab_reports.length === 0 ? (
+                <EmptyState>No lab reports recorded.</EmptyState>
+            ) : (
+                <div className="space-y-4">
+                    {profile.lab_reports.map((report) => (
+                        <article
+                            key={report.id}
+                            className="border-t border-line pt-4 first:border-0 first:pt-0"
+                        >
+                            <div className="flex flex-wrap justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-fg">
+                                    Lab order #{report.id}
+                                </h3>
+                                <p className="text-xs text-fg-subtle">
+                                    {formatDateTime(report.ordered_at)} ·{" "}
+                                    {report.status.toLowerCase().replaceAll("_", " ")}
+                                </p>
+                            </div>
+                            <ul className="mt-3 divide-y divide-line">
+                                {report.items.map((item) => (
+                                    <li
+                                        key={`${report.id}-${item.test_name}`}
+                                        className="flex flex-wrap justify-between gap-2 py-2 text-sm"
+                                    >
+                                        <span className="font-medium text-fg">
+                                            {item.test_name}
+                                        </span>
+                                        <span className="text-fg-muted">
+                                            {item.value ?? "Pending"}
+                                            {item.unit ? ` ${item.unit}` : ""}
+                                            {item.abnormal_flag ? " · Abnormal" : ""}
+                                            {item.report_file_url ? (
+                                                <a
+                                                    className="ml-3 font-medium text-primary hover:text-primary-hover"
+                                                    href={item.report_file_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                >
+                                                    Open report
+                                                </a>
+                                            ) : null}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </article>
+                    ))}
+                </div>
+            )}
+        </DashboardSection>
+    );
+}
+
+function PatientBills({ profile }: { profile: PatientProfileResponse }): JSX.Element {
+    if (!profile.permissions.billing) {
+        return (
+            <DashboardSection title="Bills">
+                <EmptyState>Billing information is not available for this account.</EmptyState>
+            </DashboardSection>
+        );
+    }
+
+    return (
+        <DashboardSection title="Bills">
+            {profile.invoices.length === 0 ? (
+                <EmptyState>No invoices recorded.</EmptyState>
+            ) : (
+                <div className="overflow-x-auto rounded-lg border border-line">
+                    <table className="w-full text-left text-sm">
+                        <thead className="bg-surface-sunken text-xs uppercase tracking-wide text-fg-subtle">
+                            <tr>
+                                <th className="px-4 py-3">Invoice</th>
+                                <th className="px-4 py-3">Issued</th>
+                                <th className="px-4 py-3">Status</th>
+                                <th className="px-4 py-3 text-right">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {profile.invoices.map((invoice) => (
+                                <tr key={invoice.id} className="border-t border-line">
+                                    <td className="px-4 py-3 font-mono text-xs">
+                                        {invoice.number}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        {invoice.issued_at
+                                            ? formatDate(invoice.issued_at)
+                                            : "Not issued"}
+                                    </td>
+                                    <td className="px-4 py-3 capitalize">
+                                        {invoice.status.toLowerCase().replaceAll("_", " ")}
+                                    </td>
+                                    <td className="px-4 py-3 text-right tabular-nums">
+                                        {formatMinorCurrencyString(invoice.total_minor)}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </DashboardSection>
+    );
+}
+
+function UnavailablePatientSection({
+    title,
+    message,
+}: {
+    title: string;
+    message: string;
+}): JSX.Element {
+    return (
+        <DashboardSection title={title}>
+            <EmptyState>{message}</EmptyState>
+        </DashboardSection>
+    );
+}
+
+function PatientSectionContent({
+    section,
+    profile,
+}: {
+    section: PatientSection;
+    profile: PatientProfileResponse;
+}): JSX.Element {
+    switch (section) {
+        case "appointments":
+            return <PatientAppointments profile={profile} />;
+        case "bills":
+            return <PatientBills profile={profile} />;
+        case "records":
+            return <PatientRecords profile={profile} />;
+        case "lab-reports":
+            return <PatientLabReports profile={profile} />;
+        case "prescriptions":
+            return (
+                <UnavailablePatientSection
+                    title="Prescriptions"
+                    message="Prescription records are not available in your patient portal yet."
+                />
+            );
+        case "medicines":
+            return (
+                <UnavailablePatientSection
+                    title="Medicines"
+                    message="Medicine records are not available in your patient portal yet."
+                />
+            );
+        case "messages":
+            return (
+                <UnavailablePatientSection
+                    title="Messages"
+                    message="You do not have any messages in your patient portal yet."
+                />
+            );
+        case "overview":
+            return <PatientDashboard profile={profile} />;
+    }
+}
+
 function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
     const title =
         role === "ADMIN" || role === "SUPER_ADMIN"
@@ -174,11 +460,11 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
 
 export default function Dashboard(): JSX.Element {
     const navigate = useNavigate();
+    const location = useLocation();
     const [session, setSession] = useState<Session | null | "loading">("loading");
     const [profile, setProfile] = useState<PatientProfileResponse | null>(null);
     const [profileLoading, setProfileLoading] = useState(false);
     const [profileError, setProfileError] = useState<string | null>(null);
-    const [isProfileOpen, setIsProfileOpen] = useState(false);
 
     useEffect(() => {
         const current = getSession();
@@ -268,10 +554,13 @@ export default function Dashboard(): JSX.Element {
                             </h2>
                             <p className="mt-2 text-sm text-fg-muted">{profileError}</p>
                         </section>
-                    ) : profileLoading ? (
+                    ) : profileLoading || profile === null ? (
                         <LoadingState />
                     ) : (
-                        <PatientDashboard profile={profile} />
+                        <PatientSectionContent
+                            section={sectionFromHash(location.hash)}
+                            profile={profile}
+                        />
                     )
                 ) : (
                     <RoleDashboard role={session.role} />

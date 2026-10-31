@@ -1,29 +1,20 @@
+import { type JSX, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { dayOfWeekLabel, formatDate, formatMinorCurrency, initials } from "../lib/format";
-import {
-    activeLeaveForDoctor,
-    availabilityForDoctor,
-    departmentForDoctor,
-    doctors,
-    specialisationById,
-} from "../lib/placeholder-data";
+import { type DirectoryDoctor, DoctorDirectoryApiError, fetchDoctor } from "../lib/doctors";
+import { dayOfWeekLabel, formatDate, formatMinorCurrencyString, initials } from "../lib/format";
 import type { Route } from "./+types/doctors.$doctorId";
 
 export function meta({ params }: Route.MetaArgs) {
-    const doctor = doctors.find((candidate) => String(candidate.id) === params.doctorId);
-
     return [
         {
-            title: doctor ? `${doctor.name} | HMS` : "Doctor not found | HMS",
+            title: params.doctorId ? "Doctor profile | HMS" : "Doctor not found | HMS",
         },
         {
             name: "description",
-            content: doctor
-                ? `${doctor.name}, ${specialisationById(doctor.specialisationId)?.name ?? ""} at HMS.`
-                : "This doctor profile could not be found.",
+            content: "View doctor profile, availability and consultation details at HMS.",
         },
     ];
 }
@@ -43,7 +34,7 @@ function Arrow() {
     );
 }
 
-function statusBadge(status: (typeof doctors)[number]["status"]) {
+function statusBadge(status: DirectoryDoctor["status"]) {
     if (status === "ACTIVE") {
         return (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-medium text-success-soft-fg ring-1 ring-inset ring-success-line">
@@ -93,20 +84,62 @@ function NotFound() {
     );
 }
 
-export default function DoctorProfile() {
-    const params = useParams();
+export default function DoctorProfile(): JSX.Element {
+    const { doctorId } = useParams();
+    const [result, setResult] = useState<Awaited<ReturnType<typeof fetchDoctor>> | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
-    const doctor = doctors.find((candidate) => String(candidate.id) === params.doctorId);
+    useEffect(() => {
+        if (doctorId === undefined) {
+            return;
+        }
+        let active = true;
+        setResult(null);
+        setError(null);
+        void fetchDoctor(doctorId)
+            .then((response) => {
+                if (active) setResult(response);
+            })
+            .catch((caught: unknown) => {
+                if (active) {
+                    setError(
+                        caught instanceof DoctorDirectoryApiError
+                            ? caught.message
+                            : "Unable to load this doctor profile.",
+                    );
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [doctorId]);
+
+    if (error !== null || result === null) {
+        if (error !== null) {
+            return <NotFound />;
+        }
+        return (
+            <div className="min-h-screen bg-canvas text-fg">
+                <SiteHeader />
+                <main className="mx-auto flex w-full max-w-2xl justify-center px-4 py-24">
+                    <div className="size-8 animate-pulse rounded-full bg-line" role="status" />
+                </main>
+                <SiteFooter />
+            </div>
+        );
+    }
+
+    const { doctor, availability, leave: leaves } = result;
+    const leave = leaves.find(
+        (candidate) =>
+            candidate.start_date <= new Date().toISOString().slice(0, 10) &&
+            candidate.end_date >= new Date().toISOString().slice(0, 10),
+    );
+    const canBook = doctor.status === "ACTIVE";
 
     if (!doctor) {
         return <NotFound />;
     }
-
-    const specialisation = specialisationById(doctor.specialisationId);
-    const department = departmentForDoctor(doctor);
-    const availability = availabilityForDoctor(doctor.id);
-    const leave = activeLeaveForDoctor(doctor.id);
-    const canBook = doctor.status === "ACTIVE";
 
     return (
         <div className="min-h-screen bg-canvas text-fg">
@@ -150,9 +183,9 @@ export default function DoctorProfile() {
                                         {doctor.name}
                                     </h1>
 
-                                    <p className="text-sm text-fg-muted">{specialisation?.name}</p>
+                                    <p className="text-sm text-fg-muted">{doctor.specialisation}</p>
 
-                                    <p className="text-xs text-fg-subtle">{department?.name}</p>
+                                    <p className="text-xs text-fg-subtle">{doctor.department}</p>
                                 </div>
                             </div>
 
@@ -179,9 +212,9 @@ export default function DoctorProfile() {
                                 </svg>
 
                                 <p>
-                                    On leave from {formatDate(leave.startDate)} to{" "}
-                                    {formatDate(leave.endDate)} ({leave.reason}). Booking reopens
-                                    after.
+                                    On leave from {formatDate(leave.start_date)} to{" "}
+                                    {formatDate(leave.end_date)} (
+                                    {leave.reason ?? "No reason provided"}). Booking reopens after.
                                 </p>
                             </div>
                         )}
@@ -205,7 +238,7 @@ export default function DoctorProfile() {
                                 </dt>
 
                                 <dd className="mt-1 font-mono text-sm uppercase text-fg">
-                                    {doctor.registrationNo}
+                                    {doctor.registration_no}
                                 </dd>
                             </div>
 
@@ -215,7 +248,7 @@ export default function DoctorProfile() {
                                 </dt>
 
                                 <dd className="mt-1 text-sm text-fg">
-                                    {doctor.yearsExperience} years
+                                    {doctor.years_experience} years
                                 </dd>
                             </div>
 
@@ -225,7 +258,7 @@ export default function DoctorProfile() {
                                 </dt>
 
                                 <dd className="mt-1 tabular-nums text-sm text-fg">
-                                    {formatMinorCurrency(doctor.consultationFeeMinor)}
+                                    {formatMinorCurrencyString(doctor.consultation_fee_minor)}
                                 </dd>
                             </div>
                         </dl>
@@ -243,15 +276,15 @@ export default function DoctorProfile() {
                                 <ul className="mt-3 space-y-2 text-sm">
                                     {availability.map((slot) => (
                                         <li
-                                            key={`${slot.doctorId}-${slot.dayOfWeek}-${slot.startTime}`}
+                                            key={`${doctor.id}-${slot.day_of_week}-${slot.start_time}`}
                                             className="flex items-center justify-between border-b border-line pb-2 last:border-b-0 last:pb-0"
                                         >
                                             <span className="text-fg">
-                                                {dayOfWeekLabel(slot.dayOfWeek)}
+                                                {dayOfWeekLabel(slot.day_of_week)}
                                             </span>
 
                                             <span className="font-mono text-xs text-fg-muted">
-                                                {slot.startTime}-{slot.endTime}
+                                                {slot.start_time}-{slot.end_time}
                                             </span>
                                         </li>
                                     ))}

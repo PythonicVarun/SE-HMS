@@ -1,15 +1,9 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { SiteFooter } from "../components/site-footer";
-import { BarChart, StatCard, StatusBreakdown } from "../components/stat-charts";
+import { StatCard } from "../components/stat-charts";
 import { ThemeToggle } from "../components/theme-toggle";
-import { formatMinorCurrency } from "../lib/format";
-import {
-    liveCounters,
-    todayAppointmentsByStatus,
-    wardOccupancy,
-    weeklyAppointmentVolume,
-    weeklyCollectionsMinor,
-} from "../lib/placeholder-data";
+import { fetchPublicOverview } from "../lib/public-overview";
 import type { Route } from "./+types/home";
 
 export function meta(_args: Route.MetaArgs) {
@@ -170,81 +164,38 @@ function RoleIcon({ name }: { name: RoleIconName }) {
     );
 }
 
-function DashboardPreview() {
+function DashboardPreview({
+    overview,
+}: {
+    overview: Awaited<ReturnType<typeof fetchPublicOverview>> | null;
+}) {
     return (
         <section
             className="relative rounded-xl border border-line bg-surface-raised p-3 shadow-lg sm:p-5"
-            aria-label="Synthetic HMS dashboard preview"
+            aria-label="Hospital overview"
         >
             <div className="flex items-center justify-between border-b border-line pb-4">
                 <div className="flex items-center gap-2">
                     <Mark />
                     <div>
-                        <p className="text-sm font-semibold text-fg">Today at HMS</p>
-                        <p className="text-xs text-fg-subtle">Thursday, 20 Aug 2026</p>
+                        <p className="text-sm font-semibold text-fg">Hospital overview</p>
+                        <p className="text-xs text-fg-subtle">Current database records</p>
                     </div>
-                </div>
-                <span className="hidden rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-medium text-success-soft-fg sm:inline-flex">
-                    System healthy
-                </span>
-            </div>
-            <div className="grid gap-3 py-4 sm:grid-cols-3">
-                <div className="rounded-lg bg-primary-soft p-3">
-                    <p className="text-xs text-primary-soft-fg">Appointments</p>
-                    <p className="mt-1 text-2xl font-semibold tracking-tight text-fg">24</p>
-                    <p className="mt-1 text-xs text-fg-muted">6 awaiting check-in</p>
-                </div>
-                <div className="rounded-lg bg-accent-soft p-3">
-                    <p className="text-xs text-accent-soft-fg">In-patients</p>
-                    <p className="mt-1 text-2xl font-semibold tracking-tight text-fg">48</p>
-                    <p className="mt-1 text-xs text-fg-muted">82% bed capacity</p>
-                </div>
-                <div className="rounded-lg bg-success-soft p-3">
-                    <p className="text-xs text-success-soft-fg">Collected today</p>
-                    <p className="mt-1 text-2xl font-semibold tracking-tight text-fg">₹18,420</p>
-                    <p className="mt-1 text-xs text-fg-muted">12 invoices settled</p>
                 </div>
             </div>
             <div className="rounded-lg border border-line bg-surface p-3">
-                <div className="mb-3 flex items-center justify-between">
-                    <p className="text-sm font-semibold text-fg">Care activity</p>
-                    <span className="flex items-center gap-2 text-xs text-fg-subtle">
-                        <span className="h-2 w-2 rounded-full bg-success animate-pulse shadow-glow-success" />
-                        Live overview
-                    </span>
-                </div>
-                <div className="space-y-3">
+                <p className="text-sm font-semibold text-fg">Today's records</p>
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {[
-                        [
-                            "Consultation complete",
-                            "Dr. Meera Shah · General medicine",
-                            "09:42",
-                            "bg-success-soft text-success-soft-fg",
-                        ],
-                        [
-                            "Lab result ready",
-                            "Order LAB-2048 · Blood panel",
-                            "09:28",
-                            "bg-accent-soft text-accent-soft-fg",
-                        ],
-                        [
-                            "New appointment",
-                            "Patient portal · 14:30",
-                            "09:10",
-                            "bg-primary-soft text-primary-soft-fg",
-                        ],
-                    ].map(([title, detail, time, tone]) => (
-                        <div className="flex items-center gap-3" key={title}>
-                            <span
-                                className={`flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${tone}`}
-                            >
-                                {title.slice(0, 1)}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                                <p className="truncate text-xs font-medium text-fg">{title}</p>
-                                <p className="truncate text-xs text-fg-subtle">{detail}</p>
-                            </div>
-                            <span className="font-mono text-xs text-fg-subtle">{time}</span>
+                        ["Appointments", overview?.appointments_today],
+                        ["Active doctors", overview?.active_doctors],
+                        ["Departments", overview?.departments.length],
+                    ].map(([label, value]) => (
+                        <div className="rounded-lg bg-surface-sunken p-3" key={label}>
+                            <p className="text-xs text-fg-muted">{label}</p>
+                            <p className="mt-1 text-xl font-semibold tabular-nums text-fg">
+                                {value ?? "—"}
+                            </p>
                         </div>
                     ))}
                 </div>
@@ -254,6 +205,25 @@ function DashboardPreview() {
 }
 
 export default function Home() {
+    const [overview, setOverview] = useState<Awaited<
+        ReturnType<typeof fetchPublicOverview>
+    > | null>(null);
+    const [overviewError, setOverviewError] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        void fetchPublicOverview()
+            .then((response) => {
+                if (active) setOverview(response);
+            })
+            .catch(() => {
+                if (active) setOverviewError(true);
+            });
+        return () => {
+            active = false;
+        };
+    }, []);
+
     return (
         <div className="min-h-screen overflow-hidden bg-canvas text-fg">
             <main id="top">
@@ -354,7 +324,7 @@ export default function Home() {
                                     <span>Built for clarity</span>
                                 </div>
                             </div>
-                            <DashboardPreview />
+                            <DashboardPreview overview={overview} />
                         </div>
                     </div>
                 </section>
@@ -423,139 +393,41 @@ export default function Home() {
                                 </h2>
                             </div>
                             <p className="max-w-sm text-sm leading-6 text-fg-muted">
-                                A synthetic snapshot - this demo has no live database yet, so these
-                                numbers are illustrative, not real-time.
+                                Counts are loaded from current hospital records.
                             </p>
                         </div>
 
                         <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                             <StatCard
                                 label="Doctors on staff"
-                                value={String(liveCounters.totalDoctors)}
+                                value={String(overview?.active_doctors ?? "—")}
                                 helper="Currently accepting patients"
                                 tone="primary"
                             />
                             <StatCard
                                 label="Departments"
-                                value={String(liveCounters.totalDepartments)}
+                                value={String(overview?.departments.length ?? "—")}
                                 helper="Across the hospital"
                                 tone="accent"
                             />
                             <StatCard
                                 label="Registered patients"
-                                value={liveCounters.totalPatients.toLocaleString("en-IN")}
+                                value={overview?.registered_patients.toLocaleString("en-IN") ?? "—"}
                                 helper="All-time"
                                 tone="success"
                             />
                             <StatCard
                                 label="Appointments today"
-                                value={String(liveCounters.appointmentsToday)}
-                                helper={`${todayAppointmentsByStatus.COMPLETED} completed so far`}
+                                value={String(overview?.appointments_today ?? "—")}
+                                helper="Scheduled today"
                                 tone="warning"
                             />
                         </div>
-
-                        <div className="mt-6 grid gap-4 lg:grid-cols-2">
-                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                                <div className="flex items-center justify-between">
-                                    <h3 className="text-sm font-semibold text-fg">
-                                        Appointment volume, last 7 days
-                                    </h3>
-                                </div>
-                                <div className="mt-4">
-                                    <BarChart
-                                        title="Appointment volume, last 7 days"
-                                        data={weeklyAppointmentVolume.map((point) => ({
-                                            label: point.label,
-                                            value: point.count,
-                                        }))}
-                                        barClassName="fill-primary"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                                <h3 className="text-sm font-semibold text-fg">
-                                    Today's appointments by status
-                                </h3>
-                                <div className="mt-5">
-                                    <StatusBreakdown
-                                        items={[
-                                            {
-                                                label: "Booked",
-                                                value: todayAppointmentsByStatus.BOOKED,
-                                                tone: "primary",
-                                            },
-                                            {
-                                                label: "Checked in",
-                                                value: todayAppointmentsByStatus.CHECKED_IN,
-                                                tone: "accent",
-                                            },
-                                            {
-                                                label: "In consultation",
-                                                value: todayAppointmentsByStatus.IN_CONSULTATION,
-                                                tone: "accent",
-                                            },
-                                            {
-                                                label: "Completed",
-                                                value: todayAppointmentsByStatus.COMPLETED,
-                                                tone: "success",
-                                            },
-                                            {
-                                                label: "Cancelled",
-                                                value: todayAppointmentsByStatus.CANCELLED,
-                                                tone: "danger",
-                                            },
-                                            {
-                                                label: "No-show",
-                                                value: todayAppointmentsByStatus.NO_SHOW,
-                                                tone: "neutral",
-                                            },
-                                        ]}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                                <h3 className="text-sm font-semibold text-fg">
-                                    Collections, last 7 days
-                                </h3>
-                                <div className="mt-4">
-                                    <BarChart
-                                        title="Collections, last 7 days"
-                                        data={weeklyCollectionsMinor.map((point) => ({
-                                            label: point.label,
-                                            value: point.amountMinor,
-                                        }))}
-                                        valueFormatter={(value) =>
-                                            formatMinorCurrency(value).replace("₹", "").trim()
-                                        }
-                                        barClassName="fill-success"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                                <h3 className="text-sm font-semibold text-fg">Bed occupancy</h3>
-                                <div className="mt-5">
-                                    <StatusBreakdown
-                                        items={wardOccupancy.map((ward) => ({
-                                            label: ward.wardName,
-                                            value: ward.occupied,
-                                            tone:
-                                                ward.occupied / ward.total > 0.85
-                                                    ? "danger"
-                                                    : ward.occupied / ward.total > 0.6
-                                                      ? "warning"
-                                                      : "success",
-                                        }))}
-                                    />
-                                </div>
-                                <p className="mt-4 text-xs text-fg-subtle">
-                                    Occupied beds shown against each ward's total capacity.
-                                </p>
-                            </div>
-                        </div>
+                        {overviewError && (
+                            <p className="mt-4 text-sm text-danger-soft-fg" role="status">
+                                Live hospital counts are unavailable right now.
+                            </p>
+                        )}
                     </div>
                 </section>
 
