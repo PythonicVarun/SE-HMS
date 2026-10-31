@@ -616,9 +616,7 @@ export async function cancelAppointment(
             throw new HttpError(404, "NOT_FOUND", "Appointment not found");
         }
         const cancellableStatuses: appointment_status[] =
-            input.patientId === undefined
-                ? ["BOOKED", "CHECKED_IN"]
-                : ["BOOKED"];
+            input.patientId === undefined ? ["BOOKED", "CHECKED_IN"] : ["BOOKED"];
         if (!cancellableStatuses.includes(appointment.status)) {
             throw new HttpError(
                 409,
