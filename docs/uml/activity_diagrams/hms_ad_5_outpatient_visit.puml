@@ -1,0 +1,70 @@
+@startuml AD_5_Outpatient_Visit
+title HMS Activity Diagram 5 of 9: Outpatient Visit: Check-in to Invoice
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Receptionist|
+start
+:Patient arrives for BOOKED appointment;
+if (Patient present?) then (no)
+  :Mark appointment NO_SHOW (terminal);
+  stop
+else (yes)
+  :Mark appointment CHECKED_IN;
+endif
+|Doctor|
+:See patient in today's check-in queue;
+:Open consultation;
+|System|
+if (Appointment is CHECKED_IN and\nbelongs to this doctor?) then (no)
+  :Return 409 / 403;
+  stop
+else (yes)
+  :Create consultation, set appointment IN_CONSULTATION;
+  :Write audit entry;
+endif
+|Doctor|
+:Review previous consultations, prescriptions,\nallergies and chronic conditions;
+:Record chief complaint, findings,\ndiagnosis, advice, follow-up date;
+fork
+  :Add prescription items\n(drug, strength, dose, frequency, days);
+fork again
+  :Order lab tests from catalogue\n(see Lab Order diagram);
+end fork
+note right: Both are optional
+:Complete consultation;
+|System|
+if (Consultation not already completed\nand appointment IN_CONSULTATION?) then (no)
+  :Return 409 CONSULTATION_ALREADY_COMPLETED;
+  stop
+else (yes)
+endif
+|Database|
+:BEGIN transaction;
+:Set appointment COMPLETED, consultation completed_at;
+:Create DRAFT invoice for the appointment with\nconsultation-fee line item;
+:Write audit entry (CONSULTATION_COMPLETED);
+:COMMIT;
+|Doctor|
+:Consultation now immutable;
+if (Correction needed later?) then (yes)
+  :Append amendment (author + timestamp);
+  note right: Original text is never overwritten.
+else (no)
+endif
+stop
+@enduml

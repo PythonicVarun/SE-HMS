@@ -1,0 +1,60 @@
+@startuml AD_9_Doctor_Availability_and_Leave
+title HMS Activity Diagram 9 of 9: Doctor Availability and Leave
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Doctor|
+start
+if (Action?) then (Set weekly availability)
+  :Enter weekday, start, end,\nslot duration, valid-from / valid-to;
+  |System|
+  |Database|
+  :BEGIN SERIALIZABLE transaction;
+  if (Overlaps an existing schedule\nof this doctor?) then (yes)
+    :ROLLBACK; return 409 AVAILABILITY_CONFLICT;
+    |Doctor|
+    :Adjust times;
+    stop
+  else (no)
+    :Create or update availability;
+    :COMMIT;
+  endif
+  |Doctor|
+  :New slots appear in booking flow;
+else (Record leave)
+  :Enter start date, end date, reason;
+  |Database|
+  :BEGIN SERIALIZABLE transaction;
+  if (Overlaps recorded leave?) then (yes)
+    :ROLLBACK; return 409 LEAVE_CONFLICT;
+    |Doctor|
+    :Adjust dates;
+    stop
+  else (no)
+    :Create leave record;
+  endif
+  while (More BOOKED appointments\nin the leave window?) is (yes)
+    :Set appointment CANCELLED\n(reason "Doctor unavailable");
+    :Create in-app notification for patient;
+  endwhile (no)
+  :COMMIT;
+  |Doctor|
+  :Told how many appointments were cancelled;
+  note right: Slots in the leave window\nare no longer bookable.
+endif
+stop
+@enduml

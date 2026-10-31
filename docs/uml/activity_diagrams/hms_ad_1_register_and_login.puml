@@ -1,0 +1,94 @@
+@startuml AD_1_Register_and_Login
+title HMS Activity Diagram 1 of 9: Register and Log In
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Guest / User|
+start
+:Open Register page;
+:Enter name, email, password;
+|System|
+:Validate input (password >= 10 chars,\nnot on common-password list);
+if (Email already registered?) then (yes)
+  :Return 409 EMAIL_TAKEN;
+  |Guest / User|
+  :Show error;
+  stop
+else (no)
+  |System|
+  :Hash password with Argon2id;
+  :Create User (role = PATIENT) and linked Patient record\nwith generated MRN;
+  |Guest / User|
+  :Account created;
+endif
+:Open Log In page;
+:Enter email and password;
+|System|
+:Find user by email;
+if (User found and password verifies?) then (no)
+  :Record failed login attempt\n(unknown email checked against a decoy hash);
+  :Return 401 INVALID_CREDENTIALS\n(same message for both causes);
+  |Guest / User|
+  :Show generic error;
+  stop
+else (yes)
+endif
+|System|
+if (Account status ACTIVE?) then (no)
+  :Record failed attempt (inactive);
+  :Return 403 ACCOUNT_INACTIVE;
+  |Guest / User|
+  :Show "account not active";
+  stop
+else (yes)
+endif
+|System|
+:Record successful login attempt;
+:Issue 15-minute JWT access token;
+:Issue 7-day refresh token (stored as hash)\nin httpOnly SameSite cookie;
+|Guest / User|
+:Redirected to dashboard for their role;
+while (Session in use?) is (yes)
+  |System|
+  if (Access token expired?) then (yes)
+    if (Refresh token valid, unused, unexpired?) then (yes)
+      :Revoke old refresh token,\nissue rotated pair;
+    else (no)
+      if (Token already used (replay)?) then (yes)
+        :Revoke every session of the user;
+      else (no)
+      endif
+      :Return 401 INVALID_REFRESH_TOKEN;
+      |Guest / User|
+      :Sent back to Log In;
+      stop
+    endif
+  else (no)
+  endif
+  |Guest / User|
+endwhile (no)
+:Click Log Out;
+|System|
+:Revoke refresh token, clear cookie;
+|Guest / User|
+stop
+note right
+  Charter FR-AUTH-9 (lock after five failures)
+  is specified but not yet enforced in code:
+  failures are recorded only.
+end note
+@enduml

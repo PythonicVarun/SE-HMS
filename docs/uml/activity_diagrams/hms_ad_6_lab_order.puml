@@ -1,0 +1,68 @@
+@startuml AD_6_Lab_Order
+title HMS Activity Diagram 6 of 9: Lab Order Lifecycle
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Doctor|
+start
+:From an open consultation, choose\none or more catalogue lab tests;
+|System|
+if (All tests exist and are active\n(not soft-deleted)?) then (no)
+  :Return 400 INVALID_LAB_TEST;
+  stop
+else (yes)
+endif
+|Database|
+:Create lab order (ORDERED)\nwith one item per test;
+|Lab Staff|
+:Collect sample;
+|System|
+if (Order is ORDERED?) then (no)
+  :Return 409 INVALID_LAB_ORDER_STATE;
+  stop
+else (yes)
+  :Set SAMPLE_COLLECTED;
+endif
+|Lab Staff|
+:Enter value, unit and optional report PDF\nfor every test;
+|System|
+if (Order is SAMPLE_COLLECTED and\nevery test has a result?) then (no)
+  :Return 400 / 409;
+  stop
+else (yes)
+  :Compute abnormal flag against\nreference range per test;
+  :Set RESULT_ENTERED;
+endif
+|Lab Staff|
+:Review and verify results;
+|System|
+if (Order is RESULT_ENTERED?) then (no)
+  :Return 409 INVALID_LAB_ORDER_STATE;
+  stop
+else (yes)
+  :Record verifier and time, set VERIFIED;
+  :Create in-app notification for the patient;
+  :Send lab-report-verified email;
+  note right: Email failure is logged, never rolls back.
+endif
+|Doctor|
+:Verified report visible to ordering doctor;
+|Patient|
+:Verified report visible in portal;
+note right: Unverified results are visible to neither.
+stop
+@enduml

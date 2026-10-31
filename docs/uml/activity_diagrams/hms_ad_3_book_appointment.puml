@@ -1,0 +1,88 @@
+@startuml AD_3_Book_Appointment
+title HMS Activity Diagram 3 of 9: Book Appointment
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Patient / Receptionist|
+start
+:Open doctor profile and click "Book appointment";
+if (Authenticated?) then (no)
+  :Log in or register first;
+else (yes)
+endif
+repeat
+  :Select doctor and date;
+  |System|
+  partition "Slot derivation (FR-APT-2)" {
+    :Load doctor's weekly availability\nfor that weekday and date range;
+    :Generate slots by slot duration;
+    if (Doctor on leave that date?) then (yes)
+      :Discard all slots;
+    else (no)
+      :Drop slots already past or beyond booking horizon;
+      :Drop slots held by non-cancelled appointments;
+    endif
+  }
+  |Patient / Receptionist|
+repeat while (No slot available?) is (yes) not (no)
+:Choose a slot and enter reason;
+:Submit booking;
+|System|
+:Check doctor and patient exist;
+if (Slot matches availability, not past,\nwithin horizon, doctor not on leave?) then (no)
+  :Return 409 SLOT_UNAVAILABLE;
+  |Patient / Receptionist|
+  :Show "slot no longer available";
+  stop
+else (yes)
+endif
+|Database|
+:BEGIN transaction;
+:Take advisory lock on patient id;
+if (Patient has an overlapping\nactive appointment?) then (yes)
+  :ROLLBACK;
+  |System|
+  :Return 409 PATIENT_OVERLAP;
+  |Patient / Receptionist|
+  :Show overlap message;
+  stop
+else (no)
+endif
+|Database|
+:INSERT appointment (status BOOKED,\nbooked_by = current user);
+if (Unique index (doctor, start time)\nviolated by a concurrent booking?) then (yes)
+  :ROLLBACK;
+  |System|
+  :Return 409 SLOT_UNAVAILABLE;
+  |Patient / Receptionist|
+  :Show "slot no longer available";
+  stop
+else (no)
+  |Database|
+  :COMMIT;
+endif
+|System|
+:Send confirmation email;
+note right
+  Delivery failure is logged
+  and never undoes the booking.
+end note
+:Return 201 with appointment;
+|Patient / Receptionist|
+:See booking confirmation;
+stop
+@enduml

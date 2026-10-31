@@ -33,6 +33,7 @@ rectangle "Hospital Management System" {
     usecase "Manage Specialisations\nand Departments" as UC_Catalog
     usecase "Manage Weekly\nAvailability" as UC_Avail
     usecase "Record Leave" as UC_Leave
+    usecase "Archive Patient Record\n(soft delete)" as UC_Archive
 }
 
 Patient -- UC_ViewPat
@@ -47,6 +48,7 @@ UC_RegWalk -- Receptionist
 UC_SearchPat -- Receptionist
 UC_ViewPat -- Receptionist
 UC_UpdPat -- Receptionist
+UC_Archive -- Admin
 UC_SearchPat -- Admin
 UC_ViewPat -- Admin
 UC_UpdPat -- Admin

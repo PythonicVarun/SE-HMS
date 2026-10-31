@@ -31,10 +31,15 @@ rectangle "Hospital Management System" {
     usecase "Manage User\nAccounts" as UC_Accounts
     usecase "View Operational\nReports" as UC_Reports
     usecase "View Audit Log" as UC_Audit
+    usecase "Filter Audit Log" as UC_AuditFilter
+    usecase "Suspend or Reactivate\nAccount" as UC_Suspend
 }
 
 Doctor -- UC_Admit
 Doctor -- UC_Discharge
+Doctor -- UC_Beds
+Receptionist -- UC_Beds
+UC_Beds -- Admin
 
 UC_Admit -- Receptionist
 UC_Admit -- Admin
@@ -45,4 +50,6 @@ UC_Reports -- Admin
 UC_Audit -- Admin
 
 UC_Admit .> UC_Beds : <<include>>
+UC_AuditFilter .> UC_Audit : <<extend>>
+UC_Suspend .> UC_Accounts : <<extend>>
 @enduml

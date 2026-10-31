@@ -1,0 +1,83 @@
+@startuml AD_4_Reschedule_and_Cancel
+title HMS Activity Diagram 4 of 9: Reschedule and Cancel Appointment
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Patient / Receptionist / Doctor|
+start
+:Open an appointment;
+if (Action?) then (Cancel)
+  :Enter cancellation reason (required);
+  |System|
+  if (Appointment exists and\nbelongs to the patient?) then (no)
+    :Return 404;
+    stop
+  else (yes)
+  endif
+  if (Status allows cancel?\nPatient: BOOKED only\nStaff: BOOKED, CHECKED_IN, IN_CONSULTATION) then (no)
+    :Return 409 APPOINTMENT_NOT_CANCELLABLE;
+    stop
+  else (yes)
+  endif
+  if (Patient cancelling and\ncancellation cut-off passed?) then (yes)
+    :Return 409 CANCELLATION_CUTOFF_PASSED;
+    stop
+  else (no)
+  endif
+  |Database|
+  :Set status CANCELLED, store time and reason\n(compare-and-set on current status);
+  note right
+    Cancelled rows leave the partial unique
+    index, so the slot becomes bookable again.
+  end note
+  |System|
+  :Send cancellation email;
+else (Reschedule)
+  |System|
+  if (Original is BOOKED and\nbelongs to the patient?) then (no)
+    :Return 409 APPOINTMENT_NOT_RESCHEDULABLE;
+    stop
+  else (yes)
+  endif
+  if (Patient rescheduling and\ncut-off passed?) then (yes)
+    :Return 409 CANCELLATION_CUTOFF_PASSED;
+    stop
+  else (no)
+  endif
+  |Patient / Receptionist / Doctor|
+  :Pick a new doctor slot (see Book Appointment);
+  |Database|
+  :BEGIN one atomic transaction;
+  :Cancel original (reason "Rescheduled");
+  :Run overlap check;
+  :INSERT new appointment with\nrescheduled_from_id = original;
+  if (Any step fails\n(slot taken, overlap)?) then (yes)
+    :ROLLBACK (original stays BOOKED);
+    |System|
+    :Return 409;
+    stop
+  else (no)
+    |Database|
+    :COMMIT;
+  endif
+  |System|
+  :Send rescheduled email;
+endif
+|Patient / Receptionist / Doctor|
+:See updated appointment;
+stop
+@enduml

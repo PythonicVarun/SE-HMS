@@ -33,21 +33,31 @@ rectangle "Hospital Management System" {
     usecase "View Lab Reports" as UC_LabView
     usecase "Manage Lab Test\nCatalogue" as UC_LabCat
     usecase "Enter and Verify\nLab Results" as UC_LabResult
+    usecase "Record Lab Sample\nCollection" as UC_Sample
+    usecase "Complete Consultation" as UC_Complete
+    usecase "Append Consultation\nAmendment" as UC_Amend
 }
 
+Patient -- UC_Hist
 Patient -- UC_ViewRx
 Patient -- UC_LabView
 Doctor -- UC_Consult
 Doctor -- UC_Rx
+Doctor -- UC_Complete
+Doctor -- UC_Amend
 Doctor -- UC_ViewRx
 Doctor -- UC_LabOrder
 Doctor -- UC_LabView
 
 UC_LabCat -- Admin
 UC_LabResult -- Admin
+UC_Sample -- Admin
 UC_LabView -- Admin
 
 UC_Consult .> UC_Hist : <<include>>
+UC_Complete .> UC_Consult : <<extend>>
+UC_Amend    .> UC_Complete : <<extend>>
+UC_LabResult .> UC_Sample : <<include>>
 UC_Rx       .> UC_Consult : <<extend>>
 UC_LabOrder .> UC_Consult : <<extend>>
 UC_RxPdf    .> UC_ViewRx  : <<extend>>
@@ -55,5 +65,7 @@ UC_RxPdf    .> UC_ViewRx  : <<extend>>
 legend right
   Receptionist and Admin have no access to
   consultation notes or prescriptions.
+  Completing a consultation posts the fee to the invoice
+  and makes the consultation immutable.
 endlegend
 @enduml

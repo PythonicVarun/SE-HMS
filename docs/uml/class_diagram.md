@@ -1,55 +1,81 @@
+# UML Class Diagrams
 
-# UML Class Diagram
+The domain classes mirror `backend/prisma/schema.prisma` (the authoritative model) and the service
+classes mirror the modules under `backend/src`. Money is stored as integer minor units (paise).
+Attribute types such as `UserRole` are the enumerations listed in section 3.
+
+## 1. Domain model
 
 ```mermaid
 classDiagram
-
-class User {
+direction TB
+class Admin {
     +Int id
-    +String name
-    +String email
-    +String passwordHash
-    +String role
-    +String status
+    +Int userId
+    +String employeeId
+    +Int departmentId
+    +String designation
 }
-
+class RefreshToken {
+    +Int id
+    +Int userId
+    +String tokenHash
+    +DateTime expiresAt
+    +DateTime revokedAt
+    +Int replacedById
+}
+class PasswordResetToken {
+    +Int id
+    +Int userId
+    +String tokenHash
+    +DateTime expiresAt
+    +DateTime usedAt
+}
+class LoginAttempt {
+    +Int id
+    +Int userId
+    +String email
+    +Boolean success
+    +String failureReason
+    +String ipAddress
+    +DateTime attemptedAt
+}
 class Patient {
     +Int id
     +Int userId
+    +String mrn
+    +String name
     +Date dateOfBirth
-    +String gender
-    +String bloodGroup
+    +Gender gender
+    +BloodGroup bloodGroup
+    +String phone
+    +String address
+    +String emergencyContact
+    +String allergies
+    +String chronicConditions
+    +DateTime deletedAt
 }
-
 class Doctor {
     +Int id
     +Int userId
     +Int specialisationId
+    +String qualification
+    +String registrationNo
+    +Int yearsExperience
     +Int consultationFeeMinor
-    +Int experienceYears
-    +String status
+    +String bio
+    +DoctorStatus status
 }
-
-class Admin {
-    +Int id
-    +Int userId
-    +Int departmentId
-    +String employeeId
-    +String designation
-}
-
 class Department {
     +Int id
     +String name
     +String description
 }
-
 class Specialisation {
     +Int id
     +Int departmentId
     +String name
 }
-
 class DoctorAvailability {
     +Int id
     +Int doctorId
@@ -60,7 +86,6 @@ class DoctorAvailability {
     +Date validFrom
     +Date validTo
 }
-
 class DoctorLeave {
     +Int id
     +Int doctorId
@@ -68,41 +93,47 @@ class DoctorLeave {
     +Date endDate
     +String reason
 }
-
 class Appointment {
     +Int id
     +Int patientId
     +Int doctorId
     +DateTime startsAt
     +DateTime endsAt
-    +String status
+    +AppointmentStatus status
     +String reason
+    +Int bookedByUserId
+    +DateTime cancelledAt
+    +String cancellationReason
+    +Int rescheduledFromId
 }
-
 class Consultation {
     +Int id
     +Int appointmentId
-    +String notes
+    +String chiefComplaint
+    +String findings
+    +String diagnosis
+    +String advice
+    +Date followUpDate
     +DateTime completedAt
+    +DateTime deletedAt
 }
-
 class ConsultationAmendment {
     +Int id
     +Int consultationId
     +Int authorUserId
-    +String amendmentText
+    +String text
     +DateTime createdAt
 }
-
 class Prescription {
     +Int id
     +Int consultationId
     +DateTime issuedAt
+    +DateTime deletedAt
 }
-
 class PrescriptionItem {
     +Int id
     +Int prescriptionId
+    +Int medicineId
     +String drugName
     +String strength
     +String dose
@@ -110,7 +141,6 @@ class PrescriptionItem {
     +Int durationDays
     +String instructions
 }
-
 class LabTest {
     +Int id
     +String code
@@ -118,44 +148,41 @@ class LabTest {
     +String sampleType
     +Int priceMinor
     +String referenceRange
+    +DateTime deletedAt
 }
-
 class LabOrder {
     +Int id
     +Int consultationId
     +Int patientId
     +Int orderedByDoctorId
-    +String status
+    +LabOrderStatus status
     +DateTime orderedAt
 }
-
 class LabOrderItem {
     +Int id
     +Int labOrderId
     +Int labTestId
     +String value
     +String unit
+    +String referenceRange
     +Boolean abnormalFlag
     +String reportFileUrl
     +Int verifiedByUserId
     +DateTime verifiedAt
 }
-
 class Ward {
     +Int id
     +String name
     +String type
     +Int floor
 }
-
 class Bed {
     +Int id
     +Int wardId
     +String number
-    +String status
+    +BedStatus status
     +Int dailyChargeMinor
 }
-
 class Admission {
     +Int id
     +Int patientId
@@ -165,16 +192,15 @@ class Admission {
     +DateTime dischargedAt
     +String dischargeSummary
 }
-
 class Invoice {
     +Int id
+    +Int appointmentId
     +Int patientId
     +String number
-    +String status
+    +InvoiceStatus status
     +Int totalMinor
     +DateTime issuedAt
 }
-
 class InvoiceLineItem {
     +Int id
     +Int invoiceId
@@ -185,17 +211,15 @@ class InvoiceLineItem {
     +Int unitPriceMinor
     +Int amountMinor
 }
-
 class Payment {
     +Int id
     +Int invoiceId
     +Int amountMinor
-    +String method
+    +PaymentMethod method
     +String reference
     +Int receivedByUserId
     +DateTime receivedAt
 }
-
 class Notification {
     +Int id
     +Int userId
@@ -205,38 +229,26 @@ class Notification {
     +DateTime readAt
     +DateTime createdAt
 }
-
 class AuditLog {
-    +BigInt id
+    +Int id
     +Int actorUserId
     +String action
     +String entityType
     +Int entityId
+    +Json beforeJson
+    +Json afterJson
+    +String ipAddress
     +DateTime createdAt
 }
-
-class RefreshToken {
-    +Int id
-    +Int userId
-    +String tokenHash
-    +DateTime expiresAt
-    +DateTime revokedAt
-}
-
-class PasswordResetToken {
-    +Int id
-    +Int userId
-    +String tokenHash
-    +DateTime expiresAt
-    +DateTime usedAt
-}
-
 class Medicine {
     +Int id
     +String name
-    +String description
+    +String genericName
+    +String manufacturer
+    +String strength
+    +String dosageForm
+    +String unit
 }
-
 class MedicineInventory {
     +Int id
     +Int medicineId
@@ -247,7 +259,77 @@ class MedicineInventory {
     +Date manufactureDate
     +Date expiryDate
 }
+User "1" --> "0..1" Patient : account
+User "1" --> "0..1" Doctor : account
+User "1" --> "0..1" Admin : account
+User "1" --> "0..*" RefreshToken
+User "1" --> "0..*" PasswordResetToken
+User "1" --> "0..*" LoginAttempt
+User "1" --> "0..*" Notification
+User "1" --> "0..*" AuditLog : actor
+User "1" --> "0..*" Appointment : bookedBy
+User "1" --> "0..*" ConsultationAmendment : author
+User "1" --> "0..*" LabOrderItem : verifiedBy
+User "1" --> "0..*" Payment : receivedBy
+RefreshToken "0..1" --> "0..1" RefreshToken : replacedBy
+Department "1" --> "0..*" Specialisation
+Department "0..1" --> "0..*" Admin
+Specialisation "1" --> "0..*" Doctor
+Doctor "1" *-- "0..*" DoctorAvailability
+Doctor "1" *-- "0..*" DoctorLeave
+Patient "1" --> "0..*" Appointment
+Doctor "1" --> "0..*" Appointment
+Appointment "0..1" --> "0..1" Appointment : rescheduledFrom
+Appointment "1" --> "0..1" Consultation
+Appointment "1" --> "0..1" Invoice
+Consultation "1" *-- "0..*" ConsultationAmendment
+Consultation "1" *-- "0..1" Prescription
+Prescription "1" *-- "1..*" PrescriptionItem
+Medicine "0..1" --> "0..*" PrescriptionItem
+Medicine "1" --> "0..*" MedicineInventory
+Consultation "1" --> "0..*" LabOrder
+Patient "1" --> "0..*" LabOrder
+Doctor "1" --> "0..*" LabOrder : orderedBy
+LabOrder "1" *-- "1..*" LabOrderItem
+LabTest "1" --> "0..*" LabOrderItem
+Ward "1" *-- "1..*" Bed
+Patient "1" --> "0..*" Admission
+Bed "1" --> "0..*" Admission
+Doctor "1" --> "0..*" Admission : attending
+Patient "1" --> "0..*" Invoice
+Invoice "1" *-- "1..*" InvoiceLineItem
+Invoice "1" *-- "0..*" Payment
+```
 
+## 2. Service layer
+
+Each service depends on the domain classes it reads or writes (dashed arrows).
+
+```mermaid
+classDiagram
+direction LR
+class Admission
+class Appointment
+class AuditLog
+class Bed
+class Consultation
+class ConsultationAmendment
+class DoctorAvailability
+class DoctorLeave
+class Invoice
+class InvoiceLineItem
+class LabOrder
+class LabOrderItem
+class LabTest
+class LoginAttempt
+class Notification
+class PasswordResetToken
+class Patient
+class Payment
+class Prescription
+class RefreshToken
+class User
+class Ward
 class AuthService {
     +register()
     +login()
@@ -256,137 +338,104 @@ class AuthService {
     +requestPasswordReset()
     +resetPassword()
 }
-
+class RbacPolicy {
+    +requirePermission(resource, action)
+}
 class PatientService {
-    +getPatient()
+    +searchPatients()
+    +getPatientProfile()
     +updatePatient()
+    +generateMrn()
 }
-
-class DoctorService {
-    +getDoctors()
-    +manageAvailability()
-    +manageLeave()
+class DoctorSchedulingService {
+    +saveAvailability()
+    +removeAvailability()
+    +recordLeave()
 }
-
 class AppointmentService {
     +getAvailableSlots()
     +bookAppointment()
     +rescheduleAppointment()
     +cancelAppointment()
-    +updateStatus()
+    +transitionAppointment()
 }
-
 class ConsultationService {
-    +createConsultation()
+    +openConsultation()
     +completeConsultation()
     +addAmendment()
+    +getHistory()
 }
-
-class PrescriptionService {
-    +createPrescription()
-    +getPrescription()
-}
-
-class LabService {
+class LabOrderService {
     +createLabOrder()
-    +enterResult()
-    +verifyResult()
+    +collectSample()
+    +enterResults()
+    +verifyResults()
 }
-
-class AdmissionService {
+class LabTestService {
+    +listTests()
+    +createTest()
+    +updateTest()
+    +deleteTest()
+}
+class WardService {
+    +manageWardsAndBeds()
     +admitPatient()
     +dischargePatient()
+    +getOccupancy()
 }
-
 class BillingService {
-    +createInvoice()
-    +addLineItem()
+    +postCharge()
+    +issueInvoice()
+    +cancelInvoice()
     +recordPayment()
 }
-
 class NotificationService {
     +createNotification()
+    +listNotifications()
     +markAsRead()
+    +sendEmail()
 }
-
 class AuditService {
-    +recordAction()
+    +recordAuditLog()
 }
-
-User "1" --> "0..1" Patient
-User "1" --> "0..1" Doctor
-User "1" --> "0..1" Admin
-
-Department "1" --> "0..*" Specialisation
-Specialisation "1" --> "0..*" Doctor
-
-Doctor "1" --> "0..*" DoctorAvailability
-Doctor "1" --> "0..*" DoctorLeave
-
-Patient "1" --> "0..*" Appointment
-Doctor "1" --> "0..*" Appointment
-
-Appointment "1" --> "0..1" Consultation
-Consultation "1" --> "0..*" ConsultationAmendment
-
-Consultation "1" --> "0..1" Prescription
-Prescription "1" --> "1..*" PrescriptionItem
-
-Consultation "1" --> "0..*" LabOrder
-Patient "1" --> "0..*" LabOrder
-LabOrder "1" --> "1..*" LabOrderItem
-LabTest "1" --> "0..*" LabOrderItem
-
-Ward "1" --> "1..*" Bed
-Patient "1" --> "0..*" Admission
-Bed "1" --> "0..*" Admission
-Doctor "1" --> "0..*" Admission
-
-Patient "1" --> "0..*" Invoice
-Invoice "1" --> "1..*" InvoiceLineItem
-Invoice "1" --> "0..*" Payment
-
-User "1" --> "0..*" Notification
-User "1" --> "0..*" AuditLog
-User "1" --> "0..*" RefreshToken
-User "1" --> "0..*" PasswordResetToken
-
-Medicine "1" --> "0..*" MedicineInventory
-
 AuthService ..> User
 AuthService ..> RefreshToken
 AuthService ..> PasswordResetToken
-
+AuthService ..> LoginAttempt
+AuthService ..> NotificationService
+RbacPolicy ..> User
 PatientService ..> Patient
-PatientService ..> Appointment
-
-DoctorService ..> Doctor
-DoctorService ..> DoctorAvailability
-DoctorService ..> DoctorLeave
-
+PatientService ..> AuditService
+DoctorSchedulingService ..> DoctorAvailability
+DoctorSchedulingService ..> DoctorLeave
+DoctorSchedulingService ..> Appointment
+DoctorSchedulingService ..> Notification
 AppointmentService ..> Appointment
-AppointmentService ..> Patient
-AppointmentService ..> Doctor
-
+AppointmentService ..> DoctorAvailability
+AppointmentService ..> DoctorLeave
+AppointmentService ..> NotificationService
 ConsultationService ..> Consultation
-ConsultationService ..> Appointment
 ConsultationService ..> ConsultationAmendment
-
-PrescriptionService ..> Prescription
-PrescriptionService ..> PrescriptionItem
-
-LabService ..> LabOrder
-LabService ..> LabOrderItem
-LabService ..> LabTest
-
-AdmissionService ..> Admission
-AdmissionService ..> Bed
-AdmissionService ..> Ward
-
+ConsultationService ..> Prescription
+ConsultationService ..> Appointment
+ConsultationService ..> Invoice
+ConsultationService ..> AuditService
+LabOrderService ..> LabOrder
+LabOrderService ..> LabOrderItem
+LabOrderService ..> NotificationService
+LabTestService ..> LabTest
+WardService ..> Ward
+WardService ..> Bed
+WardService ..> Admission
 BillingService ..> Invoice
 BillingService ..> InvoiceLineItem
 BillingService ..> Payment
-
 NotificationService ..> Notification
 AuditService ..> AuditLog
 ```
+
+## 3. Enumerations
+
+| Enumeration | Values |
+|---|---|
+| `UserRole` | PATIENT, DOCTOR, RECEPTIONIST, ADMIN, LAB_TECHNICIAN, PHARMACIST, SUPER_ADMIN |
