@@ -762,6 +762,25 @@ describe("HMS-59 appointment lifecycle", () => {
         });
     });
 
+    test("rejects marking a future appointment as a no-show", async () => {
+        const prisma = {
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    appointments: {
+                        findUnique: async () => ({
+                            status: "BOOKED",
+                            starts_at: new Date(Date.now() + 60 * 60 * 1000),
+                        }),
+                    },
+                }),
+        } as unknown as PrismaClient;
+
+        await expect(transitionAppointment(prisma, 1, "NO_SHOW", 2)).rejects.toMatchObject({
+            status: 409,
+            code: "APPOINTMENT_NOT_STARTED",
+        });
+    });
+
     test("requires consultation actions to own the consultation lifecycle transitions", async () => {
         const prisma = {
             $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>

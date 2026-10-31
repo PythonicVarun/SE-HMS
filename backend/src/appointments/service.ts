@@ -535,7 +535,7 @@ export async function transitionAppointment(
     return prisma.$transaction(async (tx) => {
         const current = await tx.appointments.findUnique({
             where: { id: appointmentId },
-            select: { status: true },
+            select: { status: true, starts_at: true },
         });
         if (current === null) {
             throw new HttpError(404, "NOT_FOUND", "Appointment not found");
@@ -545,6 +545,13 @@ export async function transitionAppointment(
                 409,
                 "INVALID_APPOINTMENT_TRANSITION",
                 "Invalid appointment status transition",
+            );
+        }
+        if (status === "NO_SHOW" && current.starts_at > new Date()) {
+            throw new HttpError(
+                409,
+                "APPOINTMENT_NOT_STARTED",
+                "An appointment cannot be marked as a no-show before it starts",
             );
         }
 
