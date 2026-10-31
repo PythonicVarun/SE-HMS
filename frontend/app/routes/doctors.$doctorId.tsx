@@ -213,8 +213,7 @@ export default function DoctorProfile(): JSX.Element {
 
                                 <p>
                                     On leave from {formatDate(leave.start_date)} to{" "}
-                                    {formatDate(leave.end_date)} (
-                                    {leave.reason ?? "No reason provided"}). Booking reopens after.
+                                    {formatDate(leave.end_date)}. Booking reopens after.
                                 </p>
                             </div>
                         )}

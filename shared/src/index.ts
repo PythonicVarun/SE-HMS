@@ -540,6 +540,9 @@ export const doctorLeaveResponseSchema = z.object({
 
 export type DoctorLeaveResponse = z.infer<typeof doctorLeaveResponseSchema>;
 
+export const publicDoctorLeaveResponseSchema = doctorLeaveResponseSchema.omit({ reason: true });
+export type PublicDoctorLeaveResponse = z.infer<typeof publicDoctorLeaveResponseSchema>;
+
 export const doctorLeaveListResponseSchema = z.object({
     leave: z.array(doctorLeaveResponseSchema),
 });
@@ -552,7 +555,7 @@ export const doctorLeaveCreateResponseSchema = z.object({
 export const doctorDirectoryDetailResponseSchema = z.object({
     doctor: publicDoctorShape,
     availability: z.array(doctorAvailabilityResponseSchema),
-    leave: z.array(doctorLeaveResponseSchema),
+    leave: z.array(publicDoctorLeaveResponseSchema),
 });
 
 export type DoctorDirectoryDetailResponse = z.infer<typeof doctorDirectoryDetailResponseSchema>;

@@ -231,7 +231,6 @@ export const createDoctorRouter = (prisma: PrismaClient, authConfig: AuthConfig)
                     id: leave.id,
                     start_date: dateString(leave.start_date),
                     end_date: dateString(leave.end_date),
-                    reason: leave.reason,
                 })),
             }),
         );
