@@ -46,7 +46,7 @@ export const createPatientDirectoryRouter = (
             }
 
             const result = patientProfileResponseSchema.parse(
-                await getPatientProfile(prisma, res.locals.authenticatedUser, identifier),
+                await getPatientProfile(prisma, res.locals.authenticatedUser, identifier, req.ip),
             );
             res.json(result);
         },

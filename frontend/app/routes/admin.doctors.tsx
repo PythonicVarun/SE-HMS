@@ -1,9 +1,14 @@
-import type { AdminDoctorListResponse, DoctorStatus } from "@hms/shared";
-import { type JSX, useEffect, useState } from "react";
+import type { AdminDoctorListResponse, CreateDoctorRequest, DoctorStatus } from "@hms/shared";
+import { type FormEvent, type JSX, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { AdminDoctorApiError, fetchAdminDoctors } from "../lib/admin-doctors";
+import {
+    AdminDoctorApiError,
+    createDoctorAccount,
+    createDoctorProfile,
+    fetchAdminDoctors,
+} from "../lib/admin-doctors";
 import { getSession } from "../lib/auth";
 import { formatMinorCurrencyString } from "../lib/format";
 import { useDebouncedValue } from "../lib/use-debounced-value";
@@ -31,6 +36,30 @@ const statusBadgeClass: Record<DoctorStatus, string> = {
 
 const isAdminRole = (role: string): boolean => role === "ADMIN" || role === "SUPER_ADMIN";
 
+type DoctorForm = {
+    name: string;
+    email: string;
+    password: string;
+    specialisation_id: string;
+    qualification: string;
+    registration_no: string;
+    years_experience: string;
+    consultation_fee: string;
+    bio: string;
+};
+
+const emptyDoctorForm: DoctorForm = {
+    name: "",
+    email: "",
+    password: "",
+    specialisation_id: "",
+    qualification: "",
+    registration_no: "",
+    years_experience: "0",
+    consultation_fee: "",
+    bio: "",
+};
+
 export default function AdminDoctors(): JSX.Element {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -38,6 +67,11 @@ export default function AdminDoctors(): JSX.Element {
     const [result, setResult] = useState<AdminDoctorListResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [form, setForm] = useState<DoctorForm>(emptyDoctorForm);
+    const [accountId, setAccountId] = useState<number | null>(null);
+    const [formError, setFormError] = useState<string | null>(null);
+    const [formSuccess, setFormSuccess] = useState<string | null>(null);
+    const [submitting, setSubmitting] = useState(false);
     const queryString = searchParams.toString();
     const query = new URLSearchParams(queryString);
     const search = query.get("q") ?? "";
@@ -142,6 +176,64 @@ export default function AdminDoctors(): JSX.Element {
     const firstResult = result === null || result.total === 0 ? 0 : (page - 1) * pageSize + 1;
     const lastResult = Math.min(page * pageSize, result?.total ?? 0);
 
+    const updateForm = (field: keyof DoctorForm, value: string): void => {
+        setForm((current) => ({ ...current, [field]: value }));
+        setFormError(null);
+        setFormSuccess(null);
+    };
+
+    const submitDoctor = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+        event.preventDefault();
+        setSubmitting(true);
+        setFormError(null);
+        setFormSuccess(null);
+
+        let retainedAccountId = accountId;
+        try {
+            let createdAccountId = accountId;
+            if (createdAccountId === null) {
+                const account = await createDoctorAccount({
+                    name: form.name,
+                    email: form.email,
+                    password: form.password,
+                });
+                createdAccountId = account.id;
+                retainedAccountId = createdAccountId;
+                setAccountId(createdAccountId);
+            }
+
+            const profile: CreateDoctorRequest = {
+                user_id: createdAccountId,
+                specialisation_id: Number(form.specialisation_id),
+                qualification: form.qualification,
+                registration_no: form.registration_no,
+                years_experience: Number(form.years_experience),
+                consultation_fee_minor: Math.round(Number(form.consultation_fee) * 100),
+                bio: form.bio,
+            };
+            await createDoctorProfile(profile);
+            setFormSuccess(`Doctor account ${createdAccountId} and profile created.`);
+            setForm(emptyDoctorForm);
+            setAccountId(null);
+            const params = new URLSearchParams(queryString);
+            params.set("page", String(page));
+            params.set("pageSize", String(pageSize));
+            setResult(await fetchAdminDoctors(params));
+        } catch (caught: unknown) {
+            setFormError(
+                caught instanceof AdminDoctorApiError
+                    ? retainedAccountId === null
+                        ? caught.message
+                        : `The account was retained (ID ${retainedAccountId ?? "unknown"}), but the profile was not created: ${caught.message}`
+                    : caught instanceof Error
+                      ? caught.message
+                      : "Unable to create the doctor.",
+            );
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
@@ -155,6 +247,165 @@ export default function AdminDoctors(): JSX.Element {
                         Search doctors and filter by specialisation or current status.
                     </p>
                 </div>
+
+                <section className="mt-6 rounded-xl border border-line bg-surface p-4 sm:p-5">
+                    <div>
+                        <h2 className="text-lg font-semibold text-fg">Create doctor</h2>
+                        <p className="mt-1 text-sm text-fg-muted">
+                            The account is created first. If profile creation fails, correct the
+                            profile fields and submit again without creating another account.
+                        </p>
+                    </div>
+                    <form className="mt-5 grid gap-4 sm:grid-cols-2" onSubmit={submitDoctor}>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">Account name</span>
+                            <input
+                                required
+                                value={form.name}
+                                onChange={(event) => updateForm("name", event.target.value)}
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">Email</span>
+                            <input
+                                required
+                                type="email"
+                                value={form.email}
+                                onChange={(event) => updateForm("email", event.target.value)}
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">Temporary password</span>
+                            <input
+                                required={accountId === null}
+                                type="password"
+                                minLength={8}
+                                value={form.password}
+                                onChange={(event) => updateForm("password", event.target.value)}
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">Specialisation</span>
+                            <select
+                                required
+                                value={form.specialisation_id}
+                                onChange={(event) =>
+                                    updateForm("specialisation_id", event.target.value)
+                                }
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            >
+                                <option value="">Choose a specialisation</option>
+                                {(result?.specialisations ?? []).map((specialisation) => (
+                                    <option key={specialisation.id} value={specialisation.id}>
+                                        {specialisation.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">Qualification</span>
+                            <input
+                                required
+                                value={form.qualification}
+                                onChange={(event) =>
+                                    updateForm("qualification", event.target.value)
+                                }
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">
+                                Medical registration number
+                            </span>
+                            <input
+                                required
+                                value={form.registration_no}
+                                onChange={(event) =>
+                                    updateForm("registration_no", event.target.value)
+                                }
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">Experience (years)</span>
+                            <input
+                                required
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="1"
+                                value={form.years_experience}
+                                onChange={(event) =>
+                                    updateForm("years_experience", event.target.value)
+                                }
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        <label className="space-y-1.5">
+                            <span className="text-sm font-medium text-fg">
+                                Consultation fee (INR)
+                            </span>
+                            <input
+                                required
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={form.consultation_fee}
+                                onChange={(event) =>
+                                    updateForm("consultation_fee", event.target.value)
+                                }
+                                className="h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        <label className="space-y-1.5 sm:col-span-2">
+                            <span className="text-sm font-medium text-fg">Biography</span>
+                            <textarea
+                                rows={4}
+                                maxLength={1000}
+                                value={form.bio}
+                                onChange={(event) => updateForm("bio", event.target.value)}
+                                className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus"
+                            />
+                        </label>
+                        {formError !== null ? (
+                            <p
+                                role="alert"
+                                className="sm:col-span-2 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-sm text-danger-soft-fg"
+                            >
+                                {formError}
+                            </p>
+                        ) : null}
+                        {formSuccess !== null ? (
+                            <p
+                                role="status"
+                                className="sm:col-span-2 rounded-lg border border-success-line bg-success-soft px-3 py-2 text-sm text-success-soft-fg"
+                            >
+                                {formSuccess}
+                            </p>
+                        ) : null}
+                        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+                            <button
+                                type="submit"
+                                disabled={submitting}
+                                className="rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50"
+                            >
+                                {submitting
+                                    ? "Saving..."
+                                    : accountId === null
+                                      ? "Create doctor"
+                                      : "Retry profile creation"}
+                            </button>
+                            {accountId !== null ? (
+                                <span className="text-sm text-fg-muted">
+                                    Account retained: ID {accountId}
+                                </span>
+                            ) : null}
+                        </div>
+                    </form>
+                </section>
 
                 <section
                     className="mt-6 grid gap-3 rounded-xl border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-3"

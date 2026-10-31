@@ -12,6 +12,7 @@ export type Resource =
     | "lab_catalogue"
     | "billing"
     | "admission"
+    | "ward"
     | "lab_order"
     | "lab_results";
 
@@ -55,6 +56,10 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
     admission: {
         read: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
         write: [DOCTOR, RECEPTIONIST],
+    },
+    ward: {
+        read: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+        write: [ADMIN, SUPER_ADMIN],
     },
     lab_order: { read: [DOCTOR], write: [DOCTOR] },
     lab_results: { read: [PATIENT, DOCTOR], write: ["LAB_TECHNICIAN"] },
