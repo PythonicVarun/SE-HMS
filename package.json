@@ -12,6 +12,7 @@
         "postinstall": "bun run --filter '@hms/shared' build",
         "typecheck": "bun run --filter '*' typecheck",
         "test": "bun run --filter '*' test",
+        "seed:demo": "bun run --filter backend demo:seed",
         "check": "biome check .",
         "check:fix": "biome check --write .",
         "format": "biome format --write .",
