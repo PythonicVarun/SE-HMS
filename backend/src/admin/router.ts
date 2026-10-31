@@ -188,10 +188,51 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                     return user;
                 }
                 if (parsed.data.role === "DOCTOR" && user.doctors === null) {
+                    if (parsed.data.doctor_profile === undefined) {
+                        throw new HttpError(
+                            409,
+                            "DOCTOR_PROFILE_REQUIRED",
+                            "Provide doctor profile details before assigning the Doctor role",
+                        );
+                    }
+                    const doctorProfile = parsed.data.doctor_profile;
+                    const [specialisation, existingDoctor] = await Promise.all([
+                        tx.specialisations.findUnique({
+                            where: { id: doctorProfile.specialisation_id },
+                        }),
+                        tx.doctors.findUnique({
+                            where: { registration_no: doctorProfile.registration_no },
+                        }),
+                    ]);
+                    if (specialisation === null) {
+                        throw new HttpError(404, "NOT_FOUND", "Specialisation not found");
+                    }
+                    if (existingDoctor !== null) {
+                        throw new HttpError(
+                            409,
+                            "REGISTRATION_NUMBER_TAKEN",
+                            "Registration number is already in use",
+                        );
+                    }
+                    await tx.doctors.create({
+                        data: {
+                            user_id: id,
+                            specialisation_id: doctorProfile.specialisation_id,
+                            qualification: doctorProfile.qualification,
+                            registration_no: doctorProfile.registration_no,
+                            years_experience: doctorProfile.years_experience,
+                            consultation_fee_minor: BigInt(doctorProfile.consultation_fee_minor),
+                            bio: doctorProfile.bio,
+                        },
+                    });
+                } else if (
+                    parsed.data.doctor_profile !== undefined &&
+                    parsed.data.role !== "DOCTOR"
+                ) {
                     throw new HttpError(
-                        409,
-                        "DOCTOR_PROFILE_REQUIRED",
-                        "Create a doctor profile before assigning the Doctor role",
+                        400,
+                        "INVALID_ROLE_PROFILE",
+                        "Doctor profile details are only valid for the Doctor role",
                     );
                 }
 

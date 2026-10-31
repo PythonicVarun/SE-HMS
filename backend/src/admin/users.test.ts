@@ -36,7 +36,10 @@ describe("admin user role management", () => {
             admins: null,
         },
     ]);
-    const update = mock(async () => ({ id: 21, role: "RECEPTIONIST" as const }));
+    const update = mock(async ({ data }: { data: { role: string } }) => ({
+        id: 21,
+        role: data.role,
+    }));
     const transaction = async <T>(
         callback: (tx: Record<string, unknown>) => Promise<T>,
     ): Promise<T> =>
@@ -49,6 +52,11 @@ describe("admin user role management", () => {
                     admins: null,
                 }),
                 update,
+            },
+            specialisations: { findUnique: async () => ({ id: 3 }) },
+            doctors: {
+                findUnique: async () => null,
+                create: async () => ({ id: 31 }),
             },
             admins: { create: async () => ({}) },
             audit_logs: { create: async () => ({}) },
@@ -109,5 +117,24 @@ describe("admin user role management", () => {
         });
 
         expect(response.status).toBe(403);
+    });
+
+    test("creates a doctor profile when promoting a patient to Doctor", async () => {
+        const response = await request("/admin/users/21/role", {
+            method: "PATCH",
+            body: JSON.stringify({
+                role: "DOCTOR",
+                doctor_profile: {
+                    specialisation_id: 3,
+                    qualification: "MBBS",
+                    registration_no: "REG-21",
+                    years_experience: 2,
+                    consultation_fee_minor: 50000,
+                },
+            }),
+        });
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ id: 21, role: "DOCTOR" });
     });
 });
