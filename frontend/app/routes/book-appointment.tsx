@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { bookAppointment } from "../lib/appointments";
+import { bookAppointment, fetchAvailableAppointmentSlots } from "../lib/appointments";
 import { getSession } from "../lib/auth";
 import { type DirectoryDoctor, fetchDoctor, fetchDoctors } from "../lib/doctors";
 import { formatMinorCurrencyString, initials } from "../lib/format";
@@ -40,6 +40,14 @@ const stepLabels: Record<Step, string> = {
     3: "Slot",
     4: "Confirm",
 };
+
+const formatHospitalTime = (value: string): string =>
+    new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+    }).format(new Date(value));
 
 function Stepper({ step }: { step: Step }) {
     return (
@@ -85,6 +93,9 @@ export default function BookAppointment() {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [bookingError, setBookingError] = useState<string | null>(null);
+    const [slotError, setSlotError] = useState<string | null>(null);
+    const [availableSlotTimes, setAvailableSlotTimes] = useState<string[]>([]);
+    const [loadingSlots, setLoadingSlots] = useState(false);
     const [booking, setBooking] = useState(false);
     const [appointmentId, setAppointmentId] = useState<number | null>(null);
     const [departmentId, setDepartmentId] = useState<number | null>(null);
@@ -190,6 +201,42 @@ export default function BookAppointment() {
     }, [doctorDetail]);
 
     const selectedDay = days.find((day) => day.isoDate === isoDate) ?? days[0] ?? null;
+    const selectedDoctorId = selectedDoctor?.id ?? null;
+    const selectedDate = selectedDay?.isoDate ?? null;
+
+    useEffect(() => {
+        if (selectedDoctorId === null || selectedDate === null) {
+            setAvailableSlotTimes([]);
+            return;
+        }
+        let active = true;
+        setLoadingSlots(true);
+        setSlotError(null);
+        setAvailableSlotTimes([]);
+        void fetchAvailableAppointmentSlots(selectedDoctorId, selectedDate)
+            .then((result) => {
+                if (active) {
+                    setAvailableSlotTimes(
+                        result.slots.map((slot) => formatHospitalTime(slot.startsAt)),
+                    );
+                }
+            })
+            .catch((caught: unknown) => {
+                if (active) {
+                    setSlotError(
+                        caught instanceof Error
+                            ? caught.message
+                            : "Unable to load available appointment times.",
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) setLoadingSlots(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [selectedDate, selectedDoctorId]);
 
     const canConfirm = Boolean(selectedDoctor && selectedDay && time && reason.trim().length >= 5);
 
@@ -451,7 +498,7 @@ export default function BookAppointment() {
 
                                 {selectedDay && (
                                     <div className="mt-4 flex flex-wrap gap-2">
-                                        {selectedDay.slots.map((slot) => (
+                                        {availableSlotTimes.map((slot) => (
                                             <button
                                                 type="button"
                                                 key={slot}
@@ -465,6 +512,23 @@ export default function BookAppointment() {
                                                 {slot}
                                             </button>
                                         ))}
+                                        {loadingSlots && (
+                                            <p className="text-sm text-fg-muted" role="status">
+                                                Checking available times…
+                                            </p>
+                                        )}
+                                        {slotError !== null && (
+                                            <p className="text-sm text-danger-soft-fg" role="alert">
+                                                {slotError}
+                                            </p>
+                                        )}
+                                        {!loadingSlots &&
+                                            slotError === null &&
+                                            availableSlotTimes.length === 0 && (
+                                                <p className="text-sm text-fg-muted">
+                                                    No appointment times are available on this date.
+                                                </p>
+                                            )}
                                     </div>
                                 )}
                             </>
