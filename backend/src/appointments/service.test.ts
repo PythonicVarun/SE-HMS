@@ -379,7 +379,7 @@ describe("FR-APT-2: Slot derivation", () => {
 
         const todayDow: number =
             {
-                Sun: 0,
+                Sun: 7,
                 Mon: 1,
                 Tue: 2,
                 Wed: 3,
@@ -485,6 +485,17 @@ describe("FR-APT-2: Slot derivation", () => {
         const h = startParts.find((p) => p.type === "hour")?.value;
         const m = startParts.find((p) => p.type === "minute")?.value;
         expect(`${h}:${m}`).toBe("09:00");
+    });
+
+    test("maps Sunday availability to the shared weekday value 7", async () => {
+        const date = nextDateOnDow(0);
+        const prisma = createSlotMock({
+            availabilities: [makeAvailability({ day_of_week: 7 })],
+        });
+
+        const slots = await getAvailableSlots(prisma, { doctorId: 1, date });
+
+        expect(slots).toHaveLength(6);
     });
 
     // ── Doctor not found ────────────────────────────────────────────────────

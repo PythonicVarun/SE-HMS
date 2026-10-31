@@ -63,7 +63,7 @@ const dayOfWeekInTz = (dateStr: string): number => {
     });
     const wd = formatter.format(new Date(`${dateStr}T12:00:00`));
     const map: Record<string, number> = {
-        Sun: 0,
+        Sun: 7,
         Mon: 1,
         Tue: 2,
         Wed: 3,
