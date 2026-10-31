@@ -163,10 +163,13 @@ export async function getAvailableSlots(
     // Validate the doctor exists.
     const doctor = await prisma.doctors.findUnique({
         where: { id: doctorId },
-        select: { id: true },
+        select: { id: true, status: true },
     });
     if (doctor === null) {
         throw new HttpError(404, "NOT_FOUND", "Doctor not found");
+    }
+    if (doctor.status !== "ACTIVE" && doctor.status !== "ON_LEAVE") {
+        throw new HttpError(409, "DOCTOR_UNAVAILABLE", "Doctor is not available for appointments");
     }
 
     const dow = dayOfWeekInTz(date);
@@ -302,10 +305,13 @@ export async function bookAppointment(
     // Validate doctor exists and find slot duration from availability.
     const doctor = await prisma.doctors.findUnique({
         where: { id: doctorId },
-        select: { id: true },
+        select: { id: true, status: true },
     });
     if (doctor === null) {
         throw new HttpError(404, "NOT_FOUND", "Doctor not found");
+    }
+    if (doctor.status !== "ACTIVE" && doctor.status !== "ON_LEAVE") {
+        throw new HttpError(409, "DOCTOR_UNAVAILABLE", "Doctor is not available for appointments");
     }
 
     // Validate patient exists.

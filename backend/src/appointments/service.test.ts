@@ -79,6 +79,7 @@ type SlotAppointmentsFindManyArgs = NonNullable<
  */
 const createSlotMock = (opts: {
     doctorExists?: boolean;
+    doctorStatus?: "ACTIVE" | "ON_LEAVE" | "INACTIVE" | "RETIRED";
     availabilities?: ReturnType<typeof makeAvailability>[];
     leaves?: Array<{ id: number }>;
     appointments?: Array<{
@@ -88,7 +89,11 @@ const createSlotMock = (opts: {
 }): PrismaClient => {
     return {
         doctors: {
-            findUnique: mock(async () => (opts.doctorExists === false ? null : { id: 1 })),
+            findUnique: mock(async () =>
+                opts.doctorExists === false
+                    ? null
+                    : { id: 1, status: opts.doctorStatus ?? "ACTIVE" },
+            ),
         },
         doctor_availability: {
             findMany: mock(async (args: SlotAvailabilityFindManyArgs) => {
@@ -158,6 +163,7 @@ const createSlotMock = (opts: {
  */
 const createBookingMock = (opts: {
     doctorExists?: boolean;
+    doctorStatus?: "ACTIVE" | "ON_LEAVE" | "INACTIVE" | "RETIRED";
     patientExists?: boolean;
     availabilities?: ReturnType<typeof makeAvailability>[];
     leave?: { id: number } | null;
@@ -195,7 +201,11 @@ const createBookingMock = (opts: {
 
     return {
         doctors: {
-            findUnique: mock(async () => (opts.doctorExists === false ? null : { id: 1 })),
+            findUnique: mock(async () =>
+                opts.doctorExists === false
+                    ? null
+                    : { id: 1, status: opts.doctorStatus ?? "ACTIVE" },
+            ),
         },
         patients: {
             findUnique: mock(async () => (opts.patientExists === false ? null : { id: 10 })),
@@ -486,6 +496,14 @@ describe("FR-APT-2: Slot derivation", () => {
             getAvailableSlots(prisma, { doctorId: 999, date: "2026-12-01" }),
         ).rejects.toThrow("Doctor not found");
     });
+
+    test("rejects unavailable doctors when listing slots", async () => {
+        const prisma = createSlotMock({ doctorStatus: "RETIRED" });
+
+        await expect(
+            getAvailableSlots(prisma, { doctorId: 1, date: "2026-12-01" }),
+        ).rejects.toThrow("Doctor is not available for appointments");
+    });
 });
 
 // ── FR-APT-3 / FR-APT-4 / FR-APT-10 domain error classes ──────────────────
@@ -522,6 +540,19 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
                 bookedByUserId: 1,
             }),
         ).rejects.toThrow("Doctor not found");
+    });
+
+    test("rejects unavailable doctors when booking", async () => {
+        const prisma = createBookingMock({ doctorStatus: "INACTIVE" });
+
+        await expect(
+            bookAppointment(prisma, {
+                patientId: 10,
+                doctorId: 1,
+                startsAt: validStartsAt,
+                bookedByUserId: 1,
+            }),
+        ).rejects.toThrow("Doctor is not available for appointments");
     });
 
     test("throws 404 when patient does not exist", async () => {
@@ -791,7 +822,7 @@ describe("HMS-59 appointment lifecycle", () => {
         const operations: string[] = [];
         const startsAt = `${date}T09:00:00+05:30`;
         const prisma = {
-            doctors: { findUnique: async () => ({ id: 1 }) },
+            doctors: { findUnique: async () => ({ id: 1, status: "ACTIVE" as const }) },
             patients: { findUnique: async () => ({ id: 10 }) },
             doctor_availability: {
                 findMany: async () => [makeAvailability({ day_of_week: 1 })],
