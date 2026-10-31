@@ -273,6 +273,12 @@ export const getVerifiedLabOrder = async (
     });
     if (order === null)
         throw new HttpError(404, "LAB_ORDER_NOT_FOUND", "Verified lab order was not found");
+    await recordAudit(prisma, {
+        actorUserId: userId,
+        action: "MEDICAL_RECORD_READ",
+        entityType: "lab_orders",
+        entityId: order.id,
+    });
     return {
         id: order.id,
         consultation_id: order.consultation_id,

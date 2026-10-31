@@ -269,6 +269,24 @@ export const getPatientProfile = async (
             entityId: patient.id,
             ipAddress,
         });
+        for (const consultation of consultations) {
+            await recordAuditLog(prisma, {
+                actorUserId: principal.userId,
+                action: "MEDICAL_RECORD_READ",
+                entityType: "consultations",
+                entityId: consultation.id,
+                ipAddress,
+            });
+        }
+        for (const order of labOrders) {
+            await recordAuditLog(prisma, {
+                actorUserId: principal.userId,
+                action: "MEDICAL_RECORD_READ",
+                entityType: "lab_orders",
+                entityId: order.id,
+                ipAddress,
+            });
+        }
     }
 
     return {

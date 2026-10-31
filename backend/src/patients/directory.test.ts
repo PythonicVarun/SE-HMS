@@ -1,6 +1,7 @@
 // @ts-expect-error Bun's test module is available when running the test with Bun.
-import { describe, expect, test } from "bun:test";
-import { patientRecordPolicyForRole } from "./directory.service.js";
+import { describe, expect, mock, test } from "bun:test";
+import { patientRecordPolicyForRole, getPatientProfile } from "./directory.service.js";
+import type { PrismaClient } from "../generated/prisma/client.js";
 
 describe("patientRecordPolicyForRole", () => {
     test("limits patient records to the patient's own account", () => {
@@ -36,4 +37,64 @@ describe("patientRecordPolicyForRole", () => {
             expect(patientRecordPolicyForRole(role)).toBeNull();
         },
     );
+});
+
+test("audits the clinical records returned in a patient profile", async () => {
+    const audited: Array<{ entity_type: string; entity_id: number | null }> = [];
+    const createAudit = mock(
+        async (args: { data: { entity_type: string; entity_id: number | null } }) => {
+            audited.push(args.data);
+            return {};
+        },
+    );
+    const prisma = {
+        doctors: { findUnique: mock(async () => ({ id: 3 })) },
+        patients: {
+            findFirst: mock(async () => ({
+                id: 21,
+                mrn: "SYNTH-21",
+                name: "Synthetic Patient",
+                date_of_birth: new Date("1990-01-01"),
+                gender: "FEMALE",
+                phone: null,
+                address: null,
+                emergency_contact: null,
+            })),
+            findUnique: mock(async () => ({ blood_group: null, allergies: null, chronic_conditions: null })),
+        },
+        appointments: { findMany: mock(async () => []) },
+        consultations: {
+            findMany: mock(async () => [
+                {
+                    id: 31,
+                    chief_complaint: "Synthetic complaint",
+                    findings: null,
+                    diagnosis: null,
+                    advice: null,
+                    follow_up_date: null,
+                    completed_at: null,
+                },
+            ]),
+        },
+        lab_orders: {
+            findMany: mock(async () => [
+                {
+                    id: 41,
+                    status: "VERIFIED",
+                    ordered_at: new Date("2026-10-01T10:00:00Z"),
+                    lab_order_items: [],
+                },
+            ]),
+        },
+        invoices: { findMany: mock(async () => []) },
+        audit_logs: { create: createAudit },
+    } as unknown as PrismaClient;
+
+    await getPatientProfile(prisma, { userId: 7, role: "DOCTOR" }, "21");
+
+    expect(audited).toEqual([
+        expect.objectContaining({ entity_type: "patients", entity_id: 21 }),
+        expect.objectContaining({ entity_type: "consultations", entity_id: 31 }),
+        expect.objectContaining({ entity_type: "lab_orders", entity_id: 41 }),
+    ]);
 });
