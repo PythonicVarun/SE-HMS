@@ -61,109 +61,9 @@ const outstandingBalance = (profile: PatientProfileResponse): bigint =>
             0n,
         );
 
-function PatientBills({ profile }: { profile: PatientProfileResponse }): JSX.Element {
-    return (
-        <DashboardSection title="Bills and invoices">
-            {profile.invoices.length === 0 ? (
-                <EmptyState>No invoices recorded.</EmptyState>
-            ) : (
-                <div className="space-y-4">
-                    {profile.invoices.map((invoice) => {
-                        const paidMinor = invoice.payments.reduce(
-                            (paid, payment) => paid + BigInt(payment.amount_minor),
-                            0n,
-                        );
-                        const outstandingMinor = BigInt(invoice.total_minor) - paidMinor;
-
-                        return (
-                            <article key={invoice.id} className="rounded-lg border border-line p-4">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                    <div>
-                                        <p className="font-mono text-sm font-medium text-fg">
-                                            {invoice.number}
-                                        </p>
-                                        <p className="mt-1 text-sm text-fg-muted">
-                                            {invoice.issued_at
-                                                ? `Issued ${formatDate(invoice.issued_at)}`
-                                                : "Not issued"}
-                                        </p>
-                                    </div>
-                                    <span className="rounded-full bg-surface-sunken px-3 py-1 text-xs font-medium text-fg-muted">
-                                        {invoice.status.toLowerCase().replaceAll("_", " ")}
-                                    </span>
-                                </div>
-                                <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-                                    <div>
-                                        <dt className="text-fg-subtle">Total</dt>
-                                        <dd className="mt-1 font-semibold tabular-nums text-fg">
-                                            {formatMinorCurrencyString(invoice.total_minor)}
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-fg-subtle">Paid</dt>
-                                        <dd className="mt-1 font-semibold tabular-nums text-fg">
-                                            {formatMinorCurrencyString(paidMinor.toString())}
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-fg-subtle">Outstanding</dt>
-                                        <dd className="mt-1 font-semibold tabular-nums text-fg">
-                                            {formatMinorCurrencyString(
-                                                (outstandingMinor > 0n
-                                                    ? outstandingMinor
-                                                    : 0n
-                                                ).toString(),
-                                            )}
-                                        </dd>
-                                    </div>
-                                </dl>
-                                {invoice.payments.length > 0 && (
-                                    <div className="mt-4 border-t border-line pt-3">
-                                        <p className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
-                                            Payments
-                                        </p>
-                                        <ul className="mt-2 space-y-1 text-sm text-fg-muted">
-                                            {invoice.payments.map((payment) => (
-                                                <li key={`${invoice.id}-${payment.received_at}`}>
-                                                    {formatMinorCurrencyString(
-                                                        payment.amount_minor,
-                                                    )}{" "}
-                                                    ·{" "}
-                                                    {payment.method
-                                                        .toLowerCase()
-                                                        .replaceAll("_", " ")}{" "}
-                                                    · {formatDate(payment.received_at)}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
-                                <p className="mt-4 text-xs text-fg-subtle">
-                                    Invoice PDF download is unavailable because the billing API does
-                                    not currently provide a PDF URL or download endpoint.
-                                </p>
-                            </article>
-                        );
-                    })}
-                </div>
-            )}
-        </DashboardSection>
-    );
-}
-
-function PatientDashboard({
-    profile,
-    section,
-}: {
-    profile: PatientProfileResponse | null;
-    section: string;
-}): JSX.Element {
+function PatientDashboard({ profile }: { profile: PatientProfileResponse | null }): JSX.Element {
     if (profile === null) {
         return <LoadingState />;
-    }
-
-    if (section === "bills") {
-        return <PatientBills profile={profile} />;
     }
 
     const upcomingAppointments = profile.appointments
@@ -658,8 +558,8 @@ export default function Dashboard(): JSX.Element {
                         <LoadingState />
                     ) : (
                         <PatientSectionContent
-                            section={sectionFromHash(location.hash)}
                             profile={profile}
+                            section={sectionFromHash(location.hash)}
                         />
                     )
                 ) : (
