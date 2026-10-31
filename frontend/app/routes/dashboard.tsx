@@ -558,8 +558,8 @@ export default function Dashboard(): JSX.Element {
                         <LoadingState />
                     ) : (
                         <PatientSectionContent
-                            section={sectionFromHash(location.hash)}
                             profile={profile}
+                            section={sectionFromHash(location.hash)}
                         />
                     )
                 ) : (
