@@ -617,7 +617,7 @@ export async function cancelAppointment(
         }
         const cancellableStatuses: appointment_status[] =
             input.patientId === undefined
-                ? ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"]
+                ? ["BOOKED", "CHECKED_IN"]
                 : ["BOOKED"];
         if (!cancellableStatuses.includes(appointment.status)) {
             throw new HttpError(
