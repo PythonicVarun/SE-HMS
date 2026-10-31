@@ -99,7 +99,7 @@ export default function PatientProfile(): JSX.Element {
                 const response = await fetchAdminUsers();
                 if (active && profile !== null) {
                     const patientUser = response.users.find(
-                        (user) => user.has_patient_profile && user.name === profile.patient.name,
+                        (user) => user.patient_id === profile.patient.id,
                     );
                     setAdminUser(patientUser ?? null);
                 }

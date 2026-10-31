@@ -19,7 +19,7 @@ export class AdminUserApiError extends Error {
     }
 }
 
-const errorMessage = async (response: Response): Promise<string> => {
+const errorMessage = async (response: Response, fallback: string): Promise<string> => {
     try {
         const parsed = apiErrorResponseSchema.safeParse(await response.json());
         if (parsed.success) {
@@ -28,13 +28,16 @@ const errorMessage = async (response: Response): Promise<string> => {
     } catch {
         // The API response did not contain a readable error body.
     }
-    return "Unable to update the account";
+    return fallback;
 };
 
 export const fetchAdminUsers = async (): Promise<AdminUserListResponse> => {
     const response = await authFetch(`${getApiBaseUrl()}/api/admin/users`);
     if (!response.ok) {
-        throw new AdminUserApiError(await errorMessage(response), response.status);
+        throw new AdminUserApiError(
+            await errorMessage(response, "Unable to load user accounts."),
+            response.status,
+        );
     }
     return adminUserListResponseSchema.parse(await response.json());
 };
@@ -49,7 +52,10 @@ export const updateAdminUserRole = async (
         body: JSON.stringify(updateUserRoleSchema.parse(input)),
     });
     if (!response.ok) {
-        throw new AdminUserApiError(await errorMessage(response), response.status);
+        throw new AdminUserApiError(
+            await errorMessage(response, "Unable to update the account."),
+            response.status,
+        );
     }
     return updateUserRoleResponseSchema.parse(await response.json());
 };
