@@ -1,17 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { formatMinorCurrency, initials } from "../lib/format";
-import {
-    activeLeaveForDoctor,
-    availabilityForDoctor,
-    type Doctor,
-    departmentForDoctor,
-    departments,
-    doctors,
-    specialisations,
-} from "../lib/placeholder-data";
+import { type DirectoryDoctor, departmentOptions, fetchDoctor, fetchDoctors } from "../lib/doctors";
+import { formatMinorCurrencyString, initials } from "../lib/format";
 import { upcomingSlots } from "../lib/scheduling";
 import type { Route } from "./+types/book-appointment";
 
@@ -78,43 +70,73 @@ function Stepper({ step }: { step: Step }) {
 export default function BookAppointment() {
     const [searchParams] = useSearchParams();
     const preselectedDoctorId = searchParams.get("doctor");
-    const preselectedDoctor = doctors.find(
+    const [directory, setDirectory] = useState<Awaited<ReturnType<typeof fetchDoctors>> | null>(
+        null,
+    );
+    const [doctorDetails, setDoctorDetails] = useState<Awaited<
+        ReturnType<typeof fetchDoctor>
+    > | null>(null);
+    const preselectedDoctor = directory?.doctors.find(
         (doctor) => String(doctor.id) === preselectedDoctorId && doctor.status === "ACTIVE",
     );
 
+    useEffect(() => {
+        void fetchDoctors(new URLSearchParams({ page: "1", pageSize: "100" })).then(setDirectory);
+    }, []);
+
+    useEffect(() => {
+        if (preselectedDoctorId !== null) {
+            void fetchDoctor(preselectedDoctorId).then(setDoctorDetails);
+        }
+    }, [preselectedDoctorId]);
+
     const [step, setStep] = useState<Step>(preselectedDoctor ? 2 : 1);
     const [departmentId, setDepartmentId] = useState<number | null>(
-        preselectedDoctor ? (departmentForDoctor(preselectedDoctor)?.id ?? null) : null,
+        preselectedDoctor?.department_id ?? null,
     );
     const [specialisationId, setSpecialisationId] = useState<number | null>(
-        preselectedDoctor ? preselectedDoctor.specialisationId : null,
+        preselectedDoctor?.specialisation_id ?? null,
     );
-    const [doctor, setDoctor] = useState<Doctor | null>(preselectedDoctor ?? null);
+    const [doctor, setDoctor] = useState<DirectoryDoctor | null>(preselectedDoctor ?? null);
     const [isoDate, setIsoDate] = useState<string | null>(null);
     const [time, setTime] = useState<string | null>(null);
     const [reason, setReason] = useState("");
 
     const specialisationsInDepartment = useMemo(
-        () => specialisations.filter((s) => s.departmentId === departmentId),
-        [departmentId],
+        () =>
+            (directory?.specialisations ?? []).filter(
+                (specialisation) => specialisation.department_id === departmentId,
+            ),
+        [directory?.specialisations, departmentId],
     );
 
     const availableDoctors = useMemo(
         () =>
-            doctors.filter(
+            (directory?.doctors ?? []).filter(
                 (candidate) =>
                     candidate.status === "ACTIVE" &&
-                    (specialisationId ? candidate.specialisationId === specialisationId : true),
+                    (specialisationId ? candidate.specialisation_id === specialisationId : true),
             ),
-        [specialisationId],
+        [directory?.doctors, specialisationId],
     );
+    const departments = departmentOptions(directory?.specialisations ?? []);
 
     const days = useMemo(() => {
         if (!doctor) {
             return [];
         }
-        return upcomingSlots(availabilityForDoctor(doctor.id), activeLeaveForDoctor(doctor.id));
-    }, [doctor]);
+        if (doctorDetails === null) {
+            return [];
+        }
+        return upcomingSlots(
+            doctorDetails.availability,
+            doctorDetails.leave.find(
+                (leave) =>
+                    leave.start_date <= new Date().toISOString().slice(0, 10) &&
+                    leave.end_date >= new Date().toISOString().slice(0, 10),
+            ),
+        );
+    }, [doctorDetails]);
 
     const selectedDay = days.find((day) => day.isoDate === isoDate) ?? days[0] ?? null;
 
@@ -159,7 +181,7 @@ export default function BookAppointment() {
                                 >
                                     <p className="text-sm font-medium text-fg">{department.name}</p>
                                     <p className="mt-1 text-xs text-fg-muted">
-                                        {department.description}
+                                        Browse available doctors in this department.
                                     </p>
                                 </button>
                             ))}
@@ -220,7 +242,12 @@ export default function BookAppointment() {
                                     <button
                                         type="button"
                                         key={candidate.id}
-                                        onClick={() => setDoctor(candidate)}
+                                        onClick={() => {
+                                            setDoctor(candidate);
+                                            void fetchDoctor(String(candidate.id)).then(
+                                                setDoctorDetails,
+                                            );
+                                        }}
                                         className={`flex w-full items-center justify-between gap-4 rounded-lg border p-4 text-left transition-colors ${
                                             doctor?.id === candidate.id
                                                 ? "border-primary-line bg-primary-soft"
@@ -236,12 +263,14 @@ export default function BookAppointment() {
                                                     {candidate.name}
                                                 </p>
                                                 <p className="text-xs text-fg-muted">
-                                                    {candidate.yearsExperience} years experience
+                                                    {candidate.years_experience} years experience
                                                 </p>
                                             </div>
                                         </div>
                                         <p className="tabular-nums text-sm text-fg">
-                                            {formatMinorCurrency(candidate.consultationFeeMinor)}
+                                            {formatMinorCurrencyString(
+                                                candidate.consultation_fee_minor,
+                                            )}
                                         </p>
                                     </button>
                                 ))}
@@ -392,7 +421,7 @@ export default function BookAppointment() {
                             <div className="flex justify-between border-b border-line pb-3">
                                 <dt className="text-fg-muted">Consultation fee</dt>
                                 <dd className="tabular-nums text-fg">
-                                    {formatMinorCurrency(doctor.consultationFeeMinor)}
+                                    {formatMinorCurrencyString(doctor.consultation_fee_minor)}
                                 </dd>
                             </div>
                             <div className="flex justify-between gap-4">

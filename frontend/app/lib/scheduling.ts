@@ -1,4 +1,14 @@
-import type { DoctorAvailability, DoctorLeave } from "./placeholder-data";
+export type DoctorAvailability = {
+    day_of_week: number;
+    start_time: string;
+    end_time: string;
+    slot_duration_min: number;
+};
+
+export type DoctorLeave = {
+    start_date: string;
+    end_date: string;
+};
 
 export type DaySlots = {
     isoDate: string;
@@ -27,7 +37,7 @@ function isWithinLeave(isoDate: string, leave: DoctorLeave | undefined): boolean
     if (!leave) {
         return false;
     }
-    return isoDate >= leave.startDate && isoDate <= leave.endDate;
+    return isoDate >= leave.start_date && isoDate <= leave.end_date;
 }
 
 /**
@@ -55,17 +65,17 @@ export function upcomingSlots(
         }
 
         const dayOfWeek = schemaDayOfWeek(date);
-        const windows = availability.filter((slot) => slot.dayOfWeek === dayOfWeek);
+        const windows = availability.filter((slot) => slot.day_of_week === dayOfWeek);
         if (windows.length === 0) {
             continue;
         }
 
         const slots: string[] = [];
         for (const window of windows) {
-            let cursor = window.startTime;
-            while (cursor < window.endTime) {
+            let cursor = window.start_time;
+            while (cursor < window.end_time) {
                 slots.push(cursor);
-                cursor = addMinutes(cursor, window.slotDurationMin);
+                cursor = addMinutes(cursor, window.slot_duration_min);
             }
         }
         if (slots.length === 0) {
