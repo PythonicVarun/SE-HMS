@@ -1,4 +1,4 @@
-import type { DoctorAvailabilityResponse, DoctorLeaveResponse } from "@hms/shared";
+import type { DoctorAvailabilityResponse, PublicDoctorLeaveResponse } from "@hms/shared";
 
 export type DaySlots = {
     isoDate: string;
@@ -23,7 +23,7 @@ function addMinutes(time: string, minutes: number): string {
     return `${String(nextHours).padStart(2, "0")}:${String(nextMins).padStart(2, "0")}`;
 }
 
-function isWithinLeave(isoDate: string, leave: readonly DoctorLeaveResponse[]): boolean {
+function isWithinLeave(isoDate: string, leave: readonly PublicDoctorLeaveResponse[]): boolean {
     return leave.some((range) => isoDate >= range.start_date && isoDate <= range.end_date);
 }
 
@@ -34,7 +34,7 @@ function isWithinLeave(isoDate: string, leave: readonly DoctorLeaveResponse[]): 
  */
 export function upcomingSlots(
     availability: readonly DoctorAvailabilityResponse[],
-    leave: readonly DoctorLeaveResponse[],
+    leave: readonly PublicDoctorLeaveResponse[],
     daysWithSlots = 6,
     maxLookaheadDays = 21,
 ): DaySlots[] {

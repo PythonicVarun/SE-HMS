@@ -30,7 +30,7 @@ describe("upcomingSlots", () => {
                 valid_from: tomorrow,
                 valid_to: addDays(todayUtc, 8),
             })),
-            [{ id: 1, start_date: tomorrow, end_date: tomorrow, reason: null }],
+            [{ id: 1, start_date: tomorrow, end_date: tomorrow }],
             6,
             14,
         );
