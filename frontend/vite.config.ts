@@ -19,6 +19,15 @@ export default defineConfig({
             "/auth": {
                 target: process.env.BACKEND_URL || "http://localhost:4000",
                 changeOrigin: true,
+                configure: (proxy) => {
+                    proxy.on("proxyRes", (proxyResponse, request) => {
+                        if (request.headers.origin) {
+                            proxyResponse.headers["access-control-allow-origin"] =
+                                request.headers.origin;
+                            proxyResponse.headers["access-control-allow-credentials"] = "true";
+                        }
+                    });
+                },
             },
             "/api": {
                 target: process.env.BACKEND_URL || "http://localhost:4000",

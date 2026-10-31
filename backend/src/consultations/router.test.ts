@@ -28,6 +28,7 @@ describe("Consultations Router HTTP Integration", () => {
     let app: express.Express;
     let server: ReturnType<express.Express["listen"]>;
     let baseUrl: string;
+    const createAuditLog = mock(async () => ({}));
 
     const doctorToken = signAccessToken({ userId: 10, role: "DOCTOR" }, dummyAuthConfig);
     const patientToken = signAccessToken({ userId: 20, role: "PATIENT" }, dummyAuthConfig);
@@ -190,6 +191,9 @@ describe("Consultations Router HTTP Integration", () => {
                     }),
                 ),
             },
+            audit_logs: {
+                create: createAuditLog,
+            },
         } as unknown as PrismaClient;
 
         app.use("/consultations", createConsultationRouter(prismaMock, dummyAuthConfig));
@@ -213,6 +217,14 @@ describe("Consultations Router HTTP Integration", () => {
         const data = (await res.json()) as { id: number; chief_complaint: string };
         expect(data.id).toBe(100);
         expect(data.chief_complaint).toBe("Cough and cold");
+        expect(createAuditLog).toHaveBeenCalledWith({
+            data: expect.objectContaining({
+                actor_user_id: 10,
+                action: "MEDICAL_RECORD_READ",
+                entity_type: "consultations",
+                entity_id: 100,
+            }),
+        });
     });
 
     test("GET /consultations/:id rejects invalid ID with 400", async () => {

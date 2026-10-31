@@ -7,6 +7,7 @@ import {
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
+import { recordAuditLog } from "../audit/service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import {
@@ -58,6 +59,13 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
                 parseId(req.params.id),
                 res.locals.authenticatedUser.userId,
             );
+            await recordAuditLog(prisma, {
+                actorUserId: res.locals.authenticatedUser.userId,
+                action: "LAB_RESULT_READ",
+                entityType: "lab_orders",
+                entityId: order.id,
+                ipAddress: req.ip,
+            });
             res.json(verifiedLabOrderResponseSchema.parse(order));
         },
     );
@@ -66,7 +74,15 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
         "/:id/collect",
         requirePermission("lab_results", "write"),
         async (req: Request, res: Response): Promise<void> => {
-            await collectLabSample(prisma, parseId(req.params.id));
+            const orderId = parseId(req.params.id);
+            await collectLabSample(prisma, orderId);
+            await recordAuditLog(prisma, {
+                actorUserId: res.locals.authenticatedUser.userId,
+                action: "LAB_SAMPLE_COLLECTED",
+                entityType: "lab_orders",
+                entityId: orderId,
+                ipAddress: req.ip,
+            });
             res.sendStatus(204);
         },
     );
@@ -78,7 +94,15 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
             const input = enterLabResultsRequestSchema.safeParse(req.body);
             if (!input.success)
                 throw new HttpError(400, "VALIDATION_FAILED", "Check the lab results you entered");
-            await enterLabResults(prisma, parseId(req.params.id), input.data);
+            const orderId = parseId(req.params.id);
+            await enterLabResults(prisma, orderId, input.data);
+            await recordAuditLog(prisma, {
+                actorUserId: res.locals.authenticatedUser.userId,
+                action: "LAB_RESULTS_ENTERED",
+                entityType: "lab_orders",
+                entityId: orderId,
+                ipAddress: req.ip,
+            });
             res.sendStatus(204);
         },
     );
@@ -87,12 +111,20 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
         "/:id/verify",
         requirePermission("lab_results", "write"),
         async (req: Request, res: Response): Promise<void> => {
+            const orderId = parseId(req.params.id);
             await verifyLabResults(
                 prisma,
                 authConfig,
-                parseId(req.params.id),
+                orderId,
                 res.locals.authenticatedUser.userId,
             );
+            await recordAuditLog(prisma, {
+                actorUserId: res.locals.authenticatedUser.userId,
+                action: "LAB_RESULTS_VERIFIED",
+                entityType: "lab_orders",
+                entityId: orderId,
+                ipAddress: req.ip,
+            });
             res.sendStatus(204);
         },
     );

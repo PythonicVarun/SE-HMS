@@ -58,6 +58,14 @@ cd frontend && bun run dev                  # http://localhost:5173
 cd backend  && bun run dev                  # http://localhost:4000
 ```
 
+The frontend calls the backend at `http://localhost:4000` by default. Set `VITE_API_URL` when
+using another API address; `BACKEND_URL` configures the Vite development proxy.
+
+From the repository root, `just dev` starts the backend and frontend together. Redis, Redis
+Insights and Mailpit are optional Podman services; if Podman is not installed, `just dev`
+starts the application services and prints a warning instead of failing. Run `just redis`,
+`just redis-insights` or `just mailpit` after installing Podman when those services are needed.
+
 `bun install` runs a `postinstall` that builds `shared/`, because `backend` and
 `frontend` resolve `@hms/shared` through its compiled `dist/`. If you edit `shared/`,
 rebuild it with `bun run build:shared` from the root, or leave `bun run dev` running
