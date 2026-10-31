@@ -259,6 +259,48 @@ export const adminDoctorListResponseSchema = z.object({
 
 export type AdminDoctorListResponse = z.infer<typeof adminDoctorListResponseSchema>;
 
+export const doctorDirectoryQuerySchema = z.object({
+    q: z.string().trim().max(120).optional(),
+    specialisation_id: z.coerce.number().int().positive().optional(),
+    sort: z.enum(["name", "experience", "fee"]).default("name"),
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type DoctorDirectoryQuery = z.infer<typeof doctorDirectoryQuerySchema>;
+
+const publicDoctorShape = z.object({
+    id: z.number().int().positive(),
+    name: z.string().min(1),
+    specialisation_id: z.number().int().positive(),
+    specialisation: z.string().min(1),
+    department_id: z.number().int().positive(),
+    department: z.string().min(1),
+    qualification: z.string().min(1),
+    registration_no: z.string().min(1),
+    years_experience: z.number().int().nonnegative(),
+    consultation_fee_minor: z.string().regex(/^\d+$/),
+    bio: z.string(),
+    status: doctorStatusSchema,
+});
+
+export const doctorDirectoryResponseSchema = z.object({
+    doctors: z.array(publicDoctorShape),
+    specialisations: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            department_id: z.number().int().positive(),
+            department: z.string().min(1),
+        }),
+    ),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+});
+
+export type DoctorDirectoryResponse = z.infer<typeof doctorDirectoryResponseSchema>;
+
 export const patientProfileResponseSchema = z.object({
     patient: z.object({
         id: z.number().int().positive(),
@@ -434,6 +476,16 @@ export const doctorLeaveCreateResponseSchema = z.object({
     leave: doctorLeaveResponseSchema,
     cancelled_appointments: z.number().int().nonnegative(),
 });
+
+export const doctorDirectoryDetailResponseSchema = z.object({
+    doctor: publicDoctorShape,
+    availability: z.array(doctorAvailabilityResponseSchema),
+    leave: z.array(doctorLeaveResponseSchema),
+});
+
+export type DoctorDirectoryDetailResponse = z.infer<
+    typeof doctorDirectoryDetailResponseSchema
+>;
 
 export const createDoctorResponseSchema = z.object({
     id: z.number().int().positive(),
