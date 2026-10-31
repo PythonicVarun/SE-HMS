@@ -12,6 +12,8 @@ concurrency:
 env:
     DATABASE_URL: "postgresql://hms:hms@localhost:5432/hms?schema=public"
     REDIS_URL: "redis://localhost:6379"
+    APPOINTMENT_BOOKING_HORIZON_DAYS: 90
+    APPOINTMENT_CANCELLATION_CUTOFF_HOURS: 24
 
 jobs:
     changes:
