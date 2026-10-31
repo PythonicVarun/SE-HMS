@@ -38,13 +38,13 @@ const request = async <T>(path: string, schema: { parse: (value: unknown) => T }
 };
 
 export const fetchDoctors = (query: URLSearchParams): Promise<DoctorDirectoryResponse> =>
-    request(`/doctors/directory?${query.toString()}`, doctorDirectoryResponseSchema);
+    request(`/api/doctors/directory?${query.toString()}`, doctorDirectoryResponseSchema);
 
 export const fetchDoctor = (
     doctorId: string,
 ): Promise<ReturnType<typeof doctorDirectoryDetailResponseSchema.parse>> =>
     request(
-        `/doctors/directory/${encodeURIComponent(doctorId)}`,
+        `/api/doctors/directory/${encodeURIComponent(doctorId)}`,
         doctorDirectoryDetailResponseSchema,
     );
 
