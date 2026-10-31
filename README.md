@@ -36,12 +36,6 @@ DESIGN.md                   Design system: tokens, component specs, accessibilit
 AGENTS.md                   Working rules for coding agents, whichever tool a member uses
 ```
 
-Planned, not yet present:
-
-```
-backend/prisma/seed.ts     Seed script for NFR-8
-```
-
 Section 7 of the report puts Prisma at the repository root. It lives under `backend/`
 instead, because the backend is the only consumer, the CLI is a backend dependency, and
 the generated client has to resolve from `backend/node_modules`. A root `prisma/` would
@@ -87,6 +81,26 @@ authentication cookie works in the browser. Postgres data persists in the
 removes the database volume.
 
 ### Scripts
+
+#### NFR-8 demo seed and service coverage
+
+Apply migrations to a disposable PostgreSQL database whose name contains `demo` or `test`, then
+run the synthetic demo seed from the repository root:
+
+```bash
+DATABASE_URL='postgresql://…/hms_demo' bun run seed:demo
+```
+
+The seed creates 5,000 synthetic patients with 20,000 historical appointments, one patient with no
+appointments, a doctor with availability and all 16 half-hour slots booked from 09:00 to 17:00 next
+Monday, and an unpaid invoice issued 45 days ago. The schema has no invoice due-date field, so the
+invoice age is the overdue example. Seed rows use the `NFR8DEMO` marker. A complete repeat is a
+no-op; partial data is reported and left untouched. The database-name check prevents accidental
+seeding of a regularly named database.
+
+The backend CI test job runs the unit and integration suite with Bun coverage, enforces at least
+60% aggregate service-layer line coverage, and uploads `coverage/lcov.info` as a workflow artifact.
+Run the same gate locally with `bun run --filter backend test:coverage`.
 
 #### NFR-1 performance check
 
