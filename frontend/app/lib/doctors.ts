@@ -1,204 +1,61 @@
-export type Doctor = {
-    id: string;
-    name: string;
-    speciality: string;
-    department: string;
-    qualifications: string;
-    experience: number;
-    fee: number;
-    rating: number;
-    reviewCount: number;
-    initials: string;
-    bio: string;
-    languages: string[];
-    availability: string[];
+import {
+    apiErrorResponseSchema,
+    type DoctorDirectoryResponse,
+    doctorDirectoryDetailResponseSchema,
+    doctorDirectoryResponseSchema,
+} from "@hms/shared";
+import { getApiBaseUrl } from "./auth";
+
+export type DirectoryDoctor = DoctorDirectoryResponse["doctors"][number];
+export type DirectorySpecialisation = DoctorDirectoryResponse["specialisations"][number];
+
+export class DoctorDirectoryApiError extends Error {
+    readonly status: number;
+
+    constructor(message: string, status: number) {
+        super(message);
+        this.name = "DoctorDirectoryApiError";
+        this.status = status;
+    }
+}
+
+const request = async <T>(path: string, schema: { parse: (value: unknown) => T }): Promise<T> => {
+    const response = await fetch(`${getApiBaseUrl()}${path}`);
+    if (!response.ok) {
+        let message = "Unable to load the doctor directory.";
+        try {
+            const body: unknown = await response.json();
+            const parsed = apiErrorResponseSchema.safeParse(body);
+            if (parsed.success) {
+                message = parsed.data.error.message;
+            }
+        } catch {
+            // The response did not contain a readable error body.
+        }
+        throw new DoctorDirectoryApiError(message, response.status);
+    }
+    return schema.parse(await response.json());
 };
 
-export const doctors: Doctor[] = [
-    {
-        id: "ananya-rao",
-        name: "Dr Ananya Rao",
-        speciality: "Cardiologist",
-        department: "Cardiology",
-        qualifications: "MBBS, MD, DM Cardiology",
-        experience: 14,
-        fee: 900,
-        rating: 4.9,
-        reviewCount: 128,
-        initials: "AR",
-        bio: "Dr Ananya Rao helps adults manage heart health through clear diagnosis, prevention, and long-term care plans.",
-        languages: ["English", "Hindi", "Telugu"],
-        availability: ["Monday", "Wednesday", "Friday"],
-    },
-    {
-        id: "vikram-mehta",
-        name: "Dr Vikram Mehta",
-        speciality: "Orthopaedic Surgeon",
-        department: "Orthopaedics",
-        qualifications: "MBBS, MS Orthopaedics",
-        experience: 11,
-        fee: 750,
-        rating: 4.8,
-        reviewCount: 96,
-        initials: "VM",
-        bio: "Dr Vikram Mehta focuses on practical treatment plans for joint, bone, and sports-related injuries.",
-        languages: ["English", "Hindi"],
-        availability: ["Tuesday", "Thursday", "Saturday"],
-    },
-    {
-        id: "meera-iyer",
-        name: "Dr Meera Iyer",
-        speciality: "Paediatrician",
-        department: "Paediatrics",
-        qualifications: "MBBS, MD Paediatrics",
-        experience: 9,
-        fee: 650,
-        rating: 4.9,
-        reviewCount: 114,
-        initials: "MI",
-        bio: "Dr Meera Iyer provides calm, family-centred care for children from infancy through adolescence.",
-        languages: ["English", "Tamil", "Telugu"],
-        availability: ["Monday", "Tuesday", "Thursday"],
-    },
-    {
-        id: "rohan-kapoor",
-        name: "Dr Rohan Kapoor",
-        speciality: "Dermatologist",
-        department: "Dermatology",
-        qualifications: "MBBS, MD Dermatology",
-        experience: 8,
-        fee: 600,
-        rating: 4.7,
-        reviewCount: 73,
-        initials: "RK",
-        bio: "Dr Rohan Kapoor treats common and complex skin, hair, and nail conditions with evidence-led care.",
-        languages: ["English", "Hindi", "Punjabi"],
-        availability: ["Monday", "Wednesday", "Saturday"],
-    },
-    {
-        id: "sana-khan",
-        name: "Dr Sana Khan",
-        speciality: "Gynaecologist",
-        department: "Obstetrics and Gynaecology",
-        qualifications: "MBBS, MS Obstetrics and Gynaecology",
-        experience: 13,
-        fee: 800,
-        rating: 4.8,
-        reviewCount: 102,
-        initials: "SK",
-        bio: "Dr Sana Khan supports women through preventive care, reproductive health, and pregnancy planning.",
-        languages: ["English", "Hindi", "Urdu"],
-        availability: ["Tuesday", "Wednesday", "Friday"],
-    },
-    {
-        id: "arjun-nair",
-        name: "Dr Arjun Nair",
-        speciality: "Neurologist",
-        department: "Neurology",
-        qualifications: "MBBS, MD, DM Neurology",
-        experience: 16,
-        fee: 1000,
-        rating: 4.9,
-        reviewCount: 87,
-        initials: "AN",
-        bio: "Dr Arjun Nair evaluates headaches, seizures, movement disorders, and other neurological concerns.",
-        languages: ["English", "Malayalam", "Hindi"],
-        availability: ["Monday", "Thursday", "Friday"],
-    },
-    {
-        id: "priya-shah",
-        name: "Dr Priya Shah",
-        speciality: "General Physician",
-        department: "General Medicine",
-        qualifications: "MBBS, MD General Medicine",
-        experience: 10,
-        fee: 500,
-        rating: 4.6,
-        reviewCount: 141,
-        initials: "PS",
-        bio: "Dr Priya Shah is a first point of care for everyday illness, preventive check-ups, and chronic conditions.",
-        languages: ["English", "Hindi", "Gujarati"],
-        availability: ["Monday", "Tuesday", "Friday"],
-    },
-    {
-        id: "kabir-joshi",
-        name: "Dr Kabir Joshi",
-        speciality: "Gastroenterologist",
-        department: "Gastroenterology",
-        qualifications: "MBBS, MD, DM Gastroenterology",
-        experience: 12,
-        fee: 850,
-        rating: 4.7,
-        reviewCount: 68,
-        initials: "KJ",
-        bio: "Dr Kabir Joshi diagnoses and treats digestive system conditions with an emphasis on sustainable habits.",
-        languages: ["English", "Hindi", "Marathi"],
-        availability: ["Tuesday", "Thursday", "Saturday"],
-    },
-    {
-        id: "neha-menon",
-        name: "Dr Neha Menon",
-        speciality: "Psychiatrist",
-        department: "Mental Health",
-        qualifications: "MBBS, MD Psychiatry",
-        experience: 7,
-        fee: 700,
-        rating: 4.8,
-        reviewCount: 56,
-        initials: "NM",
-        bio: "Dr Neha Menon offers thoughtful, confidential support for mood, anxiety, sleep, and life transitions.",
-        languages: ["English", "Malayalam", "Hindi"],
-        availability: ["Wednesday", "Friday", "Saturday"],
-    },
-    {
-        id: "dev-patel",
-        name: "Dr Dev Patel",
-        speciality: "Ophthalmologist",
-        department: "Ophthalmology",
-        qualifications: "MBBS, MS Ophthalmology",
-        experience: 15,
-        fee: 700,
-        rating: 4.7,
-        reviewCount: 81,
-        initials: "DP",
-        bio: "Dr Dev Patel provides comprehensive eye examinations and treatment for vision and eye health concerns.",
-        languages: ["English", "Hindi", "Gujarati"],
-        availability: ["Monday", "Wednesday", "Saturday"],
-    },
-    {
-        id: "tanya-singh",
-        name: "Dr Tanya Singh",
-        speciality: "Endocrinologist",
-        department: "Endocrinology",
-        qualifications: "MBBS, MD, DM Endocrinology",
-        experience: 10,
-        fee: 800,
-        rating: 4.8,
-        reviewCount: 64,
-        initials: "TS",
-        bio: "Dr Tanya Singh helps patients understand and manage diabetes, thyroid, and metabolic conditions.",
-        languages: ["English", "Hindi", "Punjabi"],
-        availability: ["Tuesday", "Thursday", "Friday"],
-    },
-    {
-        id: "siddharth-reddy",
-        name: "Dr Siddharth Reddy",
-        speciality: "Pulmonologist",
-        department: "Pulmonology",
-        qualifications: "MBBS, MD Pulmonary Medicine",
-        experience: 12,
-        fee: 750,
-        rating: 4.6,
-        reviewCount: 59,
-        initials: "SR",
-        bio: "Dr Siddharth Reddy treats breathing conditions and helps patients build confidence in managing lung health.",
-        languages: ["English", "Telugu", "Hindi"],
-        availability: ["Monday", "Thursday", "Saturday"],
-    },
-];
+export const fetchDoctors = (query: URLSearchParams): Promise<DoctorDirectoryResponse> =>
+    request(`/doctors/directory?${query.toString()}`, doctorDirectoryResponseSchema);
 
-export const departments = [...new Set(doctors.map((doctor) => doctor.department))].sort();
+export const fetchDoctor = (
+    doctorId: string,
+): Promise<ReturnType<typeof doctorDirectoryDetailResponseSchema.parse>> =>
+    request(
+        `/doctors/directory/${encodeURIComponent(doctorId)}`,
+        doctorDirectoryDetailResponseSchema,
+    );
 
-export function findDoctor(doctorId: string): Doctor | undefined {
-    return doctors.find((doctor) => doctor.id === doctorId);
-}
+export const departmentOptions = (
+    specialisations: readonly DirectorySpecialisation[],
+): Array<{ id: number; name: string }> =>
+    Array.from(
+        new Map(
+            specialisations.map((specialisation) => [
+                specialisation.department_id,
+                { id: specialisation.department_id, name: specialisation.department },
+            ]),
+        ).values(),
+    ).sort((left, right) => left.name.localeCompare(right.name));

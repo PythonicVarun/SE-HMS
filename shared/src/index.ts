@@ -262,6 +262,7 @@ export type AdminDoctorListResponse = z.infer<typeof adminDoctorListResponseSche
 export const doctorDirectoryQuerySchema = z.object({
     q: z.string().trim().max(120).optional(),
     specialisation_id: z.coerce.number().int().positive().optional(),
+    department_id: z.coerce.number().int().positive().optional(),
     sort: z.enum(["name", "experience", "fee"]).default("name"),
     page: z.coerce.number().int().positive().default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -483,9 +484,7 @@ export const doctorDirectoryDetailResponseSchema = z.object({
     leave: z.array(doctorLeaveResponseSchema),
 });
 
-export type DoctorDirectoryDetailResponse = z.infer<
-    typeof doctorDirectoryDetailResponseSchema
->;
+export type DoctorDirectoryDetailResponse = z.infer<typeof doctorDirectoryDetailResponseSchema>;
 
 export const createDoctorResponseSchema = z.object({
     id: z.number().int().positive(),

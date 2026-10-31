@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { formatMinorCurrency, initials } from "../lib/format";
 import {
-    type Doctor,
-    departmentForDoctor,
-    departments,
-    doctors,
-    specialisationById,
-} from "../lib/placeholder-data";
+    type DirectoryDoctor,
+    DoctorDirectoryApiError,
+    departmentOptions,
+    fetchDoctors,
+} from "../lib/doctors";
+import { formatMinorCurrencyString, initials } from "../lib/format";
 import { useDebouncedValue } from "../lib/use-debounced-value";
 import type { Route } from "./+types/doctors";
 
@@ -34,20 +33,6 @@ const sortOptions: { value: SortKey; label: string }[] = [
 
 const PAGE_SIZE = 6;
 
-function sortDoctors(list: Doctor[], sort: SortKey): Doctor[] {
-    const copy = [...list];
-
-    if (sort === "experience") {
-        return copy.sort((a, b) => b.yearsExperience - a.yearsExperience);
-    }
-
-    if (sort === "fee") {
-        return copy.sort((a, b) => a.consultationFeeMinor - b.consultationFeeMinor);
-    }
-
-    return copy.sort((a, b) => a.name.localeCompare(b.name));
-}
-
 function Search() {
     return (
         <svg
@@ -66,7 +51,7 @@ function Search() {
     );
 }
 
-function statusBadge(status: Doctor["status"]) {
+function statusBadge(status: DirectoryDoctor["status"]) {
     if (status === "ACTIVE") {
         return (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-0.5 text-xs font-medium text-success-soft-fg ring-1 ring-inset ring-success-line">
@@ -96,9 +81,15 @@ export default function Doctors() {
     const query = searchParams.get("q") ?? "";
     const [searchInput, setSearchInput] = useState(query);
     const debouncedSearch = useDebouncedValue(searchInput);
-    const departmentId = searchParams.get("department") ?? "";
-    const sort = (searchParams.get("sort") as SortKey) || "name";
+    const departmentId = searchParams.get("department_id") ?? "";
+    const sortParam = searchParams.get("sort") ?? "name";
+    const sort: SortKey = ["name", "experience", "fee"].includes(sortParam)
+        ? (sortParam as SortKey)
+        : "name";
     const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
+    const [result, setResult] = useState<Awaited<ReturnType<typeof fetchDoctors>> | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => setSearchInput(query), [query]);
     useEffect(() => {
@@ -111,33 +102,39 @@ export default function Doctors() {
         }
     }, [debouncedSearch, query, searchParams, setSearchParams]);
 
-    const filteredDoctors = useMemo(() => {
-        const normalizedQuery = query.trim().toLowerCase();
+    const queryString = searchParams.toString();
+    useEffect(() => {
+        let active = true;
+        setLoading(true);
+        setError(null);
+        const params = new URLSearchParams(queryString);
+        params.set("page", String(page));
+        params.set("pageSize", String(PAGE_SIZE));
+        void fetchDoctors(params)
+            .then((response) => {
+                if (active) setResult(response);
+            })
+            .catch((caught: unknown) => {
+                if (active) {
+                    setError(
+                        caught instanceof DoctorDirectoryApiError
+                            ? caught.message
+                            : "Unable to load the doctor directory.",
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [page, queryString]);
 
-        const filtered = doctors.filter((doctor) => {
-            const department = departmentForDoctor(doctor);
-
-            const matchesSearch =
-                !normalizedQuery ||
-                doctor.name.toLowerCase().includes(normalizedQuery) ||
-                department?.name.toLowerCase().includes(normalizedQuery);
-
-            const matchesDepartment = !departmentId || String(department?.id) === departmentId;
-
-            return matchesSearch && matchesDepartment;
-        });
-
-        return sortDoctors(filtered, sort);
-    }, [query, departmentId, sort]);
-
-    const totalPages = Math.max(1, Math.ceil(filteredDoctors.length / PAGE_SIZE));
-
+    const totalPages = Math.max(1, Math.ceil((result?.total ?? 0) / PAGE_SIZE));
     const currentPage = Math.min(page, totalPages);
-
-    const paginatedDoctors = filteredDoctors.slice(
-        (currentPage - 1) * PAGE_SIZE,
-        currentPage * PAGE_SIZE,
-    );
+    const paginatedDoctors = result?.doctors ?? [];
+    const departments = departmentOptions(result?.specialisations ?? []);
 
     function updateParams(updates: Record<string, string | null>) {
         const next = new URLSearchParams(searchParams);
@@ -150,7 +147,7 @@ export default function Doctors() {
             }
         });
 
-        if (updates.q !== undefined || updates.department !== undefined) {
+        if (updates.q !== undefined || updates.department_id !== undefined) {
             next.delete("page");
         }
 
@@ -201,7 +198,7 @@ export default function Doctors() {
                                 value={departmentId}
                                 onChange={(event) =>
                                     updateParams({
-                                        department: event.target.value,
+                                        department_id: event.target.value,
                                     })
                                 }
                                 className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
@@ -240,8 +237,8 @@ export default function Doctors() {
 
                 <div className="mt-6 flex items-center justify-between gap-4">
                     <p className="text-sm text-fg-muted">
-                        {filteredDoctors.length}{" "}
-                        {filteredDoctors.length === 1 ? "doctor" : "doctors"} found
+                        {result?.total ?? 0} {(result?.total ?? 0) === 1 ? "doctor" : "doctors"}{" "}
+                        found
                     </p>
 
                     {query || departmentId ? (
@@ -255,7 +252,29 @@ export default function Doctors() {
                     ) : null}
                 </div>
 
-                {paginatedDoctors.length === 0 ? (
+                {loading ? (
+                    <section
+                        className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+                        role="status"
+                    >
+                        {["one", "two", "three", "four", "five", "six"].map((key) => (
+                            <div
+                                key={`doctor-loading-${key}`}
+                                className="h-72 animate-pulse rounded-xl bg-line"
+                            />
+                        ))}
+                    </section>
+                ) : error !== null ? (
+                    <section
+                        className="mt-6 rounded-xl border border-danger bg-surface px-6 py-16 text-center"
+                        role="alert"
+                    >
+                        <h2 className="text-base font-semibold text-fg">
+                            Doctor directory unavailable
+                        </h2>
+                        <p className="mt-1 text-sm text-fg-muted">{error}</p>
+                    </section>
+                ) : paginatedDoctors.length === 0 ? (
                     <section className="mt-6 rounded-xl border border-line bg-surface px-6 py-16 text-center shadow-xs">
                         <h2 className="text-base font-semibold text-fg">No doctors found</h2>
 
@@ -274,10 +293,6 @@ export default function Doctors() {
                 ) : (
                     <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                         {paginatedDoctors.map((doctor) => {
-                            const department = departmentForDoctor(doctor);
-
-                            const specialisation = specialisationById(doctor.specialisationId);
-
                             return (
                                 <article
                                     key={doctor.id}
@@ -298,7 +313,7 @@ export default function Doctors() {
                                                 </h2>
 
                                                 <p className="mt-0.5 text-sm text-fg-muted">
-                                                    {specialisation?.name}
+                                                    {doctor.specialisation}
                                                 </p>
                                             </div>
                                         </div>
@@ -311,7 +326,7 @@ export default function Doctors() {
                                             <span className="text-fg-subtle">Department</span>
 
                                             <span className="text-right text-fg">
-                                                {department?.name}
+                                                {doctor.department}
                                             </span>
                                         </div>
 
@@ -319,7 +334,7 @@ export default function Doctors() {
                                             <span className="text-fg-subtle">Experience</span>
 
                                             <span className="text-fg">
-                                                {doctor.yearsExperience} years
+                                                {doctor.years_experience} years
                                             </span>
                                         </div>
 
@@ -327,7 +342,9 @@ export default function Doctors() {
                                             <span className="text-fg-subtle">Consultation</span>
 
                                             <span className="tabular-nums text-fg">
-                                                {formatMinorCurrency(doctor.consultationFeeMinor)}
+                                                {formatMinorCurrencyString(
+                                                    doctor.consultation_fee_minor,
+                                                )}
                                             </span>
                                         </div>
                                     </div>
