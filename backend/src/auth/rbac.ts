@@ -51,7 +51,7 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
     },
     billing: {
         read: [PATIENT, RECEPTIONIST, ADMIN, SUPER_ADMIN],
-        write: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+        write: [RECEPTIONIST, ADMIN, SUPER_ADMIN],
     },
     admission: {
         read: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
