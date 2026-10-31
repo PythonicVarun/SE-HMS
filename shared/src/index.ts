@@ -557,6 +557,7 @@ export const adminUserListResponseSchema = z.object({
             role: userRoleSchema,
             status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]),
             created_at: z.string().datetime(),
+            patient_id: z.number().int().positive().nullable(),
             has_patient_profile: z.boolean(),
             has_doctor_profile: z.boolean(),
             has_admin_profile: z.boolean(),
