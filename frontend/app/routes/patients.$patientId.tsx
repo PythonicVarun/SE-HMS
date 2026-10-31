@@ -1,9 +1,15 @@
-import type { AdminUserListResponse, PatientProfileResponse, UserRole } from "@hms/shared";
+import type {
+    AdminUserListResponse,
+    PatientProfileResponse,
+    UpdateUserRoleRequest,
+    UserRole,
+} from "@hms/shared";
 import { toTitleCase } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
+import { fetchAdminDoctors } from "../lib/admin-doctors";
 import { AdminUserApiError, fetchAdminUsers, updateAdminUserRole } from "../lib/admin-users";
 import { getSession, roleLabels } from "../lib/auth";
 import { formatDate, formatDateTime, formatMinorCurrencyString } from "../lib/format";
@@ -39,9 +45,23 @@ export default function PatientProfile(): JSX.Element {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [roleLoading, setRoleLoading] = useState(false);
+    const [roleAccountLoading, setRoleAccountLoading] = useState(false);
     const [roleSuccess, setRoleSuccess] = useState<string | null>(null);
     const [roleError, setRoleError] = useState<string | null>(null);
-    const [selectedRole, setSelectedRole] = useState<"RECEPTIONIST">("RECEPTIONIST");
+    const [selectedRole, setSelectedRole] = useState<"RECEPTIONIST" | "DOCTOR" | "ADMIN">(
+        "RECEPTIONIST",
+    );
+    const [specialisations, setSpecialisations] = useState<{ id: number; name: string }[]>([]);
+    const [doctorForm, setDoctorForm] = useState<
+        NonNullable<UpdateUserRoleRequest["doctor_profile"]>
+    >({
+        specialisation_id: 0,
+        qualification: "",
+        registration_no: "",
+        years_experience: 0,
+        consultation_fee_minor: 0,
+        bio: "",
+    });
 
     useEffect(() => {
         const session = getSession();
@@ -95,6 +115,7 @@ export default function PatientProfile(): JSX.Element {
 
         let active = true;
         const loadAdminUser = async (): Promise<void> => {
+            setRoleAccountLoading(true);
             try {
                 const response = await fetchAdminUsers();
                 if (active && profile !== null) {
@@ -113,6 +134,32 @@ export default function PatientProfile(): JSX.Element {
                               : "Unable to load the patient's account role.",
                     );
                 }
+            } finally {
+                if (active) {
+                    setRoleAccountLoading(false);
+                }
+            }
+
+            try {
+                const doctorData = await fetchAdminDoctors(
+                    new URLSearchParams({ page: "1", pageSize: "1" }),
+                );
+                if (active) {
+                    setSpecialisations(doctorData.specialisations);
+                    setDoctorForm((current) => ({
+                        ...current,
+                        specialisation_id:
+                            current.specialisation_id || doctorData.specialisations[0]?.id || 0,
+                    }));
+                }
+            } catch (caught: unknown) {
+                if (active) {
+                    setRoleError(
+                        caught instanceof Error
+                            ? caught.message
+                            : "Unable to load doctor specialisations.",
+                    );
+                }
             }
         };
 
@@ -129,7 +176,7 @@ export default function PatientProfile(): JSX.Element {
 
         if (
             !window.confirm(
-                `Change ${profile.patient.name}'s role from ${roleLabels[adminUser.role]} to Receptionist?`,
+                `Change ${profile.patient.name}'s role from ${roleLabels[adminUser.role]} to ${roleLabels[selectedRole]}?`,
             )
         ) {
             return;
@@ -139,11 +186,15 @@ export default function PatientProfile(): JSX.Element {
         setRoleError(null);
         setRoleSuccess(null);
         try {
-            const updated = await updateAdminUserRole(adminUser.id, { role: selectedRole });
+            const request: UpdateUserRoleRequest = {
+                role: selectedRole,
+                ...(selectedRole === "DOCTOR" ? { doctor_profile: doctorForm } : {}),
+            };
+            const updated = await updateAdminUserRole(adminUser.id, request);
             setAdminUser((current) =>
                 current === null ? current : { ...current, role: updated.role },
             );
-            setRoleSuccess("The patient's role was changed to Receptionist.");
+            setRoleSuccess(`The patient's role was changed to ${roleLabels[updated.role]}.`);
         } catch (caught: unknown) {
             setRoleError(
                 caught instanceof Error ? caught.message : "Unable to change the patient's role.",
@@ -205,9 +256,11 @@ export default function PatientProfile(): JSX.Element {
                                         <p className="text-sm text-fg-muted">
                                             Current role:{" "}
                                             <span className="font-medium text-fg">
-                                                {adminUser === null
+                                                {roleAccountLoading
                                                     ? "Loading..."
-                                                    : roleLabels[adminUser.role]}
+                                                    : adminUser === null
+                                                      ? "Not linked"
+                                                      : roleLabels[adminUser.role]}
                                             </span>
                                         </p>
                                         {adminUser?.role === "PATIENT" && (
@@ -225,13 +278,18 @@ export default function PatientProfile(): JSX.Element {
                                                     disabled={roleLoading}
                                                     onChange={(event) =>
                                                         setSelectedRole(
-                                                            event.target.value as "RECEPTIONIST",
+                                                            event.target.value as
+                                                                | "RECEPTIONIST"
+                                                                | "DOCTOR"
+                                                                | "ADMIN",
                                                         )
                                                     }
                                                 >
                                                     <option value="RECEPTIONIST">
                                                         Receptionist
                                                     </option>
+                                                    <option value="DOCTOR">Doctor</option>
+                                                    <option value="ADMIN">Admin</option>
                                                 </select>
                                                 <button
                                                     type="button"
@@ -245,6 +303,113 @@ export default function PatientProfile(): JSX.Element {
                                                 </button>
                                             </div>
                                         )}
+                                        {adminUser?.role === "PATIENT" &&
+                                            selectedRole === "DOCTOR" && (
+                                                <div className="mt-4 grid gap-3 text-left sm:grid-cols-2">
+                                                    <label className="text-sm text-fg-muted">
+                                                        Specialisation
+                                                        <select
+                                                            className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                            value={doctorForm.specialisation_id}
+                                                            disabled={roleLoading}
+                                                            onChange={(event) =>
+                                                                setDoctorForm((current) => ({
+                                                                    ...current,
+                                                                    specialisation_id: Number(
+                                                                        event.target.value,
+                                                                    ),
+                                                                }))
+                                                            }
+                                                        >
+                                                            <option value={0} disabled>
+                                                                Select specialisation
+                                                            </option>
+                                                            {specialisations.map(
+                                                                (specialisation) => (
+                                                                    <option
+                                                                        key={specialisation.id}
+                                                                        value={specialisation.id}
+                                                                    >
+                                                                        {specialisation.name}
+                                                                    </option>
+                                                                ),
+                                                            )}
+                                                        </select>
+                                                    </label>
+                                                    <label className="text-sm text-fg-muted">
+                                                        Qualification
+                                                        <input
+                                                            required
+                                                            className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                            value={doctorForm.qualification}
+                                                            disabled={roleLoading}
+                                                            onChange={(event) =>
+                                                                setDoctorForm((current) => ({
+                                                                    ...current,
+                                                                    qualification:
+                                                                        event.target.value,
+                                                                }))
+                                                            }
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm text-fg-muted">
+                                                        Registration number
+                                                        <input
+                                                            required
+                                                            className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                            value={doctorForm.registration_no}
+                                                            disabled={roleLoading}
+                                                            onChange={(event) =>
+                                                                setDoctorForm((current) => ({
+                                                                    ...current,
+                                                                    registration_no:
+                                                                        event.target.value,
+                                                                }))
+                                                            }
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm text-fg-muted">
+                                                        Years of experience
+                                                        <input
+                                                            required
+                                                            min={0}
+                                                            type="number"
+                                                            className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                            value={doctorForm.years_experience}
+                                                            disabled={roleLoading}
+                                                            onChange={(event) =>
+                                                                setDoctorForm((current) => ({
+                                                                    ...current,
+                                                                    years_experience: Number(
+                                                                        event.target.value,
+                                                                    ),
+                                                                }))
+                                                            }
+                                                        />
+                                                    </label>
+                                                    <label className="text-sm text-fg-muted">
+                                                        Consultation fee (paise)
+                                                        <input
+                                                            required
+                                                            min={0}
+                                                            type="number"
+                                                            className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-fg"
+                                                            value={
+                                                                doctorForm.consultation_fee_minor
+                                                            }
+                                                            disabled={roleLoading}
+                                                            onChange={(event) =>
+                                                                setDoctorForm((current) => ({
+                                                                    ...current,
+                                                                    consultation_fee_minor: Number(
+                                                                        event.target.value,
+                                                                    ),
+                                                                }))
+                                                            }
+                                                        />
+                                                    </label>
+                                                </div>
+                                            )}
                                     </div>
                                 ) : null}
                             </div>
