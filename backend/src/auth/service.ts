@@ -35,6 +35,8 @@ interface SessionUser {
 
 interface StoredUser extends SessionUser {
     password_hash: string;
+    failed_login_attempts: number;
+    locked_until: Date | null;
 }
 
 /** What the router needs: a body to send and a cookie to set. */
@@ -47,6 +49,9 @@ export interface IssuedSession {
 const CREDENTIALS_MESSAGE = "Email or password is incorrect";
 const EMAIL_TAKEN_MESSAGE = "An account with this email address already exists";
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const LOGIN_FAILURE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+const LOGIN_FAILURE_LIMIT = 5;
 
 export interface LoginAttemptContext {
     ipAddress: string | undefined;
@@ -85,6 +90,8 @@ const findUserByEmail = async (
             role: true,
             status: true,
             password_hash: true,
+            failed_login_attempts: true,
+            locked_until: true,
         },
     })) ?? undefined;
 
@@ -189,12 +196,41 @@ export const login = async (
         throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
 
+    if (user.locked_until !== null && user.locked_until > new Date()) {
+        await verifyAgainstDecoy(input.password);
+        await recordLoginAttempt(prisma, context, {
+            user_id: user.id,
+            email: input.email,
+            success: false,
+            failure_reason: "ACCOUNT_LOCKED",
+        });
+        throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
+    }
+
     if (!(await verifyPassword(user.password_hash, input.password))) {
         await recordLoginAttempt(prisma, context, {
             user_id: user.id,
             email: input.email,
             success: false,
             failure_reason: "INVALID_CREDENTIALS",
+        });
+        const failedAttempts = await prisma.login_attempts.count({
+            where: {
+                user_id: user.id,
+                success: false,
+                failure_reason: "INVALID_CREDENTIALS",
+                attempted_at: { gte: new Date(Date.now() - LOGIN_FAILURE_WINDOW_MS) },
+            },
+        });
+        await prisma.users.update({
+            where: { id: user.id },
+            data: {
+                failed_login_attempts: failedAttempts,
+                locked_until:
+                    failedAttempts >= LOGIN_FAILURE_LIMIT
+                        ? new Date(Date.now() + LOGIN_LOCKOUT_MS)
+                        : null,
+            },
         });
         throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
@@ -209,6 +245,12 @@ export const login = async (
         throw new AuthError("ACCOUNT_INACTIVE", 403, "This account is not active");
     }
 
+    if (user.failed_login_attempts > 0 || user.locked_until !== null) {
+        await prisma.users.update({
+            where: { id: user.id },
+            data: { failed_login_attempts: 0, locked_until: null },
+        });
+    }
     const session = await issueSession(prisma, config, user);
     await recordLoginAttempt(prisma, context, {
         user_id: user.id,
