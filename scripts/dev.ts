@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 interface ServiceConfig {
@@ -85,15 +84,43 @@ const stripClearScreen = (str: string): string => {
 };
 
 const ensureSharedBuilt = (): void => {
-    if (!existsSync("shared/dist/index.js")) {
-        console.log(`${DIM}Building @hms/shared before starting services...${RESET}`);
-        const result = Bun.spawnSync(["bun", "run", "build:shared"], {
-            stdio: ["inherit", "inherit", "inherit"],
-        });
-        if (result.exitCode !== 0) {
-            console.error("Failed to build @hms/shared");
-            process.exit(result.exitCode);
-        }
+    console.log(`${DIM}Building @hms/shared before starting services...${RESET}`);
+    const result = Bun.spawnSync(["bun", "run", "build:shared"], {
+        stdio: ["inherit", "inherit", "inherit"],
+    });
+    if (result.exitCode !== 0) {
+        console.error("Failed to build @hms/shared");
+        process.exit(result.exitCode);
+    }
+};
+
+const ensurePodmanReady = (): void => {
+    const info = Bun.spawnSync(["podman", "info"], {
+        stdout: "ignore",
+        stderr: "ignore",
+    });
+    if (info.exitCode === 0) {
+        return;
+    }
+
+    console.log(`${DIM}Starting the existing Podman machine...${RESET}`);
+    const start = Bun.spawnSync(["podman", "machine", "start", "podman-machine-default"], {
+        stdio: ["inherit", "inherit", "inherit"],
+    });
+    if (start.exitCode !== 0) {
+        console.error(
+            "Podman is unavailable. Start podman-machine-default and run this command again.",
+        );
+        process.exit(start.exitCode ?? 1);
+    }
+
+    const ready = Bun.spawnSync(["podman", "info"], {
+        stdout: "ignore",
+        stderr: "ignore",
+    });
+    if (ready.exitCode !== 0) {
+        console.error("Podman machine started but the Podman service is not ready.");
+        process.exit(1);
     }
 };
 
@@ -129,6 +156,9 @@ const main = (): void => {
 
     if (selectedServices.some(({ name }) => name === "backend" || name === "frontend")) {
         ensureSharedBuilt();
+    }
+    if (selectedServices.some(({ command }) => command === "podman")) {
+        ensurePodmanReady();
     }
 
     if (filterKeyword) {

@@ -572,6 +572,48 @@ export const updateAccountStatusSchema = z.object({
 
 export type UpdateAccountStatusRequest = z.infer<typeof updateAccountStatusSchema>;
 
+export const adminUserListResponseSchema = z.object({
+    users: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            email: emailSchema,
+            role: userRoleSchema,
+            status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]),
+            created_at: z.string().datetime(),
+            patient_id: z.number().int().positive().nullable(),
+            has_patient_profile: z.boolean(),
+            has_doctor_profile: z.boolean(),
+            has_admin_profile: z.boolean(),
+        }),
+    ),
+});
+
+export type AdminUserListResponse = z.infer<typeof adminUserListResponseSchema>;
+
+export const updateUserRoleSchema = z.object({
+    role: userRoleSchema,
+    doctor_profile: z
+        .object({
+            specialisation_id: z.number().int().positive(),
+            qualification: z.string().trim().min(2).max(120),
+            registration_no: z.string().trim().min(1).max(100),
+            years_experience: z.number().int().min(0).max(100),
+            consultation_fee_minor: z.number().int().nonnegative(),
+            bio: optionalText(1000),
+        })
+        .optional(),
+});
+
+export type UpdateUserRoleRequest = z.infer<typeof updateUserRoleSchema>;
+
+export const updateUserRoleResponseSchema = z.object({
+    id: z.number().int().positive(),
+    role: userRoleSchema,
+});
+
+export type UpdateUserRoleResponse = z.infer<typeof updateUserRoleResponseSchema>;
+
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 
 export const invoiceLineItemSchema = z.object({
