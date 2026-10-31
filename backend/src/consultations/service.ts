@@ -401,6 +401,22 @@ export const getPatientClinicalHistory = async (
         entityType: "patients",
         entityId: patientId,
     });
+    for (const previous of previousConsultations) {
+        await recordAudit(prisma, {
+            actorUserId: userId,
+            action: "MEDICAL_RECORD_READ",
+            entityType: "consultations",
+            entityId: previous.id,
+        });
+        if (previous.prescriptions !== null && previous.prescriptions.deleted_at === null) {
+            await recordAudit(prisma, {
+                actorUserId: userId,
+                action: "MEDICAL_RECORD_READ",
+                entityType: "prescriptions",
+                entityId: previous.prescriptions.id,
+            });
+        }
+    }
 
     return {
         patient: {
