@@ -8,6 +8,7 @@ import type {
     PrescriptionItemInput,
     PrescriptionResponse,
 } from "@hms/shared";
+import { recordAudit } from "../audit/service.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
@@ -58,6 +59,7 @@ export const createPrescription = async (
     userId: number,
     consultationId: number,
     input: CreatePrescriptionRequest,
+    ipAddress?: string,
 ): Promise<PrescriptionResponse> => {
     const { doctorId } = await resolveDoctorFromUser(prisma, userId);
 
@@ -114,6 +116,15 @@ export const createPrescription = async (
                     instructions: item.instructions ?? null,
                     medicine_id: item.medicine_id ?? null,
                 })),
+            });
+
+            await recordAudit(tx, {
+                actorUserId: userId,
+                action: "CREATE",
+                entityType: "prescriptions",
+                entityId: created.id,
+                after: { consultation_id: consultationId, items: input.items },
+                ipAddress,
             });
 
             return tx.prescriptions.findUniqueOrThrow({
@@ -424,6 +435,7 @@ export const createAmendment = async (
     userId: number,
     consultationId: number,
     text: string,
+    ipAddress?: string,
 ): Promise<AmendmentResponse> => {
     const { doctorId, doctorName } = await resolveDoctorFromUser(prisma, userId);
 
@@ -452,12 +464,23 @@ export const createAmendment = async (
         );
     }
 
-    const amendment = await prisma.consultation_amendments.create({
-        data: {
-            consultation_id: consultationId,
-            author_user_id: userId,
-            text,
-        },
+    const amendment = await prisma.$transaction(async (tx) => {
+        const created = await tx.consultation_amendments.create({
+            data: {
+                consultation_id: consultationId,
+                author_user_id: userId,
+                text,
+            },
+        });
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "CREATE",
+            entityType: "consultation_amendments",
+            entityId: created.id,
+            after: { consultation_id: consultationId, text },
+            ipAddress,
+        });
+        return created;
     });
 
     return {
@@ -529,15 +552,29 @@ export const openConsultation = async (
                     : null,
             },
         });
-        await tx.audit_logs.create({
-            data: {
-                actor_user_id: userId,
-                action: "CONSULTATION_OPENED",
-                entity_type: "consultations",
-                entity_id: consultation.id,
-                after_json: { appointment_id: appointmentId, patient_id: appointment.patient_id },
-                ip_address: ipAddress,
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "UPDATE",
+            entityType: "appointments",
+            entityId: appointmentId,
+            before: { status: "CHECKED_IN" },
+            after: { status: "IN_CONSULTATION" },
+            ipAddress,
+        });
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "CREATE",
+            entityType: "consultations",
+            entityId: consultation.id,
+            after: {
+                appointment_id: appointmentId,
+                chief_complaint: input.chiefComplaint,
+                findings: input.findings ?? null,
+                diagnosis: input.diagnosis ?? null,
+                advice: input.advice ?? null,
+                follow_up_date: input.followUpDate ?? null,
             },
+            ipAddress,
         });
         return consultationWorkflowResponse(consultation);
     });
@@ -613,20 +650,31 @@ export const completeConsultation = async (
             },
             select: { id: true },
         });
-        await tx.audit_logs.create({
-            data: {
-                actor_user_id: userId,
-                action: "CONSULTATION_COMPLETED",
-                entity_type: "consultations",
-                entity_id: consultationId,
-                before_json: { appointment_status: "IN_CONSULTATION" },
-                after_json: {
-                    appointment_status: "COMPLETED",
-                    invoice_id: invoice.id,
-                    fee_minor: feeMinor.toString(),
-                },
-                ip_address: ipAddress,
-            },
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "UPDATE",
+            entityType: "consultations",
+            entityId: consultationId,
+            before: { completed_at: null },
+            after: { completed_at: completedAt.toISOString() },
+            ipAddress,
+        });
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "UPDATE",
+            entityType: "appointments",
+            entityId: consultation.appointment_id,
+            before: { status: "IN_CONSULTATION" },
+            after: { status: "COMPLETED" },
+            ipAddress,
+        });
+        await recordAudit(tx, {
+            actorUserId: userId,
+            action: "CREATE",
+            entityType: "invoices",
+            entityId: invoice.id,
+            after: { total_minor: feeMinor.toString(), source_type: "CONSULTATION" },
+            ipAddress,
         });
 
         return {

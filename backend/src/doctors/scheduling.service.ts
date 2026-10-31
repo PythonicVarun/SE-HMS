@@ -1,4 +1,5 @@
 import type { DoctorAvailabilityRequest, DoctorLeaveRequest } from "@hms/shared";
+import { recordAudit } from "../audit/service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
@@ -184,6 +185,7 @@ export const recordDoctorLeave = async (
     prisma: PrismaClient,
     userId: number,
     input: DoctorLeaveRequest,
+    ipAddress?: string,
 ): Promise<{ leave: ReturnType<typeof leaveResponse>; cancelled_appointments: number }> => {
     const doctorId = await getDoctorId(prisma, userId);
     const startDate = toDate(input.start_date);
@@ -219,6 +221,18 @@ export const recordDoctorLeave = async (
                     reason: input.reason || null,
                 },
             });
+            await recordAudit(tx, {
+                actorUserId: userId,
+                action: "CREATE",
+                entityType: "doctor_leave",
+                entityId: leave.id,
+                after: {
+                    doctor_id: doctorId,
+                    start_date: input.start_date,
+                    end_date: input.end_date,
+                },
+                ipAddress,
+            });
             const affected = await tx.appointments.findMany({
                 where: {
                     doctor_id: doctorId,
@@ -235,13 +249,22 @@ export const recordDoctorLeave = async (
             let cancelledAppointments = 0;
 
             for (const appointment of affected) {
-                await tx.appointments.update({
+                const cancelled = await tx.appointments.update({
                     where: { id: appointment.id },
                     data: {
                         status: "CANCELLED",
                         cancelled_at: new Date(),
                         cancellation_reason: "Doctor unavailable",
                     },
+                });
+                await recordAudit(tx, {
+                    actorUserId: userId,
+                    action: "UPDATE",
+                    entityType: "appointments",
+                    entityId: cancelled.id,
+                    before: { status: "BOOKED" },
+                    after: { status: "CANCELLED", cancellation_reason: "Doctor unavailable" },
+                    ipAddress,
                 });
                 cancelledAppointments += 1;
 

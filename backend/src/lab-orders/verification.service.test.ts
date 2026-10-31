@@ -19,8 +19,15 @@ test("emails each report only after the verification transaction commits", async
         lab_orders: { updateMany: mock(async () => ({ count: 1 })) },
         lab_order_items: { updateMany: mock(async () => ({ count: 2 })) },
         notifications: { create: mock(async () => ({})) },
+        audit_logs: { create: mock(async () => ({})) },
     };
     const prisma = {
+        lab_order_items: {
+            findUnique: mock(async ({ where }: { where: { id: number } }) => ({
+                verified_at: new Date(),
+                lab_orders: { patients: { users: { email: `patient-${where.id}@example.test` } } },
+            })),
+        },
         lab_orders: {
             findUnique: mock(async () => ({
                 status: "RESULT_ENTERED",

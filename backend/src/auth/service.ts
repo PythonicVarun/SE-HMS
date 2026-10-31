@@ -228,6 +228,7 @@ export const register = async (
     prisma: PrismaClient,
     config: AuthConfig,
     input: RegisterRequest,
+    ipAddress?: string,
 ): Promise<IssuedSession> => {
     // Friendly check for the common case.
     if ((await findUserByEmail(prisma, input.email)) !== undefined) {
@@ -249,18 +250,23 @@ export const register = async (
                 },
             });
 
-            await createPatientRecord(tx, {
-                user_id: user.id,
-                name: input.name,
-                date_of_birth: new Date(input.date_of_birth),
-                gender: input.gender,
-                blood_group: input.blood_group,
-                phone: input.phone,
-                address: input.address,
-                emergency_contact: input.emergency_contact,
-                allergies: input.allergies,
-                chronic_conditions: input.chronic_conditions,
-            });
+            await createPatientRecord(
+                tx,
+                {
+                    user_id: user.id,
+                    name: input.name,
+                    date_of_birth: new Date(input.date_of_birth),
+                    gender: input.gender,
+                    blood_group: input.blood_group,
+                    phone: input.phone,
+                    address: input.address,
+                    emergency_contact: input.emergency_contact,
+                    allergies: input.allergies,
+                    chronic_conditions: input.chronic_conditions,
+                },
+                user.id,
+                ipAddress,
+            );
 
             return user;
         });

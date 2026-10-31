@@ -45,19 +45,27 @@ const createLabTestRow = (
     ...overrides,
 });
 
+const inTransaction = (delegates: Record<string, unknown>): PrismaClient => {
+    const tx = { ...delegates, audit_logs: { create: mock(async () => ({})) } };
+    return {
+        ...delegates,
+        $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
+    } as unknown as PrismaClient;
+};
+
 // ---------------------------------------------------------------------------
 // FR-LAB-1 — Create lab test
 // ---------------------------------------------------------------------------
 
 describe("FR-LAB-1 — Create lab test catalogue entry", () => {
     test("Admin can create a valid catalogue entry", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 create: mock(async () => createLabTestRow()),
             },
-        } as unknown as PrismaClient;
+        });
 
-        const result = await createLabTest(prismaMock, validCreateInput);
+        const result = await createLabTest(prismaMock, validCreateInput, 9);
 
         expect(result.id).toBe(1);
         expect(result.code).toBe("CBC-001");
@@ -68,7 +76,7 @@ describe("FR-LAB-1 — Create lab test catalogue entry", () => {
     });
 
     test("Duplicate test code is rejected with 409", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 create: mock(async () => {
                     throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
@@ -78,10 +86,10 @@ describe("FR-LAB-1 — Create lab test catalogue entry", () => {
                     });
                 }),
             },
-        } as unknown as PrismaClient;
+        });
 
         try {
-            await createLabTest(prismaMock, validCreateInput);
+            await createLabTest(prismaMock, validCreateInput, 9);
             expect(true).toBe(false); // should not reach here
         } catch (error) {
             expect(error).toBeInstanceOf(HttpError);
@@ -91,16 +99,20 @@ describe("FR-LAB-1 — Create lab test catalogue entry", () => {
     });
 
     test("Entry with null reference_range is accepted", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 create: mock(async () => createLabTestRow({ reference_range: null })),
             },
-        } as unknown as PrismaClient;
-
-        const result = await createLabTest(prismaMock, {
-            ...validCreateInput,
-            reference_range: null,
         });
+
+        const result = await createLabTest(
+            prismaMock,
+            {
+                ...validCreateInput,
+                reference_range: null,
+            },
+            9,
+        );
 
         expect(result.reference_range).toBeNull();
     });
@@ -112,14 +124,14 @@ describe("FR-LAB-1 — Create lab test catalogue entry", () => {
 
 describe("FR-LAB-1 — List lab test catalogue entries", () => {
     test("Returns active catalogue entries", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findMany: mock(async () => [
                     createLabTestRow({ id: 1, code: "CBC-001" }),
                     createLabTestRow({ id: 2, code: "LFT-001", name: "Liver Function Test" }),
                 ]),
             },
-        } as unknown as PrismaClient;
+        });
 
         const result = await listLabTests(prismaMock);
 
@@ -129,11 +141,11 @@ describe("FR-LAB-1 — List lab test catalogue entries", () => {
     });
 
     test("Returns empty list when no tests exist", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findMany: mock(async () => []),
             },
-        } as unknown as PrismaClient;
+        });
 
         const result = await listLabTests(prismaMock);
         expect(result.tests).toHaveLength(0);
@@ -146,11 +158,11 @@ describe("FR-LAB-1 — List lab test catalogue entries", () => {
 
 describe("FR-LAB-1 — Get single lab test", () => {
     test("Returns a lab test by ID", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => createLabTestRow()),
             },
-        } as unknown as PrismaClient;
+        });
 
         const result = await getLabTest(prismaMock, 1);
         expect(result.id).toBe(1);
@@ -158,11 +170,11 @@ describe("FR-LAB-1 — Get single lab test", () => {
     });
 
     test("Returns 404 for non-existent test", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => null),
             },
-        } as unknown as PrismaClient;
+        });
 
         try {
             await getLabTest(prismaMock, 999);
@@ -181,7 +193,7 @@ describe("FR-LAB-1 — Get single lab test", () => {
 
 describe("FR-LAB-1 — Update lab test catalogue entry", () => {
     test("Updates name and price of an existing entry", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => createLabTestRow()),
                 update: mock(async () =>
@@ -191,19 +203,24 @@ describe("FR-LAB-1 — Update lab test catalogue entry", () => {
                     }),
                 ),
             },
-        } as unknown as PrismaClient;
-
-        const result = await updateLabTest(prismaMock, 1, {
-            name: "CBC (Updated)",
-            price_minor: 200000,
         });
+
+        const result = await updateLabTest(
+            prismaMock,
+            1,
+            {
+                name: "CBC (Updated)",
+                price_minor: 200000,
+            },
+            9,
+        );
 
         expect(result.name).toBe("CBC (Updated)");
         expect(result.price_minor).toBe("200000");
     });
 
     test("Updates code of an existing entry", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => createLabTestRow()),
                 update: mock(async () =>
@@ -212,17 +229,22 @@ describe("FR-LAB-1 — Update lab test catalogue entry", () => {
                     }),
                 ),
             },
-        } as unknown as PrismaClient;
-
-        const result = await updateLabTest(prismaMock, 1, {
-            code: "CBC-002",
         });
+
+        const result = await updateLabTest(
+            prismaMock,
+            1,
+            {
+                code: "CBC-002",
+            },
+            9,
+        );
 
         expect(result.code).toBe("CBC-002");
     });
 
     test("Rejects duplicate code on update with 409", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => createLabTestRow()),
                 update: mock(async () => {
@@ -233,10 +255,10 @@ describe("FR-LAB-1 — Update lab test catalogue entry", () => {
                     });
                 }),
             },
-        } as unknown as PrismaClient;
+        });
 
         try {
-            await updateLabTest(prismaMock, 1, { code: "EXISTING-CODE" });
+            await updateLabTest(prismaMock, 1, { code: "EXISTING-CODE" }, 9);
             expect(true).toBe(false);
         } catch (error) {
             expect(error).toBeInstanceOf(HttpError);
@@ -246,14 +268,14 @@ describe("FR-LAB-1 — Update lab test catalogue entry", () => {
     });
 
     test("Returns 404 when updating non-existent test", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => null),
             },
-        } as unknown as PrismaClient;
+        });
 
         try {
-            await updateLabTest(prismaMock, 999, { name: "New Name" });
+            await updateLabTest(prismaMock, 999, { name: "New Name" }, 9);
             expect(true).toBe(false);
         } catch (error) {
             expect(error).toBeInstanceOf(HttpError);
@@ -269,7 +291,7 @@ describe("FR-LAB-1 — Update lab test catalogue entry", () => {
 describe("FR-LAB-1 — Deactivate lab test catalogue entry", () => {
     test("Soft-deletes an active entry", async () => {
         let updateCalledWith: unknown;
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => createLabTestRow()),
                 update: mock(async (args: unknown) => {
@@ -277,9 +299,9 @@ describe("FR-LAB-1 — Deactivate lab test catalogue entry", () => {
                     return createLabTestRow({ deleted_at: new Date() });
                 }),
             },
-        } as unknown as PrismaClient;
+        });
 
-        await deactivateLabTest(prismaMock, 1);
+        await deactivateLabTest(prismaMock, 1, 9);
         expect(updateCalledWith).toMatchObject({
             where: { id: 1 },
             data: { deleted_at: expect.any(Date) },
@@ -287,14 +309,14 @@ describe("FR-LAB-1 — Deactivate lab test catalogue entry", () => {
     });
 
     test("Returns 404 for already-deactivated entry", async () => {
-        const prismaMock = {
+        const prismaMock = inTransaction({
             lab_tests: {
                 findUnique: mock(async () => null),
             },
-        } as unknown as PrismaClient;
+        });
 
         try {
-            await deactivateLabTest(prismaMock, 999);
+            await deactivateLabTest(prismaMock, 999, 9);
             expect(true).toBe(false);
         } catch (error) {
             expect(error).toBeInstanceOf(HttpError);

@@ -74,9 +74,16 @@ describe("Admission Router HTTP integration", () => {
                         findUnique: mock(async () => ({ patient_id: 100, status: "COMPLETED" })),
                     },
                     invoices: {
-                        upsert: mock(async () => ({ id: 20, patient_id: 100, status: "DRAFT" })),
-                        update: mock(async () => ({ id: 20 })),
+                        findUnique: mock(async () => null),
+                        upsert: mock(async () => ({
+                            id: 20,
+                            patient_id: 100,
+                            status: "DRAFT",
+                            total_minor: 0n,
+                        })),
+                        update: mock(async () => ({ total_minor: 200000n })),
                     },
+                    audit_logs: { create: mock(async () => ({})) },
                 }),
             ),
         } as unknown as PrismaClient;

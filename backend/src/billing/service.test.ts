@@ -127,21 +127,27 @@ describe("getOrCreateEncounterInvoice", () => {
             appointments: {
                 findUnique: mock(async () => ({ patient_id: 7, status: "COMPLETED" })),
             },
-            invoices: {
-                upsert: mock(async () => ({
-                    id: 1,
-                    number: "ENC-42",
-                    appointment_id: 42,
-                    patient_id: 7,
-                    status: "DRAFT",
-                    total_minor: 0n,
-                    invoice_line_items: [],
-                    payments: [],
-                })),
-            },
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    invoices: {
+                        findUnique: mock(async () => null),
+                        upsert: mock(async () => ({
+                            id: 1,
+                            number: "ENC-42",
+                            appointment_id: 42,
+                            patient_id: 7,
+                            status: "DRAFT",
+                            total_minor: 0n,
+                            invoice_line_items: [],
+                            payments: [],
+                        })),
+                    },
+                    audit_logs: { create: mock(async () => ({})) },
+                }),
+            ),
         } as unknown as PrismaClient;
 
-        const result = await getOrCreateEncounterInvoice(prisma, 42);
+        const result = await getOrCreateEncounterInvoice(prisma, 42, 12);
         expect(result.id).toBe(1);
         expect(result.number).toBe("ENC-42");
         expect(result.encounter_id).toBe(42);
@@ -159,7 +165,7 @@ describe("getOrCreateEncounterInvoice", () => {
             },
         } as unknown as PrismaClient;
 
-        await expect(getOrCreateEncounterInvoice(prisma, 42)).rejects.toMatchObject({
+        await expect(getOrCreateEncounterInvoice(prisma, 42, 12)).rejects.toMatchObject({
             status: 409,
             code: "INVALID_ENCOUNTER_STATE",
         });
@@ -170,21 +176,27 @@ describe("getOrCreateEncounterInvoice", () => {
             appointments: {
                 findUnique: mock(async () => ({ patient_id: 7, status: "COMPLETED" })),
             },
-            invoices: {
-                upsert: mock(async () => ({
-                    id: 1,
-                    number: "ENC-42",
-                    appointment_id: 42,
-                    patient_id: 7,
-                    status: "ISSUED",
-                    total_minor: 50000n,
-                    invoice_line_items: [],
-                    payments: [],
-                })),
-            },
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    invoices: {
+                        findUnique: mock(async () => ({ id: 1 })),
+                        upsert: mock(async () => ({
+                            id: 1,
+                            number: "ENC-42",
+                            appointment_id: 42,
+                            patient_id: 7,
+                            status: "ISSUED",
+                            total_minor: 50000n,
+                            invoice_line_items: [],
+                            payments: [],
+                        })),
+                    },
+                    audit_logs: { create: mock(async () => ({})) },
+                }),
+            ),
         } as unknown as PrismaClient;
 
-        await expect(getOrCreateEncounterInvoice(prisma, 42)).rejects.toMatchObject({
+        await expect(getOrCreateEncounterInvoice(prisma, 42, 12)).rejects.toMatchObject({
             status: 409,
             code: "INVOICE_NOT_EDITABLE",
         });
@@ -223,9 +235,16 @@ describe("charge posting and duplicate prevention", () => {
                 findUnique: mock(async () => createMockConsultation(100, 42, 7, 50000n)),
             },
             invoices: {
-                upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
-                update: mock(async () => ({ id: 1 })),
+                findUnique: mock(async () => null),
+                upsert: mock(async () => ({
+                    id: 1,
+                    patient_id: 7,
+                    status: "DRAFT",
+                    total_minor: 0n,
+                })),
+                update: mock(async () => ({ total_minor: 50000n })),
             },
+            audit_logs: { create: mock(async () => ({})) },
         };
 
         const prisma = {
@@ -238,7 +257,7 @@ describe("charge posting and duplicate prevention", () => {
             },
         } as unknown as PrismaClient;
 
-        const result = await postConsultationCharge(prisma, 42, 100);
+        const result = await postConsultationCharge(prisma, 42, 100, 12);
         expect(result.id).toBe(1);
         expect(result.subtotal_minor).toBe("50000");
         expect(result.total_minor).toBe("50000");
@@ -267,7 +286,7 @@ describe("charge posting and duplicate prevention", () => {
             $transaction: mock(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock)),
         } as unknown as PrismaClient;
 
-        await expect(postConsultationCharge(prisma, 42, 100)).rejects.toMatchObject({
+        await expect(postConsultationCharge(prisma, 42, 100, 12)).rejects.toMatchObject({
             status: 409,
             code: "DUPLICATE_CHARGE",
         });
@@ -291,7 +310,7 @@ describe("charge posting and duplicate prevention", () => {
             $transaction: mock(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock)),
         } as unknown as PrismaClient;
 
-        await expect(postConsultationCharge(prisma, 42, 100)).rejects.toMatchObject({
+        await expect(postConsultationCharge(prisma, 42, 100, 12)).rejects.toMatchObject({
             status: 409,
             code: "ENCOUNTER_PATIENT_MISMATCH",
         });
@@ -328,9 +347,16 @@ describe("charge posting and duplicate prevention", () => {
                 findUnique: mock(async () => createMockLabOrderItem(200, 42, 7, 150000n)),
             },
             invoices: {
-                upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
-                update: mock(async () => ({ id: 1 })),
+                findUnique: mock(async () => null),
+                upsert: mock(async () => ({
+                    id: 1,
+                    patient_id: 7,
+                    status: "DRAFT",
+                    total_minor: 0n,
+                })),
+                update: mock(async () => ({ total_minor: 150000n })),
             },
+            audit_logs: { create: mock(async () => ({})) },
         };
 
         const prisma = {
@@ -343,7 +369,7 @@ describe("charge posting and duplicate prevention", () => {
             },
         } as unknown as PrismaClient;
 
-        const result = await postLabCharge(prisma, 42, 200);
+        const result = await postLabCharge(prisma, 42, 200, 12);
         expect(result.id).toBe(1);
         expect(result.subtotal_minor).toBe("150000");
         expect(result.total_minor).toBe("150000");
@@ -389,9 +415,16 @@ describe("charge posting and duplicate prevention", () => {
                 findUnique: mock(async () => ({ patient_id: 7 })),
             },
             invoices: {
-                upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
-                update: mock(async () => ({ id: 1 })),
+                findUnique: mock(async () => null),
+                upsert: mock(async () => ({
+                    id: 1,
+                    patient_id: 7,
+                    status: "DRAFT",
+                    total_minor: 0n,
+                })),
+                update: mock(async () => ({ total_minor: 600000n })),
             },
+            audit_logs: { create: mock(async () => ({})) },
         };
 
         const prisma = {
@@ -404,7 +437,7 @@ describe("charge posting and duplicate prevention", () => {
             },
         } as unknown as PrismaClient;
 
-        const result = await postBedCharge(prisma, 42, 300);
+        const result = await postBedCharge(prisma, 42, 300, 12);
         expect(result.id).toBe(1);
         expect(result.subtotal_minor).toBe("600000");
         const [item] = result.line_items;
@@ -418,7 +451,7 @@ describe("charge posting and duplicate prevention", () => {
 
     test("can post a bed charge inside an existing transaction", async () => {
         const create = mock(async () => ({ id: 3 }));
-        const update = mock(async () => ({ id: 1 }));
+        const update = mock(async () => ({ total_minor: 600000n }));
         const tx = {
             invoice_line_items: { findFirst: mock(async () => null), create },
             admissions: {
@@ -426,12 +459,19 @@ describe("charge posting and duplicate prevention", () => {
             },
             appointments: { findUnique: mock(async () => ({ patient_id: 7 })) },
             invoices: {
-                upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
+                upsert: mock(async () => ({
+                    id: 1,
+                    patient_id: 7,
+                    status: "DRAFT",
+                    total_minor: 0n,
+                })),
                 update,
+                findUnique: mock(async () => null),
             },
+            audit_logs: { create: mock(async () => ({})) },
         };
 
-        await postBedChargeInTransaction(tx as never, 42, 300);
+        await postBedChargeInTransaction(tx as never, 42, 300, 12);
 
         expect(create).toHaveBeenCalledWith({
             data: {
@@ -447,6 +487,7 @@ describe("charge posting and duplicate prevention", () => {
         expect(update).toHaveBeenCalledWith({
             where: { id: 1 },
             data: { total_minor: { increment: 600000n } },
+            select: { total_minor: true },
         });
     });
 
@@ -455,7 +496,7 @@ describe("charge posting and duplicate prevention", () => {
             appointments: { findUnique: mock(async () => ({ status: "CANCELLED" })) },
         };
 
-        await expect(postBedChargeInTransaction(tx as never, 42, 300)).rejects.toMatchObject({
+        await expect(postBedChargeInTransaction(tx as never, 42, 300, 12)).rejects.toMatchObject({
             status: 409,
             code: "INVALID_ENCOUNTER_STATE",
         });
@@ -481,7 +522,7 @@ describe("charge posting and duplicate prevention", () => {
             $transaction: mock(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock)),
         } as unknown as PrismaClient;
 
-        await expect(postBedCharge(prisma, 42, 300)).rejects.toMatchObject({
+        await expect(postBedCharge(prisma, 42, 300, 12)).rejects.toMatchObject({
             status: 409,
             code: "ENCOUNTER_PATIENT_MISMATCH",
         });
@@ -513,13 +554,14 @@ describe("invoice lifecycle and payment recording", () => {
                 findUnique: mock(async () => ({ id: 1, status: "DRAFT", total_minor: 1000n })),
                 updateMany: mock(async () => ({ count: 1 })),
             },
+            audit_logs: { create: mock(async () => ({})) },
         };
         const prisma = {
             $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
             invoices: { findUnique: mock(async () => paidInvoiceRecord("ISSUED")) },
         } as unknown as PrismaClient;
 
-        const result = await issueInvoice(prisma, 1);
+        const result = await issueInvoice(prisma, 1, 12);
         expect(result.status).toBe("ISSUED");
         expect(tx.invoices.updateMany).toHaveBeenCalled();
     });
@@ -534,7 +576,7 @@ describe("invoice lifecycle and payment recording", () => {
                 }),
             ),
         } as unknown as PrismaClient;
-        await expect(issueInvoice(prisma, 1)).rejects.toMatchObject({ code: "EMPTY_INVOICE" });
+        await expect(issueInvoice(prisma, 1, 12)).rejects.toMatchObject({ code: "EMPTY_INVOICE" });
     });
 
     test("records a partial payment atomically and updates invoice status", async () => {
@@ -549,6 +591,7 @@ describe("invoice lifecycle and payment recording", () => {
                 updateMany: mock(async () => ({ count: 1 })),
             },
             payments: { create: mock(async () => ({ id: 1 })) },
+            audit_logs: { create: mock(async () => ({})) },
         };
         const prisma = {
             $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
@@ -571,6 +614,7 @@ describe("invoice lifecycle and payment recording", () => {
                 reference: "txn-1",
                 received_by_user_id: 12,
             },
+            select: { id: true },
         });
         expect(tx.invoices.updateMany).toHaveBeenCalledWith({
             where: { id: 1, status: "ISSUED" },
@@ -590,6 +634,7 @@ describe("invoice lifecycle and payment recording", () => {
                 updateMany: mock(async () => ({ count: 1 })),
             },
             payments: { create: mock(async () => ({ id: 2 })) },
+            audit_logs: { create: mock(async () => ({})) },
         };
         const prisma = {
             $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) => callback(tx)),
@@ -677,13 +722,17 @@ describe("invoice lifecycle and payment recording", () => {
 
     test("does not cancel a paid invoice", async () => {
         const prisma = {
-            invoices: {
-                updateMany: mock(async () => ({ count: 0 })),
-                findUnique: mock(async () => ({ id: 1 })),
-            },
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    invoices: {
+                        findUnique: mock(async () => ({ id: 1, status: "PAID" })),
+                        updateMany: mock(async () => ({ count: 0 })),
+                    },
+                }),
+            ),
         } as unknown as PrismaClient;
 
-        await expect(cancelInvoice(prisma, 1)).rejects.toMatchObject({
+        await expect(cancelInvoice(prisma, 1, 12)).rejects.toMatchObject({
             code: "INVALID_INVOICE_TRANSITION",
         });
     });
