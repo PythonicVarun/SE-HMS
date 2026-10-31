@@ -136,7 +136,7 @@ export default function BookAppointment() {
                     leave.end_date >= new Date().toISOString().slice(0, 10),
             ),
         );
-    }, [doctorDetails]);
+    }, [doctor, doctorDetails]);
 
     const selectedDay = days.find((day) => day.isoDate === isoDate) ?? days[0] ?? null;
 
