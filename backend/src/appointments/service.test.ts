@@ -581,6 +581,20 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
         ).rejects.toThrow(SlotUnavailableError);
     });
 
+    test("rejects a start time that is not aligned to the slot duration", async () => {
+        const prisma = createBookingMock({});
+        const unalignedStartsAt = `${nextMonday}T09:15:00+05:30`;
+
+        await expect(
+            bookAppointment(prisma, {
+                patientId: 10,
+                doctorId: 1,
+                startsAt: unalignedStartsAt,
+                bookedByUserId: 1,
+            }),
+        ).rejects.toThrow(SlotUnavailableError);
+    });
+
     test("throws SlotUnavailableError when slot is in the past", async () => {
         const prisma = createBookingMock({});
         const pastStartsAt = "2020-01-06T09:00:00+05:30"; // Monday in the past

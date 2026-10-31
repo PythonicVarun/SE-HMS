@@ -357,7 +357,11 @@ export async function bookAppointment(
         const slotMinute = Number(slotParts.find((p) => p.type === "minute")?.value ?? "0");
         const slotMinutes = slotHour * 60 + slotMinute;
 
-        if (slotMinutes >= startMinutes && slotMinutes + avail.slot_duration_min <= endMinutes) {
+        if (
+            slotMinutes >= startMinutes &&
+            (slotMinutes - startMinutes) % avail.slot_duration_min === 0 &&
+            slotMinutes + avail.slot_duration_min <= endMinutes
+        ) {
             slotDurationMin = avail.slot_duration_min;
             break;
         }
