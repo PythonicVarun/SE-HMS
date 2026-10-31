@@ -312,7 +312,13 @@ describe("FR-CON-3 — Prescriptions & Medication Orders", () => {
 describe("FR-CON-4 — Previous Consultation, Prescription & Allergy History", () => {
     test("7, 8, 9, 10, 11. Doctor can retrieve patient history with previous consultations, prescriptions, and allergies", async () => {
         let queriedConsultationsWhere: unknown;
-        const createAudit = mock(async () => ({}));
+        const audited: Array<{ entity_type: string; entity_id: number | null }> = [];
+        const createAudit = mock(
+            async (args: { data: { entity_type: string; entity_id: number | null } }) => {
+                audited.push(args.data);
+                return {};
+            },
+        );
 
         const prismaMock = {
             audit_logs: { create: createAudit },
@@ -386,7 +392,7 @@ describe("FR-CON-4 — Previous Consultation, Prescription & Allergy History", (
         expect(history.patient.name).toBe("Asha Rao");
         expect(history.patient.allergies).toBe("Severe penicillin allergy, Aspirin");
         expect(history.patient.chronic_conditions).toBe("Hypertension");
-        expect(createAudit.mock.calls.map(([entry]) => entry.data)).toEqual([
+        expect(audited).toEqual([
             expect.objectContaining({ entity_type: "patients", entity_id: 42 }),
             expect.objectContaining({ entity_type: "consultations", entity_id: 85 }),
             expect.objectContaining({ entity_type: "prescriptions", entity_id: 40 }),
@@ -655,7 +661,13 @@ describe("FR-CON-6 — Immutable Completed Consultations & Append-Only Amendment
 
 describe("Consultation Detail endpoint service", () => {
     test("Doctor can fetch consultation detail with prescription and amendments", async () => {
-        const createAudit = mock(async () => ({}));
+        const audited: Array<{ entity_type: string; entity_id: number | null }> = [];
+        const createAudit = mock(
+            async (args: { data: { entity_type: string; entity_id: number | null } }) => {
+                audited.push(args.data);
+                return {};
+            },
+        );
         const prismaMock = {
             audit_logs: { create: createAudit },
             doctors: {
@@ -719,7 +731,7 @@ describe("Consultation Detail endpoint service", () => {
         expect(detail.prescription?.items[0]?.drug_name).toBe("Ibuprofen");
         expect(detail.amendments).toHaveLength(1);
         expect(detail.amendments[0]?.text).toBe("Advised patient to keep a headache diary.");
-        expect(createAudit.mock.calls.map(([entry]) => entry.data)).toEqual([
+        expect(audited).toEqual([
             expect.objectContaining({ entity_type: "consultations", entity_id: 100 }),
             expect.objectContaining({ entity_type: "prescriptions", entity_id: 5 }),
         ]);
