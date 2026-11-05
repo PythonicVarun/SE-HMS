@@ -1,9 +1,10 @@
-import type { PatientProfileResponse } from "@hms/shared";
+import type { PatientProfileResponse, RoleDashboardResponse } from "@hms/shared";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
+import { fetchRoleDashboard } from "../lib/dashboard";
 import { formatDate, formatDateTime, formatMinorCurrencyString, initials } from "../lib/format";
 import { fetchCurrentPatientProfile } from "../lib/patients";
 import type { Route } from "./+types/dashboard";
@@ -536,6 +537,34 @@ function PatientSectionContent({
 }
 
 function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
+    const [dashboard, setDashboard] = useState<RoleDashboardResponse | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!["DOCTOR", "RECEPTIONIST", "ADMIN", "SUPER_ADMIN"].includes(role)) {
+            setLoading(false);
+            return;
+        }
+        let active = true;
+        void fetchRoleDashboard()
+            .then((result) => {
+                if (active) setDashboard(result);
+            })
+            .catch((caught: unknown) => {
+                if (active)
+                    setError(
+                        caught instanceof Error ? caught.message : "Unable to load dashboard.",
+                    );
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [role]);
+
     const title =
         role === "ADMIN" || role === "SUPER_ADMIN"
             ? "Admin Dashboard"
@@ -575,9 +604,163 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                       ["Audit log", "/admin/audit-logs", "Review recorded system activity."],
                   ];
 
+    const metrics =
+        dashboard === null ? null : dashboard.role === "DOCTOR" ? (
+            <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <DashboardMetric
+                        label="Today’s appointments"
+                        value={String(dashboard.today_appointments.length)}
+                    />
+                    <DashboardMetric
+                        label="Checked in"
+                        value={String(dashboard.checked_in.length)}
+                    />
+                    <DashboardMetric
+                        label="Follow-ups due"
+                        value={String(dashboard.follow_ups_due.length)}
+                    />
+                    <DashboardMetric
+                        label="New verified lab results"
+                        value={String(dashboard.new_verified_lab_results)}
+                    />
+                </div>
+                <DashboardSection title="Today’s schedule">
+                    {dashboard.today_appointments.length === 0 ? (
+                        <EmptyState>No appointments scheduled today.</EmptyState>
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {dashboard.today_appointments.map((appointment) => (
+                                <li
+                                    key={appointment.id}
+                                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                                >
+                                    <span className="font-medium">{appointment.patient_name}</span>
+                                    <span className="text-fg-muted">
+                                        {formatDateTime(appointment.starts_at)} ·{" "}
+                                        {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </DashboardSection>
+            </>
+        ) : dashboard.role === "RECEPTIONIST" ? (
+            <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <DashboardMetric
+                        label="Today’s appointments"
+                        value={String(dashboard.today_appointments.length)}
+                    />
+                    <DashboardMetric
+                        label="Waiting for check-in"
+                        value={String(dashboard.check_in_queue.length)}
+                    />
+                    <DashboardMetric
+                        label="Beds available"
+                        value={`${dashboard.available_beds} / ${dashboard.total_beds}`}
+                    />
+                </div>
+                <DashboardSection title="Today across all doctors">
+                    {dashboard.today_appointments.length === 0 ? (
+                        <EmptyState>No appointments scheduled today.</EmptyState>
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {dashboard.today_appointments.map((appointment) => (
+                                <li
+                                    key={appointment.id}
+                                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                                >
+                                    <span className="font-medium">
+                                        {appointment.patient_name} · Dr. {appointment.doctor_name}
+                                    </span>
+                                    <span className="text-fg-muted">
+                                        {formatDateTime(appointment.starts_at)} ·{" "}
+                                        {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </DashboardSection>
+                <DashboardSection title="Unpaid invoices">
+                    {dashboard.unpaid_invoices.length === 0 ? (
+                        <EmptyState>No unpaid invoices.</EmptyState>
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {dashboard.unpaid_invoices.map((invoice) => (
+                                <li
+                                    key={invoice.id}
+                                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                                >
+                                    <span>
+                                        {invoice.patient_name} · {invoice.number}
+                                    </span>
+                                    <span className="font-medium tabular-nums">
+                                        {formatMinorCurrencyString(invoice.outstanding_minor)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </DashboardSection>
+            </>
+        ) : (
+            <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <DashboardMetric
+                        label="Occupancy"
+                        value={`${dashboard.occupied_beds} / ${dashboard.total_beds}`}
+                    />
+                    <DashboardMetric
+                        label="Revenue this month"
+                        value={formatMinorCurrencyString(dashboard.revenue_minor)}
+                    />
+                    <DashboardMetric label="Active users" value={String(dashboard.active_users)} />
+                    <DashboardMetric
+                        label="Appointments this week"
+                        value={String(
+                            dashboard.appointment_volume.reduce((sum, day) => sum + day.count, 0),
+                        )}
+                    />
+                </div>
+                <DashboardSection title="Appointment volume · 7 days">
+                    <ul className="space-y-3">
+                        {dashboard.appointment_volume.map((day) => (
+                            <li
+                                key={day.date}
+                                className="grid grid-cols-[5rem_1fr_2rem] items-center gap-3 text-sm"
+                            >
+                                <span className="text-fg-muted">{formatDate(day.date)}</span>
+                                <span className="h-2 overflow-hidden rounded-full bg-surface-sunken">
+                                    <span
+                                        className="block h-full rounded-full bg-primary"
+                                        style={{
+                                            width: `${(Math.min(day.count, Math.max(...dashboard.appointment_volume.map((item) => item.count), 1)) / Math.max(...dashboard.appointment_volume.map((item) => item.count), 1)) * 100}%`,
+                                        }}
+                                    />
+                                </span>
+                                <span className="text-right tabular-nums">{day.count}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </DashboardSection>
+            </>
+        );
+
     return (
         <section>
             <h2 className="sr-only">{title} actions</h2>
+            {error !== null && (
+                <p
+                    className="mb-4 rounded-lg bg-danger-soft p-3 text-sm text-danger-soft-fg"
+                    role="alert"
+                >
+                    {error}
+                </p>
+            )}
+            {loading ? <LoadingState /> : metrics}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {links.map(([label, href, description]) => (
                     <Link
@@ -593,6 +776,15 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                     </Link>
                 ))}
             </div>
+        </section>
+    );
+}
+
+function DashboardMetric({ label, value }: { label: string; value: string }): JSX.Element {
+    return (
+        <section className="rounded-xl border border-line bg-surface p-5 shadow-xs">
+            <h2 className="text-sm font-medium text-fg-muted">{label}</h2>
+            <p className="mt-2 text-2xl font-semibold tabular-nums text-fg">{value}</p>
         </section>
     );
 }

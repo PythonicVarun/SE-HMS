@@ -467,6 +467,57 @@ export const patientProfileResponseSchema = z.object({
 
 export type PatientProfileResponse = z.infer<typeof patientProfileResponseSchema>;
 
+const dashboardAppointmentSchema = z.object({
+    id: z.number().int().positive(),
+    starts_at: z.string(),
+    status: z.string(),
+    patient_name: z.string(),
+    doctor_name: z.string().optional(),
+});
+
+export const roleDashboardResponseSchema = z.discriminatedUnion("role", [
+    z.object({
+        role: z.literal("DOCTOR"),
+        today_appointments: z.array(dashboardAppointmentSchema),
+        checked_in: z.array(dashboardAppointmentSchema),
+        follow_ups_due: z.array(
+            z.object({
+                consultation_id: z.number().int().positive(),
+                patient_name: z.string(),
+            }),
+        ),
+        new_verified_lab_results: z.number().int().nonnegative(),
+    }),
+    z.object({
+        role: z.literal("RECEPTIONIST"),
+        today_appointments: z.array(dashboardAppointmentSchema),
+        check_in_queue: z.array(dashboardAppointmentSchema),
+        available_beds: z.number().int().nonnegative(),
+        total_beds: z.number().int().nonnegative(),
+        unpaid_invoices: z.array(
+            z.object({
+                id: z.number().int().positive(),
+                number: z.string(),
+                patient_name: z.string(),
+                total_minor: z.string(),
+                outstanding_minor: z.string(),
+            }),
+        ),
+    }),
+    z.object({
+        role: z.enum(["ADMIN", "SUPER_ADMIN"]),
+        appointment_volume: z.array(
+            z.object({ date: z.string(), count: z.number().int().nonnegative() }),
+        ),
+        occupied_beds: z.number().int().nonnegative(),
+        total_beds: z.number().int().nonnegative(),
+        revenue_minor: z.string(),
+        active_users: z.number().int().nonnegative(),
+    }),
+]);
+
+export type RoleDashboardResponse = z.infer<typeof roleDashboardResponseSchema>;
+
 // Every failure the API returns looks like this, so the client parses one shape
 // whatever went wrong. code is for branching, message is for reading.
 export const apiErrorResponseSchema = z.object({
