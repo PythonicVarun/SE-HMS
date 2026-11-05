@@ -2,6 +2,7 @@ import type {
     ConsultationDetailResponse,
     ConsultationRequest,
     ConsultationWorklistResponse,
+    LabTestResponse,
     PatientClinicalHistoryResponse,
     PrescriptionItemInput,
 } from "@hms/shared";
@@ -22,7 +23,6 @@ import {
 } from "../lib/consultations";
 import { formatDate, formatDateTime } from "../lib/format";
 import { createConsultationLabOrder, fetchLabTests } from "../lib/lab-tests";
-import type { LabTestResponse } from "@hms/shared";
 import type { Route } from "./+types/consultations";
 
 export function meta(_args: Route.MetaArgs) {
@@ -165,12 +165,21 @@ function LabOrderForm({ consultationId }: { consultationId: number }): JSX.Eleme
     useEffect(() => {
         let active = true;
         void fetchLabTests()
-            .then((result) => { if (active) setTests(result); })
-            .catch((caught: unknown) => {
-                if (active) setError(caught instanceof Error ? caught.message : "Unable to load lab tests.");
+            .then((result) => {
+                if (active) setTests(result);
             })
-            .finally(() => { if (active) setLoading(false); });
-        return () => { active = false; };
+            .catch((caught: unknown) => {
+                if (active)
+                    setError(
+                        caught instanceof Error ? caught.message : "Unable to load lab tests.",
+                    );
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
     }, []);
 
     const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
@@ -190,25 +199,77 @@ function LabOrderForm({ consultationId }: { consultationId: number }): JSX.Eleme
     };
 
     return (
-        <form onSubmit={(event) => void submit(event)} className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-xs print:hidden">
+        <form
+            onSubmit={(event) => void submit(event)}
+            className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-xs print:hidden"
+        >
             <div>
                 <h2 className="font-semibold">Order lab tests</h2>
-                <p className="mt-1 text-sm text-fg-muted">Catalogue prices are added to the patient encounter.</p>
+                <p className="mt-1 text-sm text-fg-muted">
+                    Catalogue prices are added to the patient encounter.
+                </p>
             </div>
-            {error !== null && <p className="text-sm text-danger-soft-fg" role="alert">{error}</p>}
-            {notice !== null && <p className="text-sm text-success-soft-fg" role="status">{notice}</p>}
-            {loading ? <p className="text-sm text-fg-muted" role="status">Loading tests…</p> : tests.length === 0 ? <p className="text-sm text-fg-muted">No active tests are available.</p> : (
+            {error !== null && (
+                <p className="text-sm text-danger-soft-fg" role="alert">
+                    {error}
+                </p>
+            )}
+            {notice !== null && (
+                <p className="text-sm text-success-soft-fg" role="status">
+                    {notice}
+                </p>
+            )}
+            {loading ? (
+                <p className="text-sm text-fg-muted" role="status">
+                    Loading tests…
+                </p>
+            ) : tests.length === 0 ? (
+                <p className="text-sm text-fg-muted">No active tests are available.</p>
+            ) : (
                 <fieldset className="space-y-2">
                     <legend className="sr-only">Select lab tests</legend>
                     {tests.map((test) => (
-                        <label key={test.id} className="flex items-start gap-3 rounded-lg border border-line p-3 text-sm">
-                            <input type="checkbox" checked={selected.includes(test.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, test.id] : selected.filter((id) => id !== test.id))} className="mt-1 accent-primary" />
-                            <span className="min-w-0 flex-1"><span className="font-medium">{test.name} <span className="font-mono text-xs text-fg-subtle">{test.code}</span></span><span className="block text-fg-muted">{test.sample_type}{test.reference_range ? ` · Reference: ${test.reference_range}` : ""}</span></span>
+                        <label
+                            key={test.id}
+                            className="flex items-start gap-3 rounded-lg border border-line p-3 text-sm"
+                        >
+                            <input
+                                type="checkbox"
+                                checked={selected.includes(test.id)}
+                                onChange={(event) =>
+                                    setSelected(
+                                        event.target.checked
+                                            ? [...selected, test.id]
+                                            : selected.filter((id) => id !== test.id),
+                                    )
+                                }
+                                className="mt-1 accent-primary"
+                            />
+                            <span className="min-w-0 flex-1">
+                                <span className="font-medium">
+                                    {test.name}{" "}
+                                    <span className="font-mono text-xs text-fg-subtle">
+                                        {test.code}
+                                    </span>
+                                </span>
+                                <span className="block text-fg-muted">
+                                    {test.sample_type}
+                                    {test.reference_range
+                                        ? ` · Reference: ${test.reference_range}`
+                                        : ""}
+                                </span>
+                            </span>
                         </label>
                     ))}
                 </fieldset>
             )}
-            <button type="submit" disabled={busy || loading || selected.length === 0} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-60">{busy ? "Ordering…" : "Create lab order"}</button>
+            <button
+                type="submit"
+                disabled={busy || loading || selected.length === 0}
+                className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
+            >
+                {busy ? "Ordering…" : "Create lab order"}
+            </button>
         </form>
     );
 }
