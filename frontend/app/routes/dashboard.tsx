@@ -111,16 +111,14 @@ function PatientDashboard({ profile }: { profile: PatientProfileResponse | null 
                                     {formatDateTime(consultation.prescription?.issued_at ?? "")}
                                 </p>
                                 <ul className="mt-2 space-y-2">
-                                    {consultation.prescription?.items.map((item, index) => (
-                                        <li
-                                            key={`${consultation.prescription_id}-${index}`}
-                                            className="text-sm text-fg"
-                                        >
+                                    {consultation.prescription?.items.map((item) => (
+                                        <li key={item.id} className="text-sm text-fg">
                                             <span className="font-medium">
                                                 {item.drug_name} {item.strength}
                                             </span>
                                             <span className="block text-fg-muted">
-                                                {item.dose}, {item.frequency}, {item.duration_days} days
+                                                {item.dose}, {item.frequency}, {item.duration_days}{" "}
+                                                days
                                                 {item.instructions ? ` · ${item.instructions}` : ""}
                                             </span>
                                         </li>
@@ -297,14 +295,19 @@ function PatientPrescriptions({ profile }: { profile: PatientProfileResponse }):
             ) : (
                 <div className="space-y-4">
                     {prescriptions.map((consultation) => (
-                        <article key={consultation.prescription_id} className="border-t border-line pt-4 first:border-0 first:pt-0">
+                        <article
+                            key={consultation.prescription_id}
+                            className="border-t border-line pt-4 first:border-0 first:pt-0"
+                        >
                             <p className="text-xs text-fg-subtle">
                                 {formatDateTime(consultation.prescription?.issued_at ?? "")}
                             </p>
                             <ul className="mt-2 space-y-2">
-                                {consultation.prescription?.items.map((item, index) => (
-                                    <li key={`${consultation.prescription_id}-${index}`} className="text-sm text-fg">
-                                        <span className="font-medium">{item.drug_name} {item.strength}</span>
+                                {consultation.prescription?.items.map((item) => (
+                                    <li key={item.id} className="text-sm text-fg">
+                                        <span className="font-medium">
+                                            {item.drug_name} {item.strength}
+                                        </span>
                                         <span className="block text-fg-muted">
                                             {item.dose}, {item.frequency}, {item.duration_days} days
                                             {item.instructions ? ` · ${item.instructions}` : ""}
@@ -401,74 +404,110 @@ function PatientBills({ profile }: { profile: PatientProfileResponse }): JSX.Ele
                     <div className="invoice-print-sheet">
                         <div className="mb-6 border-b border-line pb-4 text-center">
                             <h2 className="text-xl font-semibold text-fg">HMS General Hospital</h2>
-                            <p className="mt-1 text-sm text-fg-muted">Patient invoices · {profile.patient.name}</p>
+                            <p className="mt-1 text-sm text-fg-muted">
+                                Patient invoices · {profile.patient.name}
+                            </p>
                         </div>
                         <div className="space-y-5">
                             {profile.invoices.map((invoice) => (
-                                <article key={invoice.id} className="break-inside-avoid rounded-lg border border-line p-4">
+                                <article
+                                    key={invoice.id}
+                                    className="break-inside-avoid rounded-lg border border-line p-4"
+                                >
                                     <div className="flex flex-wrap justify-between gap-2 text-sm">
                                         <p className="font-semibold">Invoice {invoice.number}</p>
-                                        <p>{invoice.issued_at ? formatDate(invoice.issued_at) : "Not issued"}</p>
+                                        <p>
+                                            {invoice.issued_at
+                                                ? formatDate(invoice.issued_at)
+                                                : "Not issued"}
+                                        </p>
                                     </div>
                                     <table className="mt-3 w-full text-left text-sm">
-                                        <thead><tr className="border-b border-line text-xs text-fg-muted"><th className="py-2">Description</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Unit price</th><th className="py-2 text-right">Amount</th></tr></thead>
-                                        <tbody>{invoice.items?.map((item, index) => <tr key={`${invoice.id}-${index}`} className="border-b border-line"><td className="py-2">{item.description}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatMinorCurrencyString(item.unit_price_minor)}</td><td className="py-2 text-right">{formatMinorCurrencyString(item.amount_minor)}</td></tr>)}</tbody>
+                                        <thead>
+                                            <tr className="border-b border-line text-xs text-fg-muted">
+                                                <th className="py-2">Description</th>
+                                                <th className="py-2 text-right">Qty</th>
+                                                <th className="py-2 text-right">Unit price</th>
+                                                <th className="py-2 text-right">Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {invoice.items?.map((item) => (
+                                                <tr key={item.id} className="border-b border-line">
+                                                    <td className="py-2">{item.description}</td>
+                                                    <td className="py-2 text-right">
+                                                        {item.quantity}
+                                                    </td>
+                                                    <td className="py-2 text-right">
+                                                        {formatMinorCurrencyString(
+                                                            item.unit_price_minor,
+                                                        )}
+                                                    </td>
+                                                    <td className="py-2 text-right">
+                                                        {formatMinorCurrencyString(
+                                                            item.amount_minor,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
                                     </table>
-                                    <p className="mt-3 text-right text-sm font-semibold">Total: {formatMinorCurrencyString(invoice.total_minor)}</p>
-                                    <p className="mt-1 text-right text-sm">Paid: {formatMinorCurrencyString(invoice.payments.reduce((sum, payment) => sum + BigInt(payment.amount_minor), 0n).toString())}</p>
-                                    <p className="mt-1 text-right text-sm">Status: {invoice.status.toLowerCase().replaceAll("_", " ")}</p>
+                                    <p className="mt-3 text-right text-sm font-semibold">
+                                        Total: {formatMinorCurrencyString(invoice.total_minor)}
+                                    </p>
+                                    <p className="mt-1 text-right text-sm">
+                                        Paid:{" "}
+                                        {formatMinorCurrencyString(
+                                            invoice.payments
+                                                .reduce(
+                                                    (sum, payment) =>
+                                                        sum + BigInt(payment.amount_minor),
+                                                    0n,
+                                                )
+                                                .toString(),
+                                        )}
+                                    </p>
+                                    <p className="mt-1 text-right text-sm">
+                                        Status: {invoice.status.toLowerCase().replaceAll("_", " ")}
+                                    </p>
                                 </article>
                             ))}
                         </div>
                         <div className="overflow-x-auto rounded-lg border border-line print:hidden">
                             <table className="w-full text-left text-sm">
-                        <thead className="bg-surface-sunken text-xs uppercase tracking-wide text-fg-subtle">
-                            <tr>
-                                <th className="px-4 py-3">Invoice</th>
-                                <th className="px-4 py-3">Issued</th>
-                                <th className="px-4 py-3">Status</th>
-                                <th className="px-4 py-3 text-right">Total</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {profile.invoices.map((invoice) => (
-                                <tr key={invoice.id} className="border-t border-line">
-                                    <td className="px-4 py-3 font-mono text-xs">
-                                        {invoice.number}
-                                    </td>
-                                    <td className="px-4 py-3">
-                                        {invoice.issued_at
-                                            ? formatDate(invoice.issued_at)
-                                            : "Not issued"}
-                                    </td>
-                                    <td className="px-4 py-3 capitalize">
-                                        {invoice.status.toLowerCase().replaceAll("_", " ")}
-                                    </td>
-                                    <td className="px-4 py-3 text-right tabular-nums">
-                                        {formatMinorCurrencyString(invoice.total_minor)}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
+                                <thead className="bg-surface-sunken text-xs uppercase tracking-wide text-fg-subtle">
+                                    <tr>
+                                        <th className="px-4 py-3">Invoice</th>
+                                        <th className="px-4 py-3">Issued</th>
+                                        <th className="px-4 py-3">Status</th>
+                                        <th className="px-4 py-3 text-right">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {profile.invoices.map((invoice) => (
+                                        <tr key={invoice.id} className="border-t border-line">
+                                            <td className="px-4 py-3 font-mono text-xs">
+                                                {invoice.number}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                {invoice.issued_at
+                                                    ? formatDate(invoice.issued_at)
+                                                    : "Not issued"}
+                                            </td>
+                                            <td className="px-4 py-3 capitalize">
+                                                {invoice.status.toLowerCase().replaceAll("_", " ")}
+                                            </td>
+                                            <td className="px-4 py-3 text-right tabular-nums">
+                                                {formatMinorCurrencyString(invoice.total_minor)}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
                             </table>
                         </div>
                     </div>
                 </>
             )}
-        </DashboardSection>
-    );
-}
-
-function UnavailablePatientSection({
-    title,
-    message,
-}: {
-    title: string;
-    message: string;
-}): JSX.Element {
-    return (
-        <DashboardSection title={title}>
-            <EmptyState>{message}</EmptyState>
         </DashboardSection>
     );
 }
@@ -512,11 +551,25 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                     ["Notifications", "/notifications", "Check appointment and system updates."],
                 ]
               : role === "LAB_TECHNICIAN"
-                ? [["Lab orders", "/admin/lab-orders", "Collect samples and enter or verify results."]]
+                ? [
+                      [
+                          "Lab orders",
+                          "/admin/lab-orders",
+                          "Collect samples and enter or verify results.",
+                      ],
+                  ]
                 : [
                       ["Staff and users", "/admin/users", "Manage staff accounts and roles."],
-                      ["Doctor directory", "/admin/doctors", "Maintain doctor profiles and schedules."],
-                      ["Lab test catalogue", "/admin/lab-tests", "Manage tests and catalogue prices."],
+                      [
+                          "Doctor directory",
+                          "/admin/doctors",
+                          "Maintain doctor profiles and schedules.",
+                      ],
+                      [
+                          "Lab test catalogue",
+                          "/admin/lab-tests",
+                          "Manage tests and catalogue prices.",
+                      ],
                       ["Lab orders", "/admin/lab-orders", "Review and release test results."],
                       ["Ward occupancy", "/wards", "Manage wards, beds and admissions."],
                       ["Audit log", "/admin/audit-logs", "Review recorded system activity."],

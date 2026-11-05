@@ -1,13 +1,18 @@
+import type { Slot } from "@hms/shared";
 import { type JSX, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { fetchAvailableAppointmentSlots } from "../lib/appointments";
 import { type DirectoryDoctor, DoctorDirectoryApiError, fetchDoctor } from "../lib/doctors";
-import { dayOfWeekLabel, formatDate, formatDateTime, formatMinorCurrencyString, initials } from "../lib/format";
+import {
+    dayOfWeekLabel,
+    formatDate,
+    formatDateTime,
+    formatMinorCurrencyString,
+    initials,
+} from "../lib/format";
 import { upcomingSlots } from "../lib/scheduling";
-import type { Slot } from "@hms/shared";
 import type { Route } from "./+types/doctors.$doctorId";
 
 export function meta({ params }: Route.MetaArgs) {

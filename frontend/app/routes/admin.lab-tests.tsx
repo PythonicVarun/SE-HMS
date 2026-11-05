@@ -4,8 +4,8 @@ import { useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { getSession } from "../lib/auth";
-import { createLabTest, deactivateLabTest, fetchLabTests, updateLabTest } from "../lib/lab-tests";
 import { formatMinorCurrencyString } from "../lib/format";
+import { createLabTest, deactivateLabTest, fetchLabTests, updateLabTest } from "../lib/lab-tests";
 
 type FormValues = Omit<CreateLabTestRequest, "price_minor"> & { price_minor: string };
 
@@ -45,7 +45,9 @@ export default function AdminLabTests(): JSX.Element {
         try {
             setTests(await fetchLabTests());
         } catch (caught: unknown) {
-            setError(caught instanceof Error ? caught.message : "Unable to load the lab catalogue.");
+            setError(
+                caught instanceof Error ? caught.message : "Unable to load the lab catalogue.",
+            );
         } finally {
             setLoading(false);
         }
@@ -121,22 +123,168 @@ export default function AdminLabTests(): JSX.Element {
                 <p className="mt-2 text-sm text-fg-muted">
                     Maintain the active tests doctors can order. Prices are entered in paise.
                 </p>
-                {error !== null && <p className="mt-5 rounded-lg bg-danger-soft p-3 text-sm text-danger-soft-fg" role="alert">{error}</p>}
-                {notice !== null && <p className="mt-5 rounded-lg bg-success-soft p-3 text-sm text-success-soft-fg" role="status">{notice}</p>}
-                <form onSubmit={(event) => void submit(event)} className="mt-6 grid gap-4 rounded-xl border border-line bg-surface p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-3">
-                    <label className="space-y-1 text-sm">Code<input required maxLength={50} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3" /></label>
-                    <label className="space-y-1 text-sm">Test name<input required maxLength={200} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3" /></label>
-                    <label className="space-y-1 text-sm">Sample type<input required maxLength={100} value={form.sample_type} onChange={(event) => setForm({ ...form, sample_type: event.target.value })} className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3" /></label>
-                    <label className="space-y-1 text-sm">Price (paise)<input required type="number" min="0" step="1" value={form.price_minor} onChange={(event) => setForm({ ...form, price_minor: event.target.value })} className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3" /></label>
-                    <label className="space-y-1 text-sm sm:col-span-2">Reference range (optional)<input maxLength={200} value={form.reference_range ?? ""} onChange={(event) => setForm({ ...form, reference_range: event.target.value })} className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3" /></label>
+                {error !== null && (
+                    <p
+                        className="mt-5 rounded-lg bg-danger-soft p-3 text-sm text-danger-soft-fg"
+                        role="alert"
+                    >
+                        {error}
+                    </p>
+                )}
+                {notice !== null && (
+                    <p
+                        className="mt-5 rounded-lg bg-success-soft p-3 text-sm text-success-soft-fg"
+                        role="status"
+                    >
+                        {notice}
+                    </p>
+                )}
+                <form
+                    onSubmit={(event) => void submit(event)}
+                    className="mt-6 grid gap-4 rounded-xl border border-line bg-surface p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-3"
+                >
+                    <label className="space-y-1 text-sm">
+                        Code
+                        <input
+                            required
+                            maxLength={50}
+                            value={form.code}
+                            onChange={(event) => setForm({ ...form, code: event.target.value })}
+                            className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3"
+                        />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                        Test name
+                        <input
+                            required
+                            maxLength={200}
+                            value={form.name}
+                            onChange={(event) => setForm({ ...form, name: event.target.value })}
+                            className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3"
+                        />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                        Sample type
+                        <input
+                            required
+                            maxLength={100}
+                            value={form.sample_type}
+                            onChange={(event) =>
+                                setForm({ ...form, sample_type: event.target.value })
+                            }
+                            className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3"
+                        />
+                    </label>
+                    <label className="space-y-1 text-sm">
+                        Price (paise)
+                        <input
+                            required
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={form.price_minor}
+                            onChange={(event) =>
+                                setForm({ ...form, price_minor: event.target.value })
+                            }
+                            className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3"
+                        />
+                    </label>
+                    <label className="space-y-1 text-sm sm:col-span-2">
+                        Reference range (optional)
+                        <input
+                            maxLength={200}
+                            value={form.reference_range ?? ""}
+                            onChange={(event) =>
+                                setForm({ ...form, reference_range: event.target.value })
+                            }
+                            className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3"
+                        />
+                    </label>
                     <div className="flex flex-wrap items-center gap-2 lg:col-span-3">
-                        <button disabled={busy} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-60">{editingId === null ? "Add lab test" : "Save changes"}</button>
-                        {editingId !== null && <button type="button" onClick={() => { setEditingId(null); setForm(emptyForm()); }} className="rounded-lg border border-line-strong px-4 py-2 text-sm">Cancel edit</button>}
+                        <button
+                            type="submit"
+                            disabled={busy}
+                            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
+                        >
+                            {editingId === null ? "Add lab test" : "Save changes"}
+                        </button>
+                        {editingId !== null && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setEditingId(null);
+                                    setForm(emptyForm());
+                                }}
+                                className="rounded-lg border border-line-strong px-4 py-2 text-sm"
+                            >
+                                Cancel edit
+                            </button>
+                        )}
                     </div>
                 </form>
-                <section className="mt-6 overflow-hidden rounded-xl border border-line bg-surface shadow-xs" aria-label="Active lab tests">
-                    {loading ? <p className="p-5 text-sm text-fg-muted" role="status">Loading catalogue…</p> : tests.length === 0 ? <p className="p-5 text-sm text-fg-muted">No active lab tests.</p> : (
-                        <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-surface-sunken text-xs uppercase text-fg-subtle"><tr><th className="px-4 py-3">Code / test</th><th className="px-4 py-3">Sample</th><th className="px-4 py-3">Reference range</th><th className="px-4 py-3 text-right">Price</th><th className="px-4 py-3">Actions</th></tr></thead><tbody>{tests.map((test) => <tr key={test.id} className="border-t border-line"><td className="px-4 py-3"><span className="font-mono text-xs">{test.code}</span><span className="block font-medium">{test.name}</span></td><td className="px-4 py-3">{test.sample_type}</td><td className="px-4 py-3">{test.reference_range ?? "—"}</td><td className="px-4 py-3 text-right tabular-nums">{formatMinorCurrencyString(test.price_minor)}</td><td className="space-x-3 px-4 py-3"><button type="button" disabled={busy} onClick={() => edit(test)} className="font-medium text-primary hover:underline">Edit</button><button type="button" disabled={busy} onClick={() => void retire(test)} className="font-medium text-danger-soft-fg hover:underline">Retire</button></td></tr>)}</tbody></table></div>
+                <section
+                    className="mt-6 overflow-hidden rounded-xl border border-line bg-surface shadow-xs"
+                    aria-label="Active lab tests"
+                >
+                    {loading ? (
+                        <p className="p-5 text-sm text-fg-muted" role="status">
+                            Loading catalogue…
+                        </p>
+                    ) : tests.length === 0 ? (
+                        <p className="p-5 text-sm text-fg-muted">No active lab tests.</p>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full min-w-[720px] text-left text-sm">
+                                <thead className="bg-surface-sunken text-xs uppercase text-fg-subtle">
+                                    <tr>
+                                        <th className="px-4 py-3">Code / test</th>
+                                        <th className="px-4 py-3">Sample</th>
+                                        <th className="px-4 py-3">Reference range</th>
+                                        <th className="px-4 py-3 text-right">Price</th>
+                                        <th className="px-4 py-3">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {tests.map((test) => (
+                                        <tr key={test.id} className="border-t border-line">
+                                            <td className="px-4 py-3">
+                                                <span className="font-mono text-xs">
+                                                    {test.code}
+                                                </span>
+                                                <span className="block font-medium">
+                                                    {test.name}
+                                                </span>
+                                            </td>
+                                            <td className="px-4 py-3">{test.sample_type}</td>
+                                            <td className="px-4 py-3">
+                                                {test.reference_range ?? "—"}
+                                            </td>
+                                            <td className="px-4 py-3 text-right tabular-nums">
+                                                {formatMinorCurrencyString(test.price_minor)}
+                                            </td>
+                                            <td className="space-x-3 px-4 py-3">
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => edit(test)}
+                                                    className="font-medium text-primary hover:underline"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => void retire(test)}
+                                                    className="font-medium text-danger-soft-fg hover:underline"
+                                                >
+                                                    Retire
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     )}
                 </section>
             </main>

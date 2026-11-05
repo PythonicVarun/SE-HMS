@@ -17,26 +17,27 @@ export const getPublicOverview = async (
     const start = new Date(`${date}T00:00:00${HOSPITAL_UTC_OFFSET}`);
     const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 
-    const [departments, activeDoctors, registeredPatients, appointmentsToday, availableBeds] = await Promise.all([
-        prisma.departments.findMany({
-            orderBy: { name: "asc" },
-            select: {
-                id: true,
-                name: true,
-                description: true,
-                specialisations: { select: { name: true }, orderBy: { name: "asc" } },
-            },
-        }),
-        prisma.doctors.count({ where: { status: "ACTIVE" } }),
-        prisma.patients.count({ where: { deleted_at: null } }),
-        prisma.appointments.count({
-            where: {
-                starts_at: { gte: start, lt: end },
-                status: { not: "CANCELLED" },
-            },
-        }),
-        prisma.beds.count({ where: { status: "AVAILABLE" } }),
-    ]);
+    const [departments, activeDoctors, registeredPatients, appointmentsToday, availableBeds] =
+        await Promise.all([
+            prisma.departments.findMany({
+                orderBy: { name: "asc" },
+                select: {
+                    id: true,
+                    name: true,
+                    description: true,
+                    specialisations: { select: { name: true }, orderBy: { name: "asc" } },
+                },
+            }),
+            prisma.doctors.count({ where: { status: "ACTIVE" } }),
+            prisma.patients.count({ where: { deleted_at: null } }),
+            prisma.appointments.count({
+                where: {
+                    starts_at: { gte: start, lt: end },
+                    status: { not: "CANCELLED" },
+                },
+            }),
+            prisma.beds.count({ where: { status: "AVAILABLE" } }),
+        ]);
 
     return publicOverviewResponseSchema.parse({
         departments: departments.map((department) => ({

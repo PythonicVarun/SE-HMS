@@ -1,16 +1,16 @@
 import {
     apiErrorResponseSchema,
-    createLabTestRequestSchema,
-    labTestListResponseSchema,
-    labTestResponseSchema,
+    type CreateLabOrderRequest,
+    type CreateLabTestRequest,
     createLabOrderRequestSchema,
+    createLabTestRequestSchema,
+    type EnterLabResultsRequest,
     enterLabResultsRequestSchema,
+    type LabTestResponse,
     labOrderQueueResponseSchema,
     labOrderResponseSchema,
-    type CreateLabTestRequest,
-    type CreateLabOrderRequest,
-    type EnterLabResultsRequest,
-    type LabTestResponse,
+    labTestListResponseSchema,
+    labTestResponseSchema,
     type UpdateLabTestRequest,
     updateLabTestRequestSchema,
 } from "@hms/shared";
@@ -36,12 +36,16 @@ const request = async <T>(
 };
 
 const send = <T>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) =>
-    request<T>(path, method === "DELETE" ? { parse: () => undefined as T } : labTestResponseSchema, {
-        method,
-        ...(body === undefined
-            ? {}
-            : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-    });
+    request<T>(
+        path,
+        method === "DELETE" ? { parse: () => undefined as T } : labTestResponseSchema,
+        {
+            method,
+            ...(body === undefined
+                ? {}
+                : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+        },
+    );
 
 export const fetchLabTests = async (): Promise<LabTestResponse[]> =>
     (await request("/api/lab-tests", labTestListResponseSchema)).tests;
@@ -49,19 +53,13 @@ export const fetchLabTests = async (): Promise<LabTestResponse[]> =>
 export const createLabTest = (input: CreateLabTestRequest): Promise<LabTestResponse> =>
     send("/api/lab-tests", "POST", createLabTestRequestSchema.parse(input));
 
-export const updateLabTest = (
-    id: number,
-    input: UpdateLabTestRequest,
-): Promise<LabTestResponse> =>
+export const updateLabTest = (id: number, input: UpdateLabTestRequest): Promise<LabTestResponse> =>
     send(`/api/lab-tests/${id}`, "PATCH", updateLabTestRequestSchema.parse(input));
 
 export const deactivateLabTest = (id: number): Promise<void> =>
     send<void>(`/api/lab-tests/${id}`, "DELETE");
 
-export const createConsultationLabOrder = (
-    consultationId: number,
-    input: CreateLabOrderRequest,
-)=>
+export const createConsultationLabOrder = (consultationId: number, input: CreateLabOrderRequest) =>
     request(`/api/lab-orders/consultations/${consultationId}`, labOrderResponseSchema, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -75,11 +73,15 @@ export const collectLabSample = (id: number) =>
     send<void>(`/api/lab-orders/${id}/collect`, "POST", {});
 
 export const enterLabResults = (id: number, input: EnterLabResultsRequest) =>
-    request<void>(`/api/lab-orders/${id}/results`, { parse: () => undefined }, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(enterLabResultsRequestSchema.parse(input)),
-    });
+    request<void>(
+        `/api/lab-orders/${id}/results`,
+        { parse: () => undefined },
+        {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(enterLabResultsRequestSchema.parse(input)),
+        },
+    );
 
 export const verifyLabResults = (id: number) =>
     send<void>(`/api/lab-orders/${id}/verify`, "POST", {});

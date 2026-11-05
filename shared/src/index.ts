@@ -405,6 +405,7 @@ export const patientProfileResponseSchema = z.object({
                     issued_at: z.string(),
                     items: z.array(
                         z.object({
+                            id: z.number().int().positive(),
                             drug_name: z.string(),
                             strength: z.string(),
                             dose: z.string(),
@@ -442,14 +443,17 @@ export const patientProfileResponseSchema = z.object({
             status: z.string(),
             total_minor: z.string(),
             issued_at: z.string().nullable(),
-            items: z.array(
-                z.object({
-                    description: z.string(),
-                    quantity: z.number().int().positive(),
-                    unit_price_minor: z.string(),
-                    amount_minor: z.string(),
-                }),
-            ).optional(),
+            items: z
+                .array(
+                    z.object({
+                        id: z.number().int().positive(),
+                        description: z.string(),
+                        quantity: z.number().int().positive(),
+                        unit_price_minor: z.string(),
+                        amount_minor: z.string(),
+                    }),
+                )
+                .optional(),
             payments: z.array(
                 z.object({
                     amount_minor: z.string(),

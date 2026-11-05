@@ -1,9 +1,9 @@
 import {
     createLabOrderRequestSchema,
     enterLabResultsRequestSchema,
+    labOrderQueueResponseSchema,
     labOrderResponseSchema,
     verifiedLabOrderResponseSchema,
-    labOrderQueueResponseSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";

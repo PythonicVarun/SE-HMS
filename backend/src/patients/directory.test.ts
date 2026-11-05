@@ -83,6 +83,7 @@ test("returns prescription details and audits the clinical records in a patient 
                         issued_at: new Date("2026-10-01T11:00:00Z"),
                         prescription_items: [
                             {
+                                id: 52,
                                 drug_name: "Synthetic medicine",
                                 strength: "10 mg",
                                 dose: "1 tablet",
@@ -115,6 +116,7 @@ test("returns prescription details and audits the clinical records in a patient 
         issued_at: "2026-10-01T11:00:00.000Z",
         items: [
             {
+                id: 52,
                 drug_name: "Synthetic medicine",
                 strength: "10 mg",
                 dose: "1 tablet",
