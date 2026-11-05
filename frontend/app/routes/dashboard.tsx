@@ -470,22 +470,44 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
             ? "Admin Dashboard"
             : `${roleLabels[role]} Dashboard`;
 
+    const links =
+        role === "DOCTOR"
+            ? [["Consultation worklist", "/consultations", "Continue checked-in patient visits."]]
+            : role === "RECEPTIONIST"
+              ? [
+                    ["Patient directory", "/patients", "Register patients and open their records."],
+                    ["Ward occupancy", "/wards", "Review beds and manage admissions."],
+                    ["Notifications", "/notifications", "Check appointment and system updates."],
+                ]
+              : role === "LAB_TECHNICIAN"
+                ? [["Lab orders", "/admin/lab-orders", "Collect samples and enter or verify results."]]
+                : [
+                      ["Staff and users", "/admin/users", "Manage staff accounts and roles."],
+                      ["Doctor directory", "/admin/doctors", "Maintain doctor profiles and schedules."],
+                      ["Lab test catalogue", "/admin/lab-tests", "Manage tests and catalogue prices."],
+                      ["Lab orders", "/admin/lab-orders", "Review and release test results."],
+                      ["Ward occupancy", "/wards", "Manage wards, beds and admissions."],
+                      ["Audit log", "/admin/audit-logs", "Review recorded system activity."],
+                  ];
+
     return (
-        <section className="rounded-xl border border-line bg-surface p-6 shadow-xs">
-            <h2 className="font-semibold text-fg">{title}</h2>
-            <p className="mt-2 text-sm text-fg-muted">
-                {role === "DOCTOR"
-                    ? "Review checked-in patients and continue their consultations."
-                    : "Role-specific dashboard tools will appear here."}
-            </p>
-            {role === "DOCTOR" && (
-                <Link
-                    to="/consultations"
-                    className="mt-4 inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
-                >
-                    Open consultation worklist
-                </Link>
-            )}
+        <section>
+            <h2 className="sr-only">{title} actions</h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {links.map(([label, href, description]) => (
+                    <Link
+                        key={href}
+                        to={href}
+                        className="rounded-xl border border-line bg-surface p-5 shadow-xs transition-colors hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus"
+                    >
+                        <h3 className="font-semibold text-fg">{label}</h3>
+                        <p className="mt-2 text-sm text-fg-muted">{description}</p>
+                        <span className="mt-4 inline-block text-sm font-medium text-primary">
+                            Open →
+                        </span>
+                    </Link>
+                ))}
+            </div>
         </section>
     );
 }
