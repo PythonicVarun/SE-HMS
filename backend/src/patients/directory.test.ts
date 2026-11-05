@@ -100,9 +100,18 @@ test("returns prescription details and audits the clinical records in a patient 
             findMany: mock(async () => [
                 {
                     id: 41,
-                    status: "VERIFIED",
+                    status: "RESULT_ENTERED",
                     ordered_at: new Date("2026-10-01T10:00:00Z"),
-                    lab_order_items: [],
+                    lab_order_items: [
+                        {
+                            value: "sensitive unverified result",
+                            unit: "mg/dL",
+                            reference_range: "3-7",
+                            abnormal_flag: true,
+                            report_file_url: "https://reports.invalid/result.pdf",
+                            lab_tests: { name: "Synthetic test" },
+                        },
+                    ],
                 },
             ]),
         },
@@ -123,6 +132,21 @@ test("returns prescription details and audits the clinical records in a patient 
                 frequency: "Daily",
                 duration_days: 5,
                 instructions: null,
+            },
+        ],
+    });
+    expect(profile.lab_reports[0]).toEqual({
+        id: 41,
+        status: "RESULT_ENTERED",
+        ordered_at: "2026-10-01T10:00:00.000Z",
+        items: [
+            {
+                test_name: "Synthetic test",
+                value: null,
+                unit: null,
+                reference_range: "3-7",
+                abnormal_flag: false,
+                report_file_url: null,
             },
         ],
     });

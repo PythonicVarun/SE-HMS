@@ -236,7 +236,6 @@ export const getPatientProfile = async (
             ? prisma.lab_orders.findMany({
                   where: {
                       patient_id: patient.id,
-                      status: "VERIFIED",
                       consultations: { appointments: appointmentScope },
                   },
                   orderBy: { ordered_at: "desc" },
@@ -365,11 +364,11 @@ export const getPatientProfile = async (
             ordered_at: order.ordered_at.toISOString(),
             items: order.lab_order_items.map((item) => ({
                 test_name: item.lab_tests.name,
-                value: item.value,
-                unit: item.unit,
+                value: order.status === "VERIFIED" ? item.value : null,
+                unit: order.status === "VERIFIED" ? item.unit : null,
                 reference_range: item.reference_range,
-                abnormal_flag: item.abnormal_flag,
-                report_file_url: item.report_file_url,
+                abnormal_flag: order.status === "VERIFIED" && item.abnormal_flag,
+                report_file_url: order.status === "VERIFIED" ? item.report_file_url : null,
             })),
         })),
         invoices: invoices.map((invoice) => ({
