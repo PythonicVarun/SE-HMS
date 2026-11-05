@@ -38,6 +38,14 @@ test("doctor dashboard scopes today's schedule, check-ins, and follow-ups to the
                 patient_name: "Synthetic Patient",
             },
         ],
+        week_appointments: [
+            {
+                id: 10,
+                starts_at: "2026-11-01T05:00:00.000Z",
+                status: "CHECKED_IN",
+                patient_name: "Synthetic Patient",
+            },
+        ],
         checked_in: [
             {
                 id: 10,
@@ -47,7 +55,7 @@ test("doctor dashboard scopes today's schedule, check-ins, and follow-ups to the
             },
         ],
         follow_ups_due: [{ consultation_id: 12, patient_name: "Synthetic Patient" }],
-        new_verified_lab_results: 2,
+        pending_lab_results: 2,
     });
 });
 
@@ -93,7 +101,7 @@ test("admin dashboard fills missing appointment days and returns aggregate metri
     const prisma = {
         $queryRaw: mock(async () => [{ date: "2026-10-30", count: 3 }]),
         beds: { count: mock(async (query?: { where?: { status: string } }) => (query ? 6 : 10)) },
-        invoices: { aggregate: mock(async () => ({ _sum: { total_minor: 12345n } })) },
+        payments: { aggregate: mock(async () => ({ _sum: { amount_minor: 12345n } })) },
         users: { count: mock(async () => 9) },
     } as unknown as PrismaClient;
 

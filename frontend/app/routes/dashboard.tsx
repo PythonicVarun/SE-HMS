@@ -3,6 +3,7 @@ import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
+import { checkInAppointment } from "../lib/appointments";
 import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
 import { fetchRoleDashboard } from "../lib/dashboard";
 import { formatDate, formatDateTime, formatMinorCurrencyString, initials } from "../lib/format";
@@ -540,6 +541,7 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
     const [dashboard, setDashboard] = useState<RoleDashboardResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [busyId, setBusyId] = useState<number | null>(null);
 
     useEffect(() => {
         if (!["DOCTOR", "RECEPTIONIST", "ADMIN", "SUPER_ADMIN"].includes(role)) {
@@ -564,6 +566,19 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
             active = false;
         };
     }, [role]);
+
+    const checkIn = async (appointmentId: number): Promise<void> => {
+        setBusyId(appointmentId);
+        setError(null);
+        try {
+            await checkInAppointment(appointmentId);
+            setDashboard(await fetchRoleDashboard());
+        } catch (caught: unknown) {
+            setError(caught instanceof Error ? caught.message : "Unable to check in patient.");
+        } finally {
+            setBusyId(null);
+        }
+    };
 
     const title =
         role === "ADMIN" || role === "SUPER_ADMIN"
@@ -626,8 +641,8 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                         value={String(dashboard.follow_ups_due.length)}
                     />
                     <DashboardMetric
-                        label="New verified lab results"
-                        value={String(dashboard.new_verified_lab_results)}
+                        label="Lab results pending review"
+                        value={String(dashboard.pending_lab_results)}
                     />
                 </div>
                 <DashboardSection title="Today’s schedule">
@@ -645,6 +660,44 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                                         {formatDateTime(appointment.starts_at)} ·{" "}
                                         {appointment.status.toLowerCase().replaceAll("_", " ")}
                                     </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </DashboardSection>
+                <DashboardSection title="This week">
+                    {dashboard.week_appointments.length === 0 ? (
+                        <EmptyState>No appointments scheduled this week.</EmptyState>
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {dashboard.week_appointments.map((appointment) => (
+                                <li
+                                    key={appointment.id}
+                                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                                >
+                                    <span className="font-medium">{appointment.patient_name}</span>
+                                    <span className="text-fg-muted">
+                                        {formatDateTime(appointment.starts_at)} ·{" "}
+                                        {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </DashboardSection>
+                <DashboardSection title="Follow-ups due today">
+                    {dashboard.follow_ups_due.length === 0 ? (
+                        <EmptyState>No follow-ups due today.</EmptyState>
+                    ) : (
+                        <ul className="divide-y divide-line">
+                            {dashboard.follow_ups_due.map((followUp) => (
+                                <li key={followUp.consultation_id} className="py-3 text-sm">
+                                    <Link
+                                        to={`/consultations/${followUp.consultation_id}`}
+                                        className="font-medium text-primary hover:underline"
+                                    >
+                                        {followUp.patient_name}
+                                    </Link>
                                 </li>
                             ))}
                         </ul>
@@ -675,15 +728,30 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                             {dashboard.today_appointments.map((appointment) => (
                                 <li
                                     key={appointment.id}
-                                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
                                 >
-                                    <span className="font-medium">
-                                        {appointment.patient_name} · Dr. {appointment.doctor_name}
+                                    <span>
+                                        <span className="font-medium">
+                                            {appointment.patient_name} · Dr.{" "}
+                                            {appointment.doctor_name}
+                                        </span>
+                                        <span className="block text-fg-muted">
+                                            {formatDateTime(appointment.starts_at)} ·{" "}
+                                            {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                        </span>
                                     </span>
-                                    <span className="text-fg-muted">
-                                        {formatDateTime(appointment.starts_at)} ·{" "}
-                                        {appointment.status.toLowerCase().replaceAll("_", " ")}
-                                    </span>
+                                    {appointment.status === "BOOKED" && (
+                                        <button
+                                            type="button"
+                                            disabled={busyId !== null}
+                                            onClick={() => void checkIn(appointment.id)}
+                                            className="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium disabled:opacity-60"
+                                        >
+                                            {busyId === appointment.id
+                                                ? "Checking in…"
+                                                : "Check in"}
+                                        </button>
+                                    )}
                                 </li>
                             ))}
                         </ul>
@@ -719,7 +787,7 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                         value={`${dashboard.occupied_beds} / ${dashboard.total_beds}`}
                     />
                     <DashboardMetric
-                        label="Revenue this month"
+                        label="Payments received this month"
                         value={formatMinorCurrencyString(dashboard.revenue_minor)}
                     />
                     <DashboardMetric label="Active users" value={String(dashboard.active_users)} />

@@ -479,6 +479,7 @@ export const roleDashboardResponseSchema = z.discriminatedUnion("role", [
     z.object({
         role: z.literal("DOCTOR"),
         today_appointments: z.array(dashboardAppointmentSchema),
+        week_appointments: z.array(dashboardAppointmentSchema),
         checked_in: z.array(dashboardAppointmentSchema),
         follow_ups_due: z.array(
             z.object({
@@ -486,7 +487,7 @@ export const roleDashboardResponseSchema = z.discriminatedUnion("role", [
                 patient_name: z.string(),
             }),
         ),
-        new_verified_lab_results: z.number().int().nonnegative(),
+        pending_lab_results: z.number().int().nonnegative(),
     }),
     z.object({
         role: z.literal("RECEPTIONIST"),

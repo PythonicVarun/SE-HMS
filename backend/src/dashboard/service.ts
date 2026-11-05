@@ -14,8 +14,11 @@ const localDate = (date: Date): string =>
     }).format(date);
 
 const dayStart = (date: string): Date => new Date(`${date}T00:00:00${UTC_OFFSET}`);
-const nextDay = (date: string): string =>
-    new Date(Date.parse(`${date}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const addDays = (date: string, days: number): string =>
+    new Date(Date.parse(`${date}T00:00:00Z`) + days * 24 * 60 * 60 * 1000)
+        .toISOString()
+        .slice(0, 10);
+const nextDay = (date: string): string => addDays(date, 1);
 
 const appointmentOutput = (appointment: {
     id: number;
@@ -39,6 +42,7 @@ export const getRoleDashboard = async (
     const today = localDate(now);
     const start = dayStart(today);
     const end = dayStart(nextDay(today));
+    const weekEnd = dayStart(addDays(today, 7));
 
     if (principal.role === "DOCTOR") {
         const doctor = await prisma.doctors.findUnique({
@@ -47,11 +51,11 @@ export const getRoleDashboard = async (
         });
         if (doctor === null) throw new HttpError(403, "FORBIDDEN", "Doctor profile was not found");
 
-        const [appointments, followUps, verifiedResults] = await Promise.all([
+        const [appointments, followUps, pendingLabResults] = await Promise.all([
             prisma.appointments.findMany({
                 where: {
                     doctor_id: doctor.id,
-                    starts_at: { gte: start, lt: end },
+                    starts_at: { gte: start, lt: weekEnd },
                     status: { not: "CANCELLED" },
                     patients: { deleted_at: null },
                 },
@@ -78,15 +82,18 @@ export const getRoleDashboard = async (
             prisma.lab_orders.count({
                 where: {
                     ordered_by_doctor_id: doctor.id,
-                    status: "VERIFIED",
-                    lab_order_items: { some: { verified_at: { gte: start, lt: end } } },
+                    status: "RESULT_ENTERED",
                 },
             }),
         ]);
-        const mappedAppointments = appointments.map(appointmentOutput);
+        const weekAppointments = appointments.map(appointmentOutput);
+        const mappedAppointments = weekAppointments.filter(
+            (appointment) => localDate(new Date(appointment.starts_at)) === today,
+        );
         return {
             role: "DOCTOR" as const,
             today_appointments: mappedAppointments,
+            week_appointments: weekAppointments,
             checked_in: mappedAppointments.filter(
                 (appointment) => appointment.status === "CHECKED_IN",
             ),
@@ -94,7 +101,7 @@ export const getRoleDashboard = async (
                 consultation_id: followUp.id,
                 patient_name: followUp.appointments.patients.name,
             })),
-            new_verified_lab_results: verifiedResults,
+            pending_lab_results: pendingLabResults,
         };
     }
 
@@ -171,9 +178,9 @@ export const getRoleDashboard = async (
             `),
             prisma.beds.count({ where: { status: "OCCUPIED" } }),
             prisma.beds.count(),
-            prisma.invoices.aggregate({
-                where: { issued_at: { gte: monthStart, lt: end }, status: { not: "CANCELLED" } },
-                _sum: { total_minor: true },
+            prisma.payments.aggregate({
+                where: { received_at: { gte: monthStart, lt: end } },
+                _sum: { amount_minor: true },
             }),
             prisma.users.count({ where: { status: "ACTIVE" } }),
         ]);
@@ -189,7 +196,7 @@ export const getRoleDashboard = async (
             appointment_volume: appointmentVolume,
             occupied_beds: occupiedBeds,
             total_beds: totalBeds,
-            revenue_minor: (revenue._sum.total_minor ?? 0n).toString(),
+            revenue_minor: (revenue._sum.amount_minor ?? 0n).toString(),
             active_users: activeUsers,
         };
     }
