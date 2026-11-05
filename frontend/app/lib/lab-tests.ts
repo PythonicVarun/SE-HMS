@@ -3,7 +3,10 @@ import {
     createLabTestRequestSchema,
     labTestListResponseSchema,
     labTestResponseSchema,
+    createLabOrderRequestSchema,
+    labOrderResponseSchema,
     type CreateLabTestRequest,
+    type CreateLabOrderRequest,
     type LabTestResponse,
     type UpdateLabTestRequest,
     updateLabTestRequestSchema,
@@ -51,3 +54,13 @@ export const updateLabTest = (
 
 export const deactivateLabTest = (id: number): Promise<void> =>
     send<void>(`/api/lab-tests/${id}`, "DELETE");
+
+export const createConsultationLabOrder = (
+    consultationId: number,
+    input: CreateLabOrderRequest,
+)=>
+    request(`/api/lab-orders/consultations/${consultationId}`, labOrderResponseSchema, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(createLabOrderRequestSchema.parse(input)),
+    });
