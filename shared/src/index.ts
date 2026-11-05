@@ -935,6 +935,24 @@ export const labOrderResponseSchema = z.object({
 
 export type LabOrderResponse = z.infer<typeof labOrderResponseSchema>;
 
+export const labOrderQueueResponseSchema = z.object({
+    orders: z.array(
+        labOrderResponseSchema.extend({
+            patient_name: z.string(),
+            doctor_name: z.string(),
+            items: z.array(
+                labOrderResponseSchema.shape.items.element.extend({
+                    value: z.string().nullable(),
+                    unit: z.string().nullable(),
+                    report_file_url: z.string().nullable(),
+                }),
+            ),
+        }),
+    ),
+});
+
+export type LabOrderQueueResponse = z.infer<typeof labOrderQueueResponseSchema>;
+
 // ---------------------------------------------------------------------------
 // Ward and bed contracts (HMS-70 / FR-WRD-1)
 // ---------------------------------------------------------------------------

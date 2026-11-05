@@ -4,9 +4,12 @@ import {
     labTestListResponseSchema,
     labTestResponseSchema,
     createLabOrderRequestSchema,
+    enterLabResultsRequestSchema,
+    labOrderQueueResponseSchema,
     labOrderResponseSchema,
     type CreateLabTestRequest,
     type CreateLabOrderRequest,
+    type EnterLabResultsRequest,
     type LabTestResponse,
     type UpdateLabTestRequest,
     updateLabTestRequestSchema,
@@ -64,3 +67,19 @@ export const createConsultationLabOrder = (
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(createLabOrderRequestSchema.parse(input)),
     });
+
+export const fetchUnverifiedLabOrders = () =>
+    request("/api/lab-orders", labOrderQueueResponseSchema);
+
+export const collectLabSample = (id: number) =>
+    send<void>(`/api/lab-orders/${id}/collect`, "POST", {});
+
+export const enterLabResults = (id: number, input: EnterLabResultsRequest) =>
+    request<void>(`/api/lab-orders/${id}/results`, { parse: () => undefined }, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(enterLabResultsRequestSchema.parse(input)),
+    });
+
+export const verifyLabResults = (id: number) =>
+    send<void>(`/api/lab-orders/${id}/verify`, "POST", {});

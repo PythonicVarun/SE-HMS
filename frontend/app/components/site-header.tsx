@@ -45,6 +45,7 @@ const adminLinks = [
     ["Patients", "/patients"],
     ["Doctors", "/admin/doctors"],
     ["Lab test catalogue", "/admin/lab-tests"],
+    ["Lab orders", "/admin/lab-orders"],
     ["Audit log", "/admin/audit-logs"],
     ["Staff / Users", "/admin/users"],
     ["Beds / Rooms", "/wards"],
