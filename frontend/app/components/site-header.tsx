@@ -35,10 +35,8 @@ const patientLinks = [
     ["My appointments", "appointments"],
     ["Prescriptions", "prescriptions"],
     ["Bills", "bills"],
-    ["Medicines", "medicines"],
     ["Medical records", "records"],
     ["Lab reports", "lab-reports"],
-    ["Messages", "messages"],
 ] as const;
 
 const adminLinks = [

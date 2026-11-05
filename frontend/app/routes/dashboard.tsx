@@ -171,20 +171,16 @@ type PatientSection =
     | "appointments"
     | "prescriptions"
     | "bills"
-    | "medicines"
     | "records"
-    | "lab-reports"
-    | "messages";
+    | "lab-reports";
 
 const patientSections: ReadonlySet<PatientSection> = new Set([
     "overview",
     "appointments",
     "prescriptions",
     "bills",
-    "medicines",
     "records",
     "lab-reports",
-    "messages",
 ]);
 
 const sectionFromHash = (hash: string): PatientSection => {
@@ -463,20 +459,6 @@ function PatientSectionContent({
             return <PatientLabReports profile={profile} />;
         case "prescriptions":
             return <PatientPrescriptions profile={profile} />;
-        case "medicines":
-            return (
-                <UnavailablePatientSection
-                    title="Medicines"
-                    message="Medicine records are not available in your patient portal yet."
-                />
-            );
-        case "messages":
-            return (
-                <UnavailablePatientSection
-                    title="Messages"
-                    message="You do not have any messages in your patient portal yet."
-                />
-            );
         case "overview":
             return <PatientDashboard profile={profile} />;
     }
