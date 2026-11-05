@@ -17,7 +17,7 @@ export const getPublicOverview = async (
     const start = new Date(`${date}T00:00:00${HOSPITAL_UTC_OFFSET}`);
     const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
 
-    const [departments, activeDoctors, registeredPatients, appointmentsToday] = await Promise.all([
+    const [departments, activeDoctors, registeredPatients, appointmentsToday, availableBeds] = await Promise.all([
         prisma.departments.findMany({
             orderBy: { name: "asc" },
             select: {
@@ -35,6 +35,7 @@ export const getPublicOverview = async (
                 status: { not: "CANCELLED" },
             },
         }),
+        prisma.beds.count({ where: { status: "AVAILABLE" } }),
     ]);
 
     return publicOverviewResponseSchema.parse({
@@ -45,5 +46,6 @@ export const getPublicOverview = async (
         active_doctors: activeDoctors,
         registered_patients: registeredPatients,
         appointments_today: appointmentsToday,
+        available_beds: availableBeds,
     });
 };

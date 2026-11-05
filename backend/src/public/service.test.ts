@@ -16,11 +16,13 @@ describe("getPublicOverview", () => {
         const doctorCount = mock(async () => 3);
         const patientCount = mock(async () => 12);
         const appointmentCount = mock(async () => 4);
+        const availableBedCount = mock(async () => 8);
         const prisma = {
             departments: { findMany },
             doctors: { count: doctorCount },
             patients: { count: patientCount },
             appointments: { count: appointmentCount },
+            beds: { count: availableBedCount },
         } as unknown as PrismaClient;
 
         const result = await getPublicOverview(prisma, new Date("2026-10-31T20:00:00.000Z"));
@@ -37,6 +39,7 @@ describe("getPublicOverview", () => {
             active_doctors: 3,
             registered_patients: 12,
             appointments_today: 4,
+            available_beds: 8,
         });
         expect(appointmentCount).toHaveBeenCalledWith({
             where: {
@@ -47,5 +50,6 @@ describe("getPublicOverview", () => {
                 status: { not: "CANCELLED" },
             },
         });
+        expect(availableBedCount).toHaveBeenCalledWith({ where: { status: "AVAILABLE" } });
     });
 });

@@ -417,9 +417,9 @@ export default function Home() {
                                 tone="success"
                             />
                             <StatCard
-                                label="Appointments today"
-                                value={String(overview?.appointments_today ?? "—")}
-                                helper="Scheduled today"
+                                label="Beds available"
+                                value={String(overview?.available_beds ?? "—")}
+                                helper="Currently unoccupied"
                                 tone="warning"
                             />
                         </div>

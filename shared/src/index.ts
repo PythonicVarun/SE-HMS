@@ -29,6 +29,7 @@ export const publicOverviewResponseSchema = z.object({
     active_doctors: z.number().int().nonnegative(),
     registered_patients: z.number().int().nonnegative(),
     appointments_today: z.number().int().nonnegative(),
+    available_beds: z.number().int().nonnegative(),
 });
 
 export type PublicOverviewResponse = z.infer<typeof publicOverviewResponseSchema>;
