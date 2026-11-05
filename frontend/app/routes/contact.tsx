@@ -53,7 +53,6 @@ function fieldClassName(hasError: boolean): string {
 export default function Contact() {
     const [values, setValues] = useState<ContactFormState>(initialState);
     const [errors, setErrors] = useState<ContactFormErrors>({});
-    const [submitted, setSubmitted] = useState(false);
 
     const updateField = (field: keyof ContactFormState, value: string): void => {
         setValues((current) => ({ ...current, [field]: value }));
@@ -65,8 +64,16 @@ export default function Contact() {
         const nextErrors = validate(values);
         setErrors(nextErrors);
         if (Object.keys(nextErrors).length === 0) {
-            setSubmitted(true);
-            setValues(initialState);
+            const body = [
+                `Name: ${values.name.trim()}`,
+                `Email: ${values.email.trim()}`,
+                values.phone.trim() ? `Phone: ${values.phone.trim()}` : "",
+                "",
+                values.message.trim(),
+            ]
+                .filter(Boolean)
+                .join("\n");
+            window.location.href = `mailto:care@hms-general.example?subject=${encodeURIComponent("HMS website contact")}&body=${encodeURIComponent(body)}`;
         }
     };
 
@@ -124,31 +131,6 @@ export default function Contact() {
                         <p className="mt-1 text-sm text-fg-muted">
                             We usually reply within one business day.
                         </p>
-
-                        {submitted && (
-                            <div
-                                className="mt-6 flex gap-3 rounded-xl border border-success-line bg-success-soft p-4 text-sm text-success-soft-fg"
-                                role="status"
-                            >
-                                <svg
-                                    className="mt-0.5 size-4.5 shrink-0"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="1.75"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    aria-hidden="true"
-                                >
-                                    <circle cx="12" cy="12" r="9" />
-                                    <path d="m8.5 12.5 2.5 2.5 4.5-5" />
-                                </svg>
-                                <p>
-                                    Message captured. This demo has no email backend yet, so nothing
-                                    was actually sent.
-                                </p>
-                            </div>
-                        )}
 
                         <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
                             <div className="grid gap-4 sm:grid-cols-2">
