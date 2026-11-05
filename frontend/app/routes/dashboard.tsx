@@ -575,6 +575,11 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
             ? [["Consultation worklist", "/consultations", "Continue checked-in patient visits."]]
             : role === "RECEPTIONIST"
               ? [
+                    [
+                        "Book an appointment",
+                        "/book-appointment",
+                        "Schedule a visit for a registered patient.",
+                    ],
                     ["Patient directory", "/patients", "Register patients and open their records."],
                     ["Ward occupancy", "/wards", "Review beds and manage admissions."],
                     ["Notifications", "/notifications", "Check appointment and system updates."],

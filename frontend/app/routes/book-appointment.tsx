@@ -6,7 +6,7 @@ import { bookAppointment, fetchAvailableAppointmentSlots } from "../lib/appointm
 import { getSession } from "../lib/auth";
 import { type DirectoryDoctor, fetchDoctor, fetchDoctors } from "../lib/doctors";
 import { formatMinorCurrencyString, initials } from "../lib/format";
-import { fetchCurrentPatientProfile } from "../lib/patients";
+import { fetchCurrentPatientProfile, fetchPatients } from "../lib/patients";
 import { upcomingSlots } from "../lib/scheduling";
 import type { Route } from "./+types/book-appointment";
 
@@ -103,6 +103,15 @@ export default function BookAppointment() {
     const [isoDate, setIsoDate] = useState<string | null>(null);
     const [time, setTime] = useState<string | null>(null);
     const [reason, setReason] = useState("");
+    const [patientSearch, setPatientSearch] = useState("");
+    const [patientMatches, setPatientMatches] = useState<
+        Awaited<ReturnType<typeof fetchPatients>>["patients"]
+    >([]);
+    const [patientSearchBusy, setPatientSearchBusy] = useState(false);
+    const [patientSearchError, setPatientSearchError] = useState<string | null>(null);
+    const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null);
+    const isReceptionist = getSession()?.role === "RECEPTIONIST";
+    const selectedPatient = patientMatches.find((patient) => patient.id === selectedPatientId);
 
     useEffect(() => {
         let active = true;
@@ -242,18 +251,25 @@ export default function BookAppointment() {
 
     const submitBooking = async (): Promise<void> => {
         setBookingError(null);
-        if (getSession()?.role !== "PATIENT") {
-            setBookingError("Sign in with a patient account to book this appointment.");
+        const role = getSession()?.role;
+        if (role !== "PATIENT" && role !== "RECEPTIONIST") {
+            setBookingError("Sign in as a patient or receptionist to book this appointment.");
             return;
         }
         if (selectedDoctor === null || selectedDay === null || time === null) return;
 
         setBooking(true);
         try {
-            const { patient } = await fetchCurrentPatientProfile();
+            const patientId =
+                role === "PATIENT"
+                    ? (await fetchCurrentPatientProfile()).patient.id
+                    : selectedPatientId;
+            if (patientId === null || patientId === undefined) {
+                throw new Error("Search for and select a patient before booking.");
+            }
             const startsAt = new Date(`${selectedDay.isoDate}T${time}:00+05:30`).toISOString();
             const appointment = await bookAppointment({
-                patientId: patient.id,
+                patientId,
                 doctorId: selectedDoctor.id,
                 startsAt,
                 reason: reason.trim(),
@@ -268,6 +284,29 @@ export default function BookAppointment() {
         }
     };
 
+    const searchPatients = async (): Promise<void> => {
+        const query = patientSearch.trim();
+        if (query.length < 2) {
+            setPatientSearchError("Enter at least two characters to search patients.");
+            return;
+        }
+        setPatientSearchBusy(true);
+        setPatientSearchError(null);
+        setSelectedPatientId(null);
+        try {
+            const result = await fetchPatients(
+                new URLSearchParams({ q: query, page: "1", pageSize: "10" }),
+            );
+            setPatientMatches(result.patients);
+        } catch (caught: unknown) {
+            setPatientSearchError(
+                caught instanceof Error ? caught.message : "Unable to search patients.",
+            );
+        } finally {
+            setPatientSearchBusy(false);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-canvas text-fg">
             <SiteHeader />
@@ -276,7 +315,7 @@ export default function BookAppointment() {
                     Book an appointment
                 </p>
                 <h1 className="mt-3 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-                    Let's find you a slot.
+                    {isReceptionist ? "Book a patient visit." : "Let's find you a slot."}
                 </h1>
                 <p className="mt-4 text-sm leading-6 text-fg-muted">
                     Pick a department, a doctor, and a time that works. You'll get a summary to
@@ -569,6 +608,80 @@ export default function BookAppointment() {
 
                 {step === 4 && selectedDoctor && selectedDay && time && (
                     <section className="mt-8 rounded-xl border border-line bg-surface p-5 shadow-xs sm:p-6">
+                        {isReceptionist && appointmentId === null && (
+                            <div className="mb-6 rounded-lg border border-line p-4">
+                                <h2 className="font-semibold">Select patient</h2>
+                                <p className="mt-1 text-sm text-fg-muted">
+                                    Search by MRN, name, or phone.
+                                </p>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    <input
+                                        value={patientSearch}
+                                        onChange={(event) => setPatientSearch(event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === "Enter") {
+                                                event.preventDefault();
+                                                void searchPatients();
+                                            }
+                                        }}
+                                        aria-label="Search patients"
+                                        className="h-10 min-w-48 flex-1 rounded-lg border border-line-strong bg-surface px-3 text-sm"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={patientSearchBusy}
+                                        onClick={() => void searchPatients()}
+                                        className="rounded-lg border border-line-strong px-4 py-2 text-sm font-medium disabled:opacity-60"
+                                    >
+                                        {patientSearchBusy ? "Searching…" : "Search"}
+                                    </button>
+                                </div>
+                                {patientSearchError !== null && (
+                                    <p className="mt-2 text-sm text-danger-soft-fg" role="alert">
+                                        {patientSearchError}
+                                    </p>
+                                )}
+                                {patientMatches.length > 0 && (
+                                    <fieldset className="mt-3 space-y-2">
+                                        <legend className="sr-only">Matching patients</legend>
+                                        {patientMatches.map((patient) => (
+                                            <label
+                                                key={patient.id}
+                                                className="flex cursor-pointer items-center gap-3 rounded-lg border border-line p-3 text-sm"
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="patient"
+                                                    checked={selectedPatientId === patient.id}
+                                                    onChange={() =>
+                                                        setSelectedPatientId(patient.id)
+                                                    }
+                                                />
+                                                <span>
+                                                    <span className="font-medium">
+                                                        {patient.name}
+                                                    </span>
+                                                    <span className="ml-2 font-mono text-xs text-fg-subtle">
+                                                        {patient.mrn}
+                                                    </span>
+                                                    <span className="block text-fg-muted">
+                                                        {patient.phone ?? "No phone on file"}
+                                                    </span>
+                                                </span>
+                                            </label>
+                                        ))}
+                                    </fieldset>
+                                )}
+                                {selectedPatient !== undefined && (
+                                    <p
+                                        className="mt-3 text-sm font-medium text-success-soft-fg"
+                                        role="status"
+                                    >
+                                        Booking for {selectedPatient.name} · {selectedPatient.mrn}
+                                    </p>
+                                )}
+                            </div>
+                        )}
                         {appointmentId !== null ? (
                             <p
                                 className="rounded-xl border border-success-line bg-success-soft p-4 text-sm text-success-soft-fg"
@@ -614,14 +727,15 @@ export default function BookAppointment() {
                                 role="alert"
                             >
                                 <p>{bookingError}</p>
-                                {getSession()?.role !== "PATIENT" && (
-                                    <Link
-                                        className="mt-2 inline-flex font-medium underline"
-                                        to={`/login?redirect=${encodeURIComponent(`/book-appointment?doctor=${selectedDoctor.id}`)}`}
-                                    >
-                                        Sign in as a patient
-                                    </Link>
-                                )}
+                                {getSession()?.role !== "PATIENT" &&
+                                    getSession()?.role !== "RECEPTIONIST" && (
+                                        <Link
+                                            className="mt-2 inline-flex font-medium underline"
+                                            to={`/login?redirect=${encodeURIComponent(`/book-appointment?doctor=${selectedDoctor.id}`)}`}
+                                        >
+                                            Sign in as a patient
+                                        </Link>
+                                    )}
                             </div>
                         )}
 
@@ -636,7 +750,9 @@ export default function BookAppointment() {
                             {appointmentId === null ? (
                                 <button
                                     type="button"
-                                    disabled={booking}
+                                    disabled={
+                                        booking || (isReceptionist && selectedPatientId === null)
+                                    }
                                     onClick={() => void submitBooking()}
                                     className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-50"
                                 >
