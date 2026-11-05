@@ -3,8 +3,11 @@ import { Link, useParams } from "react-router";
 
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
+import { fetchAvailableAppointmentSlots } from "../lib/appointments";
 import { type DirectoryDoctor, DoctorDirectoryApiError, fetchDoctor } from "../lib/doctors";
-import { dayOfWeekLabel, formatDate, formatMinorCurrencyString, initials } from "../lib/format";
+import { dayOfWeekLabel, formatDate, formatDateTime, formatMinorCurrencyString, initials } from "../lib/format";
+import { upcomingSlots } from "../lib/scheduling";
+import type { Slot } from "@hms/shared";
 import type { Route } from "./+types/doctors.$doctorId";
 
 export function meta({ params }: Route.MetaArgs) {
@@ -88,6 +91,9 @@ export default function DoctorProfile(): JSX.Element {
     const { doctorId } = useParams();
     const [result, setResult] = useState<Awaited<ReturnType<typeof fetchDoctor>> | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [nextSlot, setNextSlot] = useState<Slot | null>(null);
+    const [slotLoading, setSlotLoading] = useState(false);
+    const [slotError, setSlotError] = useState(false);
 
     useEffect(() => {
         if (doctorId === undefined) {
@@ -113,6 +119,42 @@ export default function DoctorProfile(): JSX.Element {
             active = false;
         };
     }, [doctorId]);
+
+    useEffect(() => {
+        if (result === null || result.doctor.status !== "ACTIVE") {
+            setNextSlot(null);
+            setSlotLoading(false);
+            return;
+        }
+        let active = true;
+        setSlotLoading(true);
+        setSlotError(false);
+        const today = new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Kolkata",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        }).format(new Date());
+        const dates = [
+            today,
+            ...upcomingSlots(result.availability, result.leave, 6, 21).map((day) => day.isoDate),
+        ];
+        void Promise.all(
+            dates.map((date) => fetchAvailableAppointmentSlots(result.doctor.id, date)),
+        )
+            .then((days) => {
+                if (active) setNextSlot(days.flatMap(({ slots }) => slots)[0] ?? null);
+            })
+            .catch(() => {
+                if (active) setSlotError(true);
+            })
+            .finally(() => {
+                if (active) setSlotLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [result]);
 
     if (error !== null || result === null) {
         if (error !== null) {
@@ -298,6 +340,15 @@ export default function DoctorProfile(): JSX.Element {
                                 {canBook
                                     ? "Pick an open slot and confirm your reason for the visit."
                                     : "This doctor isn't taking new bookings right now."}
+                            </p>
+                            <p className="mt-2 text-sm text-fg-muted" role="status">
+                                {slotLoading
+                                    ? "Checking the next available slot…"
+                                    : slotError
+                                      ? "Next available slot is temporarily unavailable."
+                                      : nextSlot
+                                        ? `Next available: ${formatDateTime(nextSlot.startsAt)}`
+                                        : "No bookable slots found in the next three weeks."}
                             </p>
 
                             <Link
