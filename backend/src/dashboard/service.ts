@@ -160,11 +160,8 @@ export const getRoleDashboard = async (
     }
 
     if (principal.role === "ADMIN" || principal.role === "SUPER_ADMIN") {
-        const weekStart = dayStart(
-            new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 24 * 60 * 60 * 1000)
-                .toISOString()
-                .slice(0, 10),
-        );
+        const weekStartDate = addDays(today, -6);
+        const weekStart = dayStart(weekStartDate);
         const monthStart = dayStart(`${today.slice(0, 7)}-01`);
         const [volume, occupiedBeds, totalBeds, revenue, activeUsers] = await Promise.all([
             prisma.$queryRaw<Array<{ date: string; count: number }>>(Prisma.sql`
@@ -186,9 +183,7 @@ export const getRoleDashboard = async (
         ]);
         const counts = new Map(volume.map((day) => [day.date, day.count]));
         const appointmentVolume = Array.from({ length: 7 }, (_, index) => {
-            const date = new Date(weekStart.getTime() + index * 24 * 60 * 60 * 1000)
-                .toISOString()
-                .slice(0, 10);
+            const date = addDays(weekStartDate, index);
             return { date, count: counts.get(date) ?? 0 };
         });
         return {
