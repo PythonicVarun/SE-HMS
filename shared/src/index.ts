@@ -399,6 +399,22 @@ export const patientProfileResponseSchema = z.object({
             follow_up_date: z.string().nullable(),
             completed_at: z.string().nullable(),
             prescription_id: z.number().int().positive().nullable().optional(),
+            prescription: z
+                .object({
+                    issued_at: z.string(),
+                    items: z.array(
+                        z.object({
+                            drug_name: z.string(),
+                            strength: z.string(),
+                            dose: z.string(),
+                            frequency: z.string(),
+                            duration_days: z.number().int(),
+                            instructions: z.string().nullable(),
+                        }),
+                    ),
+                })
+                .nullable()
+                .optional(),
         }),
     ),
     lab_reports: z.array(

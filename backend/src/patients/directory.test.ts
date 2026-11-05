@@ -39,7 +39,7 @@ describe("patientRecordPolicyForRole", () => {
     );
 });
 
-test("audits the clinical records returned in a patient profile", async () => {
+test("returns prescription details and audits the clinical records in a patient profile", async () => {
     const audited: Array<{ entity_type: string; entity_id: number | null }> = [];
     const createAudit = mock(
         async (args: { data: { entity_type: string; entity_id: number | null } }) => {
@@ -77,7 +77,21 @@ test("audits the clinical records returned in a patient profile", async () => {
                     advice: null,
                     follow_up_date: null,
                     completed_at: null,
-                    prescriptions: null,
+                    prescriptions: {
+                        id: 51,
+                        deleted_at: null,
+                        issued_at: new Date("2026-10-01T11:00:00Z"),
+                        prescription_items: [
+                            {
+                                drug_name: "Synthetic medicine",
+                                strength: "10 mg",
+                                dose: "1 tablet",
+                                frequency: "Daily",
+                                duration_days: 5,
+                                instructions: null,
+                            },
+                        ],
+                    },
                 },
             ]),
         },
@@ -95,7 +109,21 @@ test("audits the clinical records returned in a patient profile", async () => {
         audit_logs: { create: createAudit },
     } as unknown as PrismaClient;
 
-    await getPatientProfile(prisma, { userId: 7, role: "DOCTOR" }, "21");
+    const profile = await getPatientProfile(prisma, { userId: 7, role: "DOCTOR" }, "21");
+
+    expect(profile.consultations[0]?.prescription).toEqual({
+        issued_at: "2026-10-01T11:00:00.000Z",
+        items: [
+            {
+                drug_name: "Synthetic medicine",
+                strength: "10 mg",
+                dose: "1 tablet",
+                frequency: "Daily",
+                duration_days: 5,
+                instructions: null,
+            },
+        ],
+    });
 
     expect(audited).toEqual([
         expect.objectContaining({ entity_type: "patients", entity_id: 21 }),

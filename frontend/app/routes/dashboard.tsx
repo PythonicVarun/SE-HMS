@@ -69,7 +69,9 @@ function PatientDashboard({ profile }: { profile: PatientProfileResponse | null 
     const upcomingAppointments = profile.appointments
         .filter(isUpcomingAppointment)
         .sort((left, right) => left.starts_at.localeCompare(right.starts_at));
-    const recentPrescriptions: string[] = [];
+    const recentPrescriptions = profile.consultations
+        .filter((consultation) => consultation.prescription != null)
+        .slice(0, 5);
     const pendingReports = profile.lab_reports.filter(isPendingLabReport);
     const balance = outstandingBalance(profile);
 
@@ -103,9 +105,27 @@ function PatientDashboard({ profile }: { profile: PatientProfileResponse | null 
                     </EmptyState>
                 ) : (
                     <ul className="divide-y divide-line">
-                        {recentPrescriptions.map((prescription) => (
-                            <li key={prescription} className="py-3 text-sm text-fg">
-                                {prescription}
+                        {recentPrescriptions.map((consultation) => (
+                            <li key={consultation.prescription_id} className="py-3">
+                                <p className="text-xs text-fg-subtle">
+                                    {formatDateTime(consultation.prescription?.issued_at ?? "")}
+                                </p>
+                                <ul className="mt-2 space-y-2">
+                                    {consultation.prescription?.items.map((item, index) => (
+                                        <li
+                                            key={`${consultation.prescription_id}-${index}`}
+                                            className="text-sm text-fg"
+                                        >
+                                            <span className="font-medium">
+                                                {item.drug_name} {item.strength}
+                                            </span>
+                                            <span className="block text-fg-muted">
+                                                {item.dose}, {item.frequency}, {item.duration_days} days
+                                                {item.instructions ? ` · ${item.instructions}` : ""}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
                             </li>
                         ))}
                     </ul>
@@ -269,6 +289,41 @@ function PatientRecords({ profile }: { profile: PatientProfileResponse }): JSX.E
     );
 }
 
+function PatientPrescriptions({ profile }: { profile: PatientProfileResponse }): JSX.Element {
+    const prescriptions = profile.consultations.filter(
+        (consultation) => consultation.prescription != null,
+    );
+
+    return (
+        <DashboardSection title="Prescriptions">
+            {prescriptions.length === 0 ? (
+                <EmptyState>No prescriptions recorded.</EmptyState>
+            ) : (
+                <div className="space-y-4">
+                    {prescriptions.map((consultation) => (
+                        <article key={consultation.prescription_id} className="border-t border-line pt-4 first:border-0 first:pt-0">
+                            <p className="text-xs text-fg-subtle">
+                                {formatDateTime(consultation.prescription?.issued_at ?? "")}
+                            </p>
+                            <ul className="mt-2 space-y-2">
+                                {consultation.prescription?.items.map((item, index) => (
+                                    <li key={`${consultation.prescription_id}-${index}`} className="text-sm text-fg">
+                                        <span className="font-medium">{item.drug_name} {item.strength}</span>
+                                        <span className="block text-fg-muted">
+                                            {item.dose}, {item.frequency}, {item.duration_days} days
+                                            {item.instructions ? ` · ${item.instructions}` : ""}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </article>
+                    ))}
+                </div>
+            )}
+        </DashboardSection>
+    );
+}
+
 function PatientLabReports({ profile }: { profile: PatientProfileResponse }): JSX.Element {
     return (
         <DashboardSection title="Lab reports">
@@ -407,12 +462,7 @@ function PatientSectionContent({
         case "lab-reports":
             return <PatientLabReports profile={profile} />;
         case "prescriptions":
-            return (
-                <UnavailablePatientSection
-                    title="Prescriptions"
-                    message="Prescription records are not available in your patient portal yet."
-                />
-            );
+            return <PatientPrescriptions profile={profile} />;
         case "medicines":
             return (
                 <UnavailablePatientSection

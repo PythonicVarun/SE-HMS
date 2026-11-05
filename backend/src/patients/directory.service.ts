@@ -211,7 +211,23 @@ export const getPatientProfile = async (
                       advice: true,
                       follow_up_date: true,
                       completed_at: true,
-                      prescriptions: { select: { id: true, deleted_at: true } },
+                      prescriptions: {
+                          select: {
+                              id: true,
+                              deleted_at: true,
+                              issued_at: true,
+                              prescription_items: {
+                                  select: {
+                                      drug_name: true,
+                                      strength: true,
+                                      dose: true,
+                                      frequency: true,
+                                      duration_days: true,
+                                      instructions: true,
+                                  },
+                              },
+                          },
+                      },
                   },
               })
             : Promise.resolve([]),
@@ -322,6 +338,14 @@ export const getPatientProfile = async (
                 consultation.prescriptions !== null &&
                 consultation.prescriptions.deleted_at === null
                     ? consultation.prescriptions.id
+                    : null,
+            prescription:
+                consultation.prescriptions !== null &&
+                consultation.prescriptions.deleted_at === null
+                    ? {
+                          issued_at: consultation.prescriptions.issued_at.toISOString(),
+                          items: consultation.prescriptions.prescription_items,
+                      }
                     : null,
         })),
         lab_reports: labOrders.map((order) => ({
