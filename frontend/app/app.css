@@ -397,6 +397,26 @@ html.light-theme {
     }
 }
 @media print {
+    .dashboard-page * {
+        visibility: hidden;
+    }
+
+    .dashboard-page .invoice-print-sheet,
+    .dashboard-page .invoice-print-sheet * {
+        visibility: visible;
+    }
+
+    .dashboard-page .invoice-print-sheet {
+        --color-surface: var(--color-white);
+        --color-fg: var(--color-ink-900);
+        --color-fg-muted: var(--color-ink-600);
+        --color-fg-subtle: var(--color-ink-600);
+        --color-line: var(--color-ink-200);
+        position: absolute;
+        inset: 0 auto auto 0;
+        width: 100%;
+    }
+
     .consultation-page * {
         visibility: hidden;
     }

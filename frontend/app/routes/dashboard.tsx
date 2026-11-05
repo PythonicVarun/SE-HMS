@@ -390,8 +390,38 @@ function PatientBills({ profile }: { profile: PatientProfileResponse }): JSX.Ele
             {profile.invoices.length === 0 ? (
                 <EmptyState>No invoices recorded.</EmptyState>
             ) : (
-                <div className="overflow-x-auto rounded-lg border border-line">
-                    <table className="w-full text-left text-sm">
+                <>
+                    <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="mb-4 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover print:hidden"
+                    >
+                        Print / save invoices as PDF
+                    </button>
+                    <div className="invoice-print-sheet">
+                        <div className="mb-6 border-b border-line pb-4 text-center">
+                            <h2 className="text-xl font-semibold text-fg">HMS General Hospital</h2>
+                            <p className="mt-1 text-sm text-fg-muted">Patient invoices · {profile.patient.name}</p>
+                        </div>
+                        <div className="space-y-5">
+                            {profile.invoices.map((invoice) => (
+                                <article key={invoice.id} className="break-inside-avoid rounded-lg border border-line p-4">
+                                    <div className="flex flex-wrap justify-between gap-2 text-sm">
+                                        <p className="font-semibold">Invoice {invoice.number}</p>
+                                        <p>{invoice.issued_at ? formatDate(invoice.issued_at) : "Not issued"}</p>
+                                    </div>
+                                    <table className="mt-3 w-full text-left text-sm">
+                                        <thead><tr className="border-b border-line text-xs text-fg-muted"><th className="py-2">Description</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Unit price</th><th className="py-2 text-right">Amount</th></tr></thead>
+                                        <tbody>{invoice.items?.map((item, index) => <tr key={`${invoice.id}-${index}`} className="border-b border-line"><td className="py-2">{item.description}</td><td className="py-2 text-right">{item.quantity}</td><td className="py-2 text-right">{formatMinorCurrencyString(item.unit_price_minor)}</td><td className="py-2 text-right">{formatMinorCurrencyString(item.amount_minor)}</td></tr>)}</tbody>
+                                    </table>
+                                    <p className="mt-3 text-right text-sm font-semibold">Total: {formatMinorCurrencyString(invoice.total_minor)}</p>
+                                    <p className="mt-1 text-right text-sm">Paid: {formatMinorCurrencyString(invoice.payments.reduce((sum, payment) => sum + BigInt(payment.amount_minor), 0n).toString())}</p>
+                                    <p className="mt-1 text-right text-sm">Status: {invoice.status.toLowerCase().replaceAll("_", " ")}</p>
+                                </article>
+                            ))}
+                        </div>
+                        <div className="overflow-x-auto rounded-lg border border-line print:hidden">
+                            <table className="w-full text-left text-sm">
                         <thead className="bg-surface-sunken text-xs uppercase tracking-wide text-fg-subtle">
                             <tr>
                                 <th className="px-4 py-3">Invoice</th>
@@ -420,8 +450,10 @@ function PatientBills({ profile }: { profile: PatientProfileResponse }): JSX.Ele
                                 </tr>
                             ))}
                         </tbody>
-                    </table>
-                </div>
+                            </table>
+                        </div>
+                    </div>
+                </>
             )}
         </DashboardSection>
     );
@@ -578,7 +610,7 @@ export default function Dashboard(): JSX.Element {
     }
 
     return (
-        <div className="flex min-h-screen flex-col bg-canvas text-fg">
+        <div className="dashboard-page flex min-h-screen flex-col bg-canvas text-fg">
             <SiteHeader />
 
             <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">

@@ -266,6 +266,15 @@ export const getPatientProfile = async (
                       status: true,
                       total_minor: true,
                       issued_at: true,
+                      invoice_line_items: {
+                          orderBy: { id: "asc" },
+                          select: {
+                              description: true,
+                              quantity: true,
+                              unit_price_minor: true,
+                              amount_minor: true,
+                          },
+                      },
                       payments: {
                           select: {
                               amount_minor: true,
@@ -367,6 +376,12 @@ export const getPatientProfile = async (
             status: invoice.status,
             total_minor: invoice.total_minor.toString(),
             issued_at: invoice.issued_at?.toISOString() ?? null,
+            items: invoice.invoice_line_items.map((item) => ({
+                description: item.description,
+                quantity: item.quantity,
+                unit_price_minor: item.unit_price_minor.toString(),
+                amount_minor: item.amount_minor.toString(),
+            })),
             payments: invoice.payments.map((payment) => ({
                 amount_minor: payment.amount_minor.toString(),
                 method: payment.method,
