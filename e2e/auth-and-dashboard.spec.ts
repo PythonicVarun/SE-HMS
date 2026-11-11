@@ -86,6 +86,34 @@ test("password reset request shows the generic confirmation state", async ({ pag
     await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
 });
 
+test("guest access and logout both revoke protected access", async ({ page }) => {
+    await gotoHydratedPage(page, "/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+
+    const guestStatus = await page.evaluate(async () => (await fetch("/api/admin/users")).status);
+    expect(guestStatus).toBe(401);
+
+    await page.getByLabel("Email address").fill(roleUsers.PATIENT.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.PATIENT.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    const loggedOutStatuses = await page.evaluate(async () => {
+        const [users, refresh] = await Promise.all([
+            fetch("/api/admin/users"),
+            fetch("/auth/refresh", { method: "POST", credentials: "include" }),
+        ]);
+        return { users: users.status, refresh: refresh.status };
+    });
+    expect(loggedOutStatuses).toEqual({ users: 401, refresh: 401 });
+
+    await gotoHydratedPage(page, "/dashboard");
+    await expect(page).toHaveURL(/\/login/);
+});
+
 for (const role of Object.keys(roleLabels) as Role[]) {
     test(`${roleLabels[role]} sees its dashboard and cannot open other roles' workspaces`, async ({
         page,
