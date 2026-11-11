@@ -9,6 +9,7 @@ import { createAuthRouter } from "./auth/router.js";
 import { createBillingRouter } from "./billing/router.js";
 import { createConsultationRouter } from "./consultations/router.js";
 import { createConsultationWorkflowRouter } from "./consultations/workflow.router.js";
+import { createDashboardRouter } from "./dashboard/router.js";
 import { createDoctorRouter } from "./doctors/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler, HttpError } from "./http/errors.js";
@@ -16,6 +17,7 @@ import { createLabOrderRouter } from "./lab-orders/router.js";
 import { createLabTestRouter } from "./lab-tests/router.js";
 import { createNotificationRouter } from "./notifications/router.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
+import { createPublicRouter } from "./public/router.js";
 import { createAdmissionRouter, createWardRouter } from "./wards/router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
@@ -70,9 +72,11 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     });
 
     app.use("/auth", createAuthRouter(prisma, authConfig));
+    app.use("/dashboard", createDashboardRouter(prisma, authConfig));
     app.use("/doctors", createDoctorRouter(prisma, authConfig));
     app.use("/notifications", createNotificationRouter(prisma, authConfig));
     app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
+    app.use("/public", createPublicRouter(prisma));
     app.use("/admin", createAdminRouter(prisma, authConfig));
     app.use("/appointments", createAppointmentRouter(prisma, authConfig, loadAppointmentConfig()));
     app.use(createConsultationWorkflowRouter(prisma, authConfig));

@@ -63,7 +63,7 @@ const dayOfWeekInTz = (dateStr: string): number => {
     });
     const wd = formatter.format(new Date(`${dateStr}T12:00:00`));
     const map: Record<string, number> = {
-        Sun: 0,
+        Sun: 7,
         Mon: 1,
         Tue: 2,
         Wed: 3,
@@ -163,10 +163,13 @@ export async function getAvailableSlots(
     // Validate the doctor exists.
     const doctor = await prisma.doctors.findUnique({
         where: { id: doctorId },
-        select: { id: true },
+        select: { id: true, status: true },
     });
     if (doctor === null) {
         throw new HttpError(404, "NOT_FOUND", "Doctor not found");
+    }
+    if (doctor.status !== "ACTIVE" && doctor.status !== "ON_LEAVE") {
+        throw new HttpError(409, "DOCTOR_UNAVAILABLE", "Doctor is not available for appointments");
     }
 
     const dow = dayOfWeekInTz(date);
@@ -302,10 +305,13 @@ export async function bookAppointment(
     // Validate doctor exists and find slot duration from availability.
     const doctor = await prisma.doctors.findUnique({
         where: { id: doctorId },
-        select: { id: true },
+        select: { id: true, status: true },
     });
     if (doctor === null) {
         throw new HttpError(404, "NOT_FOUND", "Doctor not found");
+    }
+    if (doctor.status !== "ACTIVE" && doctor.status !== "ON_LEAVE") {
+        throw new HttpError(409, "DOCTOR_UNAVAILABLE", "Doctor is not available for appointments");
     }
 
     // Validate patient exists.
@@ -351,7 +357,11 @@ export async function bookAppointment(
         const slotMinute = Number(slotParts.find((p) => p.type === "minute")?.value ?? "0");
         const slotMinutes = slotHour * 60 + slotMinute;
 
-        if (slotMinutes >= startMinutes && slotMinutes + avail.slot_duration_min <= endMinutes) {
+        if (
+            slotMinutes >= startMinutes &&
+            (slotMinutes - startMinutes) % avail.slot_duration_min === 0 &&
+            slotMinutes + avail.slot_duration_min <= endMinutes
+        ) {
             slotDurationMin = avail.slot_duration_min;
             break;
         }
@@ -525,7 +535,7 @@ export async function transitionAppointment(
     return prisma.$transaction(async (tx) => {
         const current = await tx.appointments.findUnique({
             where: { id: appointmentId },
-            select: { status: true },
+            select: { status: true, starts_at: true },
         });
         if (current === null) {
             throw new HttpError(404, "NOT_FOUND", "Appointment not found");
@@ -535,6 +545,13 @@ export async function transitionAppointment(
                 409,
                 "INVALID_APPOINTMENT_TRANSITION",
                 "Invalid appointment status transition",
+            );
+        }
+        if (status === "NO_SHOW" && current.starts_at > new Date()) {
+            throw new HttpError(
+                409,
+                "APPOINTMENT_NOT_STARTED",
+                "An appointment cannot be marked as a no-show before it starts",
             );
         }
 
@@ -616,9 +633,7 @@ export async function cancelAppointment(
             throw new HttpError(404, "NOT_FOUND", "Appointment not found");
         }
         const cancellableStatuses: appointment_status[] =
-            input.patientId === undefined
-                ? ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"]
-                : ["BOOKED"];
+            input.patientId === undefined ? ["BOOKED", "CHECKED_IN"] : ["BOOKED"];
         if (!cancellableStatuses.includes(appointment.status)) {
             throw new HttpError(
                 409,

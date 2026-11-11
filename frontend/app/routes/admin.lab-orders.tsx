@@ -1,311 +1,256 @@
-import type { LabOrderQueueResponse } from "@hms/shared";
-import { type FormEvent, type JSX, useEffect, useState } from "react";
+import type { EnterLabResultsRequest, LabOrderQueueResponse } from "@hms/shared";
+import { type FormEvent, type JSX, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
 import { getSession } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
-import { collectLabSample, enterLabResults, fetchLabOrders, verifyLabResults } from "../lib/lab";
-import type { Route } from "./+types/admin.lab-orders";
+import {
+    collectLabSample,
+    enterLabResults,
+    fetchUnverifiedLabOrders,
+    verifyLabResults,
+} from "../lib/lab-tests";
 
-export function meta(_args: Route.MetaArgs) {
-    return [{ title: "Laboratory work queue | HMS" }];
+const canManageResults = (role: string): boolean =>
+    role === "ADMIN" || role === "SUPER_ADMIN" || role === "LAB_TECHNICIAN";
+
+export function meta() {
+    return [{ title: "Lab orders | HMS" }];
 }
-
-type LabOrder = LabOrderQueueResponse["orders"][number];
-type EditableItem = LabOrder["items"][number];
-
-const statusClass: Record<string, string> = {
-    ORDERED: "bg-warning-soft text-warning-soft-fg ring-warning-line",
-    SAMPLE_COLLECTED: "bg-accent-soft text-accent-soft-fg ring-accent-line",
-    RESULT_ENTERED: "bg-primary-soft text-primary-soft-fg ring-primary-line",
-    VERIFIED: "bg-success-soft text-success-soft-fg ring-success-line",
-};
 
 export default function AdminLabOrders(): JSX.Element {
     const navigate = useNavigate();
-    const [orders, setOrders] = useState<LabOrder[]>([]);
-    const [selected, setSelected] = useState<LabOrder | null>(null);
-    const [items, setItems] = useState<EditableItem[]>([]);
+    const [result, setResult] = useState<LabOrderQueueResponse | null>(null);
     const [loading, setLoading] = useState(true);
-    const [busy, setBusy] = useState(false);
+    const [busyId, setBusyId] = useState<number | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
 
     useEffect(() => {
         const session = getSession();
-        if (session === null) {
-            navigate("/login", { replace: true });
-            return;
-        }
-        if (session.role !== "LAB_TECHNICIAN") {
-            navigate("/dashboard", { replace: true });
-            return;
-        }
-        void fetchLabOrders()
-            .then((result) => setOrders(result.orders))
-            .catch((caught: unknown) =>
-                setError(caught instanceof Error ? caught.message : "Unable to load lab orders."),
-            )
-            .finally(() => setLoading(false));
+        if (session === null) navigate("/login", { replace: true });
+        else if (!canManageResults(session.role)) navigate("/dashboard", { replace: true });
     }, [navigate]);
 
-    const choose = (order: LabOrder): void => {
-        setSelected(order);
-        setItems(order.items);
+    const load = useCallback(async (): Promise<void> => {
+        setLoading(true);
+        setError(null);
+        try {
+            setResult(await fetchUnverifiedLabOrders());
+        } catch (caught: unknown) {
+            setError(caught instanceof Error ? caught.message : "Unable to load the lab queue.");
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        void load();
+    }, [load]);
+
+    const act = async (
+        id: number,
+        action: () => Promise<unknown>,
+        success: string,
+    ): Promise<void> => {
+        setBusyId(id);
         setError(null);
         setNotice(null);
-    };
-
-    const refresh = async (): Promise<void> => {
-        const result = await fetchLabOrders();
-        setOrders(result.orders);
-        if (selected !== null) {
-            const next = result.orders.find((order) => order.id === selected.id) ?? null;
-            setSelected(next);
-            setItems(next?.items ?? []);
-        }
-    };
-
-    const collect = async (order: LabOrder): Promise<void> => {
-        setBusy(true);
-        setError(null);
         try {
-            await collectLabSample(order.id);
-            await refresh();
-            setNotice("Sample marked as collected.");
+            await action();
+            setNotice(success);
+            await load();
         } catch (caught: unknown) {
-            setError(caught instanceof Error ? caught.message : "Unable to collect the sample.");
+            setError(
+                caught instanceof Error ? caught.message : "The lab order could not be updated.",
+            );
         } finally {
-            setBusy(false);
+            setBusyId(null);
         }
     };
 
-    const saveResults = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    const submitResults = async (
+        event: FormEvent<HTMLFormElement>,
+        order: LabOrderQueueResponse["orders"][number],
+    ): Promise<void> => {
         event.preventDefault();
-        if (selected === null) return;
-        setBusy(true);
-        setError(null);
-        try {
-            await enterLabResults(selected.id, items);
-            await refresh();
-            setNotice("Results entered. They can now be reviewed and verified.");
-        } catch (caught: unknown) {
-            setError(caught instanceof Error ? caught.message : "Unable to save results.");
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    const verify = async (): Promise<void> => {
-        if (selected === null || !window.confirm("Verify these results and release them?")) return;
-        setBusy(true);
-        setError(null);
-        try {
-            await verifyLabResults(selected.id);
-            await refresh();
-            setNotice("Results verified and released.");
-        } catch (caught: unknown) {
-            setError(caught instanceof Error ? caught.message : "Unable to verify results.");
-        } finally {
-            setBusy(false);
-        }
+        const data = new FormData(event.currentTarget);
+        const items: EnterLabResultsRequest["items"] = order.items.map((item) => ({
+            id: item.id,
+            value: String(data.get(`value-${item.id}`) ?? ""),
+            unit: String(data.get(`unit-${item.id}`) ?? ""),
+            reference_range: item.reference_range,
+            report_file_url: String(data.get(`report-${item.id}`) ?? "") || null,
+        }));
+        await act(
+            order.id,
+            () => enterLabResults(order.id, { items }),
+            "Results saved and ready for verification.",
+        );
     };
 
     return (
-        <div className="min-h-screen bg-canvas text-fg">
+        <div className="flex min-h-screen flex-col bg-canvas text-fg">
             <SiteHeader />
             <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
-                <p className="text-sm font-medium text-primary">Laboratory</p>
-                <h1 className="mt-2 text-2xl font-semibold tracking-tight">Result work queue</h1>
+                <p className="text-sm font-semibold text-primary">Laboratory</p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight">Lab orders</h1>
                 <p className="mt-2 text-sm text-fg-muted">
-                    Collect samples, enter per-test values, review abnormal flags, and verify
-                    completed results.
+                    Collect samples, enter results, then verify them before they appear in patient
+                    records.
                 </p>
-                {(error !== null || notice !== null) && (
+                {error !== null && (
                     <p
-                        className={`mt-4 rounded-xl border p-4 text-sm ${error !== null ? "border-danger-line bg-danger-soft text-danger-soft-fg" : "border-success-line bg-success-soft text-success-soft-fg"}`}
-                        role={error !== null ? "alert" : "status"}
+                        className="mt-5 rounded-lg bg-danger-soft p-3 text-sm text-danger-soft-fg"
+                        role="alert"
                     >
-                        {error ?? notice}
+                        {error}
                     </p>
                 )}
-                <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-                    <section>
-                        <h2 className="mb-3 text-sm font-semibold">Orders</h2>
-                        {loading ? (
-                            <div
-                                className="h-64 animate-pulse rounded-xl bg-line"
-                                role="status"
-                                aria-label="Loading lab orders"
-                            />
-                        ) : orders.length === 0 ? (
-                            <p className="rounded-xl border border-line bg-surface p-6 text-sm text-fg-muted">
-                                No lab orders are waiting in the queue.
-                            </p>
-                        ) : (
-                            <ul className="space-y-3">
-                                {orders.map((order) => (
-                                    <li key={order.id}>
-                                        <button
-                                            type="button"
-                                            onClick={() => choose(order)}
-                                            className={`w-full rounded-xl border p-4 text-left shadow-xs ${selected?.id === order.id ? "border-primary-line bg-primary-soft" : "border-line bg-surface hover:bg-surface-hover"}`}
-                                        >
-                                            <span className="flex flex-wrap items-center justify-between gap-2">
-                                                <span className="font-medium">
-                                                    Order #{order.id} · {order.patient_name}
-                                                </span>
-                                                <span
-                                                    className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${statusClass[order.status] ?? "bg-surface-sunken text-fg-subtle ring-line"}`}
-                                                >
-                                                    {order.status.replaceAll("_", " ")}
-                                                </span>
-                                            </span>
-                                            <span className="mt-2 block text-sm text-fg-muted">
-                                                Dr. {order.doctor_name} ·{" "}
-                                                {formatDateTime(order.ordered_at)} ·{" "}
-                                                {order.items.length} tests
-                                            </span>
-                                        </button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </section>
-                    <section className="rounded-xl border border-line bg-surface p-5 shadow-xs">
-                        {selected === null ? (
-                            <p className="py-12 text-center text-sm text-fg-muted">
-                                Select an order to review its tests.
-                            </p>
-                        ) : (
-                            <>
+                {notice !== null && (
+                    <p
+                        className="mt-5 rounded-lg bg-success-soft p-3 text-sm text-success-soft-fg"
+                        role="status"
+                    >
+                        {notice}
+                    </p>
+                )}
+                {loading ? (
+                    <p className="mt-6 text-sm text-fg-muted" role="status">
+                        Loading orders…
+                    </p>
+                ) : result === null || result.orders.length === 0 ? (
+                    <p className="mt-6 rounded-xl border border-line bg-surface p-6 text-sm text-fg-muted">
+                        No unverified lab orders.
+                    </p>
+                ) : (
+                    <div className="mt-6 space-y-4">
+                        {result.orders.map((order) => (
+                            <article
+                                key={order.id}
+                                className="rounded-xl border border-line bg-surface p-5 shadow-xs"
+                            >
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div>
-                                        <h2 className="text-lg font-semibold">
-                                            Order #{selected.id}
+                                        <h2 className="font-semibold">
+                                            Order #{order.id} · {order.patient_name}
                                         </h2>
                                         <p className="mt-1 text-sm text-fg-muted">
-                                            {selected.patient_name} · Dr. {selected.doctor_name}
+                                            Ordered by Dr. {order.doctor_name} ·{" "}
+                                            {formatDateTime(order.ordered_at)}
                                         </p>
                                     </div>
-                                    {selected.status === "ORDERED" && (
-                                        <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() => void collect(selected)}
-                                            className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-50"
-                                        >
-                                            Collect sample
-                                        </button>
-                                    )}
+                                    <span className="rounded-full border border-line px-2.5 py-1 text-xs font-medium">
+                                        {order.status.toLowerCase().replaceAll("_", " ")}
+                                    </span>
                                 </div>
-                                <form className="mt-6 space-y-4" onSubmit={saveResults}>
-                                    {items.map((item, index) => (
-                                        <fieldset
-                                            key={item.id}
-                                            className="rounded-lg border border-line p-4"
-                                        >
-                                            <legend className="px-1 text-sm font-semibold">
-                                                {item.test_code} · {item.test_name}
-                                            </legend>
-                                            <p className="mt-1 text-xs text-fg-muted">
-                                                Reference range:{" "}
-                                                {item.reference_range ?? "Not provided"}
-                                            </p>
-                                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                                                <label className="space-y-1.5">
-                                                    <span className="text-sm font-medium">
-                                                        Result value
-                                                    </span>
-                                                    <input
-                                                        required
-                                                        disabled={
-                                                            selected.status !==
-                                                                "SAMPLE_COLLECTED" || busy
-                                                        }
-                                                        value={item.value ?? ""}
-                                                        onChange={(event) =>
-                                                            setItems((current) =>
-                                                                current.map((entry, entryIndex) =>
-                                                                    entryIndex === index
-                                                                        ? {
-                                                                              ...entry,
-                                                                              value: event.target
-                                                                                  .value,
-                                                                          }
-                                                                        : entry,
-                                                                ),
-                                                            )
-                                                        }
-                                                        className="h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg disabled:opacity-60"
-                                                    />
-                                                </label>
-                                                <label className="space-y-1.5">
-                                                    <span className="text-sm font-medium">
-                                                        Unit
-                                                    </span>
-                                                    <input
-                                                        required
-                                                        disabled={
-                                                            selected.status !==
-                                                                "SAMPLE_COLLECTED" || busy
-                                                        }
-                                                        value={item.unit ?? ""}
-                                                        onChange={(event) =>
-                                                            setItems((current) =>
-                                                                current.map((entry, entryIndex) =>
-                                                                    entryIndex === index
-                                                                        ? {
-                                                                              ...entry,
-                                                                              unit: event.target
-                                                                                  .value,
-                                                                          }
-                                                                        : entry,
-                                                                ),
-                                                            )
-                                                        }
-                                                        className="h-9 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg disabled:opacity-60"
-                                                    />
-                                                </label>
-                                            </div>
-                                            {item.abnormal_flag === true && (
-                                                <p className="mt-3 rounded-lg bg-warning-soft p-3 text-sm text-warning-soft-fg">
-                                                    Abnormal result: review before verification.
-                                                </p>
-                                            )}
-                                        </fieldset>
+                                <ul className="mt-4 divide-y divide-line">
+                                    {order.items.map((item) => (
+                                        <li key={item.id} className="py-3 text-sm">
+                                            <span className="font-medium">{item.test_name}</span>{" "}
+                                            <span className="font-mono text-xs text-fg-subtle">
+                                                {item.test_code}
+                                            </span>
+                                            <span className="block text-fg-muted">
+                                                Reference: {item.reference_range ?? "Not specified"}
+                                                {item.value !== null
+                                                    ? ` · Result: ${item.value} ${item.unit ?? ""}`
+                                                    : ""}
+                                            </span>
+                                        </li>
                                     ))}
-                                    {selected.status === "SAMPLE_COLLECTED" && (
+                                </ul>
+                                {order.status === "ORDERED" && (
+                                    <button
+                                        type="button"
+                                        disabled={busyId !== null}
+                                        onClick={() =>
+                                            void act(
+                                                order.id,
+                                                () => collectLabSample(order.id),
+                                                "Sample marked as collected.",
+                                            )
+                                        }
+                                        className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
+                                    >
+                                        {busyId === order.id ? "Saving…" : "Mark sample collected"}
+                                    </button>
+                                )}
+                                {order.status === "SAMPLE_COLLECTED" && (
+                                    <form
+                                        onSubmit={(event) => void submitResults(event, order)}
+                                        className="mt-4 space-y-3 border-t border-line pt-4"
+                                    >
+                                        <h3 className="font-medium">Enter results</h3>
+                                        {order.items.map((item) => (
+                                            <fieldset
+                                                key={item.id}
+                                                className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-2"
+                                            >
+                                                <legend className="px-1 text-sm font-medium">
+                                                    {item.test_name}
+                                                </legend>
+                                                <label className="text-sm">
+                                                    Value
+                                                    <input
+                                                        required
+                                                        name={`value-${item.id}`}
+                                                        maxLength={500}
+                                                        className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3"
+                                                    />
+                                                </label>
+                                                <label className="text-sm">
+                                                    Unit
+                                                    <input
+                                                        required
+                                                        name={`unit-${item.id}`}
+                                                        maxLength={50}
+                                                        className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3"
+                                                    />
+                                                </label>
+                                                <label className="text-sm sm:col-span-2">
+                                                    Report PDF URL (optional)
+                                                    <input
+                                                        type="url"
+                                                        name={`report-${item.id}`}
+                                                        placeholder="https://…/report.pdf"
+                                                        className="mt-1 h-10 w-full rounded-lg border border-line-strong bg-surface px-3 placeholder:text-fg-subtle"
+                                                    />
+                                                </label>
+                                            </fieldset>
+                                        ))}
                                         <button
                                             type="submit"
-                                            disabled={busy}
-                                            className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-xs hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-50"
+                                            disabled={busyId !== null}
+                                            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
                                         >
-                                            {busy ? "Saving…" : "Save results"}
+                                            Save results
                                         </button>
-                                    )}
-                                    {selected.status === "RESULT_ENTERED" && (
-                                        <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() => void verify()}
-                                            className="inline-flex h-9 items-center justify-center rounded-lg bg-success px-4 text-sm font-medium text-success-fg shadow-xs hover:bg-success-hover disabled:pointer-events-none disabled:opacity-50"
-                                        >
-                                            Verify and release
-                                        </button>
-                                    )}
-                                    {selected.status === "VERIFIED" && (
-                                        <p className="rounded-lg bg-success-soft p-3 text-sm text-success-soft-fg">
-                                            Verified results are released to the patient and
-                                            ordering doctor.
-                                        </p>
-                                    )}
-                                </form>
-                            </>
-                        )}
-                    </section>
-                </div>
+                                    </form>
+                                )}
+                                {order.status === "RESULT_ENTERED" && (
+                                    <button
+                                        type="button"
+                                        disabled={busyId !== null}
+                                        onClick={() =>
+                                            void act(
+                                                order.id,
+                                                () => verifyLabResults(order.id),
+                                                "Results verified and released to the patient and ordering doctor.",
+                                            )
+                                        }
+                                        className="mt-4 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-60"
+                                    >
+                                        {busyId === order.id
+                                            ? "Verifying…"
+                                            : "Verify and release results"}
+                                    </button>
+                                )}
+                            </article>
+                        ))}
+                    </div>
+                )}
             </main>
             <SiteFooter />
         </div>

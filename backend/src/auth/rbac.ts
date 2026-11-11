@@ -51,7 +51,7 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
     },
     billing: {
         read: [PATIENT, RECEPTIONIST, ADMIN, SUPER_ADMIN],
-        write: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
+        write: [RECEPTIONIST, ADMIN, SUPER_ADMIN],
     },
     admission: {
         read: [DOCTOR, RECEPTIONIST, ADMIN, SUPER_ADMIN],
@@ -62,5 +62,8 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
         write: [ADMIN, SUPER_ADMIN],
     },
     lab_order: { read: [DOCTOR], write: [DOCTOR] },
-    lab_results: { read: [PATIENT, DOCTOR, "LAB_TECHNICIAN"], write: ["LAB_TECHNICIAN"] },
+    lab_results: {
+        read: [PATIENT, DOCTOR, "LAB_TECHNICIAN"],
+        write: [ADMIN, SUPER_ADMIN, "LAB_TECHNICIAN"],
+    },
 };

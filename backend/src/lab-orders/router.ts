@@ -15,6 +15,7 @@ import {
     enterLabResults,
     getVerifiedLabOrder,
     listLabOrders,
+    listUnverifiedLabOrders,
     verifyLabResults,
 } from "./results.service.js";
 import { createLabOrder } from "./service.js";
@@ -29,6 +30,14 @@ const parseId = (raw: string | string[] | undefined): number => {
 export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfig): Router => {
     const router = Router();
     router.use(requireAuthentication(prisma, authConfig));
+
+    router.get(
+        "/",
+        requirePermission("lab_results", "write"),
+        async (_req: Request, res: Response): Promise<void> => {
+            res.json(labOrderQueueResponseSchema.parse(await listUnverifiedLabOrders(prisma)));
+        },
+    );
 
     router.post(
         "/consultations/:consultationId",

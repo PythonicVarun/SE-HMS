@@ -211,7 +211,24 @@ export const getPatientProfile = async (
                       advice: true,
                       follow_up_date: true,
                       completed_at: true,
-                      prescriptions: { select: { id: true, deleted_at: true } },
+                      prescriptions: {
+                          select: {
+                              id: true,
+                              deleted_at: true,
+                              issued_at: true,
+                              prescription_items: {
+                                  select: {
+                                      id: true,
+                                      drug_name: true,
+                                      strength: true,
+                                      dose: true,
+                                      frequency: true,
+                                      duration_days: true,
+                                      instructions: true,
+                                  },
+                              },
+                          },
+                      },
                   },
               })
             : Promise.resolve([]),
@@ -219,7 +236,6 @@ export const getPatientProfile = async (
             ? prisma.lab_orders.findMany({
                   where: {
                       patient_id: patient.id,
-                      status: "VERIFIED",
                       consultations: { appointments: appointmentScope },
                   },
                   orderBy: { ordered_at: "desc" },
@@ -250,6 +266,16 @@ export const getPatientProfile = async (
                       status: true,
                       total_minor: true,
                       issued_at: true,
+                      invoice_line_items: {
+                          orderBy: { id: "asc" },
+                          select: {
+                              id: true,
+                              description: true,
+                              quantity: true,
+                              unit_price_minor: true,
+                              amount_minor: true,
+                          },
+                      },
                       payments: {
                           select: {
                               amount_minor: true,
@@ -323,6 +349,14 @@ export const getPatientProfile = async (
                 consultation.prescriptions.deleted_at === null
                     ? consultation.prescriptions.id
                     : null,
+            prescription:
+                consultation.prescriptions !== null &&
+                consultation.prescriptions.deleted_at === null
+                    ? {
+                          issued_at: consultation.prescriptions.issued_at.toISOString(),
+                          items: consultation.prescriptions.prescription_items,
+                      }
+                    : null,
         })),
         lab_reports: labOrders.map((order) => ({
             id: order.id,
@@ -343,6 +377,13 @@ export const getPatientProfile = async (
             status: invoice.status,
             total_minor: invoice.total_minor.toString(),
             issued_at: invoice.issued_at?.toISOString() ?? null,
+            items: invoice.invoice_line_items.map((item) => ({
+                id: item.id,
+                description: item.description,
+                quantity: item.quantity,
+                unit_price_minor: item.unit_price_minor.toString(),
+                amount_minor: item.amount_minor.toString(),
+            })),
             payments: invoice.payments.map((payment) => ({
                 amount_minor: payment.amount_minor.toString(),
                 method: payment.method,

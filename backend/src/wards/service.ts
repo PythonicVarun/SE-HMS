@@ -192,6 +192,10 @@ export const createBed = async (
     wardId: number,
     input: CreateBedRequest,
 ): Promise<BedResponse> => {
+    if (input.status === "OCCUPIED") {
+        throw new HttpError(400, "INVALID_BED_STATUS", "Beds become occupied through admission");
+    }
+
     const ward = await prisma.wards.findUnique({
         where: { id: wardId },
         select: { id: true },
@@ -274,11 +278,22 @@ export const updateBed = async (
 
     const existing = await prisma.beds.findUnique({
         where: { id: bedId },
-        select: { id: true },
+        select: { id: true, admissions: { select: { discharged_at: true } } },
     });
 
     if (existing === null) {
         throw new HttpError(404, "BED_NOT_FOUND", "Bed was not found");
+    }
+
+    if (
+        input.status === "OCCUPIED" ||
+        (input.status !== undefined && existing.admissions?.discharged_at === null)
+    ) {
+        throw new HttpError(
+            409,
+            "BED_STATUS_MANAGED_BY_ADMISSION",
+            "Use admission to change bed occupancy",
+        );
     }
 
     const data: Prisma.bedsUpdateInput = {};

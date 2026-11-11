@@ -79,6 +79,7 @@ type SlotAppointmentsFindManyArgs = NonNullable<
  */
 const createSlotMock = (opts: {
     doctorExists?: boolean;
+    doctorStatus?: "ACTIVE" | "ON_LEAVE" | "INACTIVE" | "RETIRED";
     availabilities?: ReturnType<typeof makeAvailability>[];
     leaves?: Array<{ id: number }>;
     appointments?: Array<{
@@ -88,7 +89,11 @@ const createSlotMock = (opts: {
 }): PrismaClient => {
     return {
         doctors: {
-            findUnique: mock(async () => (opts.doctorExists === false ? null : { id: 1 })),
+            findUnique: mock(async () =>
+                opts.doctorExists === false
+                    ? null
+                    : { id: 1, status: opts.doctorStatus ?? "ACTIVE" },
+            ),
         },
         doctor_availability: {
             findMany: mock(async (args: SlotAvailabilityFindManyArgs) => {
@@ -158,6 +163,7 @@ const createSlotMock = (opts: {
  */
 const createBookingMock = (opts: {
     doctorExists?: boolean;
+    doctorStatus?: "ACTIVE" | "ON_LEAVE" | "INACTIVE" | "RETIRED";
     patientExists?: boolean;
     availabilities?: ReturnType<typeof makeAvailability>[];
     leave?: { id: number } | null;
@@ -195,7 +201,11 @@ const createBookingMock = (opts: {
 
     return {
         doctors: {
-            findUnique: mock(async () => (opts.doctorExists === false ? null : { id: 1 })),
+            findUnique: mock(async () =>
+                opts.doctorExists === false
+                    ? null
+                    : { id: 1, status: opts.doctorStatus ?? "ACTIVE" },
+            ),
         },
         patients: {
             findUnique: mock(async () => (opts.patientExists === false ? null : { id: 10 })),
@@ -369,7 +379,7 @@ describe("FR-APT-2: Slot derivation", () => {
 
         const todayDow: number =
             {
-                Sun: 0,
+                Sun: 7,
                 Mon: 1,
                 Tue: 2,
                 Wed: 3,
@@ -477,6 +487,17 @@ describe("FR-APT-2: Slot derivation", () => {
         expect(`${h}:${m}`).toBe("09:00");
     });
 
+    test("maps Sunday availability to the shared weekday value 7", async () => {
+        const date = nextDateOnDow(0);
+        const prisma = createSlotMock({
+            availabilities: [makeAvailability({ day_of_week: 7 })],
+        });
+
+        const slots = await getAvailableSlots(prisma, { doctorId: 1, date });
+
+        expect(slots).toHaveLength(6);
+    });
+
     // ── Doctor not found ────────────────────────────────────────────────────
 
     test("returns 404 when doctor does not exist", async () => {
@@ -485,6 +506,14 @@ describe("FR-APT-2: Slot derivation", () => {
         await expect(
             getAvailableSlots(prisma, { doctorId: 999, date: "2026-12-01" }),
         ).rejects.toThrow("Doctor not found");
+    });
+
+    test("rejects unavailable doctors when listing slots", async () => {
+        const prisma = createSlotMock({ doctorStatus: "RETIRED" });
+
+        await expect(
+            getAvailableSlots(prisma, { doctorId: 1, date: "2026-12-01" }),
+        ).rejects.toThrow("Doctor is not available for appointments");
     });
 });
 
@@ -524,6 +553,19 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
         ).rejects.toThrow("Doctor not found");
     });
 
+    test("rejects unavailable doctors when booking", async () => {
+        const prisma = createBookingMock({ doctorStatus: "INACTIVE" });
+
+        await expect(
+            bookAppointment(prisma, {
+                patientId: 10,
+                doctorId: 1,
+                startsAt: validStartsAt,
+                bookedByUserId: 1,
+            }),
+        ).rejects.toThrow("Doctor is not available for appointments");
+    });
+
     test("throws 404 when patient does not exist", async () => {
         const prisma = createBookingMock({ patientExists: false });
         await expect(
@@ -540,6 +582,20 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
         const prisma = createBookingMock({});
         // 08:30 is outside the 09:00-12:00 window.
         const unalignedStartsAt = `${nextMonday}T08:30:00+05:30`;
+        await expect(
+            bookAppointment(prisma, {
+                patientId: 10,
+                doctorId: 1,
+                startsAt: unalignedStartsAt,
+                bookedByUserId: 1,
+            }),
+        ).rejects.toThrow(SlotUnavailableError);
+    });
+
+    test("rejects a start time that is not aligned to the slot duration", async () => {
+        const prisma = createBookingMock({});
+        const unalignedStartsAt = `${nextMonday}T09:15:00+05:30`;
+
         await expect(
             bookAppointment(prisma, {
                 patientId: 10,
@@ -706,6 +762,25 @@ describe("HMS-59 appointment lifecycle", () => {
         });
     });
 
+    test("rejects marking a future appointment as a no-show", async () => {
+        const prisma = {
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    appointments: {
+                        findUnique: async () => ({
+                            status: "BOOKED",
+                            starts_at: new Date(Date.now() + 60 * 60 * 1000),
+                        }),
+                    },
+                }),
+        } as unknown as PrismaClient;
+
+        await expect(transitionAppointment(prisma, 1, "NO_SHOW", 2)).rejects.toMatchObject({
+            status: 409,
+            code: "APPOINTMENT_NOT_STARTED",
+        });
+    });
+
     test("requires consultation actions to own the consultation lifecycle transitions", async () => {
         const prisma = {
             $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
@@ -791,7 +866,7 @@ describe("HMS-59 appointment lifecycle", () => {
         const operations: string[] = [];
         const startsAt = `${date}T09:00:00+05:30`;
         const prisma = {
-            doctors: { findUnique: async () => ({ id: 1 }) },
+            doctors: { findUnique: async () => ({ id: 1, status: "ACTIVE" as const }) },
             patients: { findUnique: async () => ({ id: 10 }) },
             doctor_availability: {
                 findMany: async () => [makeAvailability({ day_of_week: 1 })],

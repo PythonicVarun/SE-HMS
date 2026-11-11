@@ -196,7 +196,7 @@ export default function Notifications(): JSX.Element {
                         <div className="rounded-xl border border-line bg-surface p-8 text-center">
                             <h2 className="font-semibold text-fg">You’re all caught up</h2>
                             <p className="mt-2 text-sm text-fg-muted">
-                                New HMS updates will appear here.
+                                Appointment and verified lab updates will show here when available.
                             </p>
                         </div>
                     ) : (

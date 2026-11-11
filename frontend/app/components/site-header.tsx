@@ -35,10 +35,8 @@ const patientLinks = [
     ["My appointments", "appointments"],
     ["Prescriptions", "prescriptions"],
     ["Bills", "bills"],
-    ["Medicines", "medicines"],
     ["Medical records", "records"],
     ["Lab reports", "lab-reports"],
-    ["Messages", "messages"],
 ] as const;
 
 const adminLinks = [
@@ -49,15 +47,18 @@ const adminLinks = [
     ["Lab test catalogue", "/admin/lab-tests"],
     ["Lab work queue", "/admin/lab-orders"],
     ["Audit log", "/admin/audit-logs"],
-    ["Staff / Users", "/dashboard#staff"],
+    ["Staff / Users", "/admin/users"],
     ["Beds / Rooms", "/wards"],
-    ["Billing / Invoices", "/dashboard#billing"],
-    ["Reports / Analytics", "/dashboard#reports"],
-    ["Settings", "/dashboard#settings"],
 ] as const;
 
-const staffLinks: Partial<Record<Session["role"], readonly (readonly [string, string])[]>> = {
-    LAB_TECHNICIAN: [["Lab work queue", "/admin/lab-orders"]],
+const roleLinks: Partial<Record<Session["role"], readonly (readonly [string, string])[]>> = {
+    DOCTOR: [["Consultations", "/consultations"]],
+    RECEPTIONIST: [
+        ["Book appointment", "/book-appointment"],
+        ["Patients", "/patients"],
+        ["Beds / Rooms", "/wards"],
+    ],
+    LAB_TECHNICIAN: [["Lab orders", "/admin/lab-orders"]],
 };
 
 function ProfileIcon() {
@@ -175,18 +176,22 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
                                 <ProfileIcon />
                                 Profile overview
                             </Link>
-                            {(staffLinks[session?.role ?? "PATIENT"] ?? patientLinks).map(
-                                ([label, href]) => (
-                                    <Link
-                                        key={href}
-                                        to={href.startsWith("/") ? href : `/dashboard#${href}`}
-                                        onClick={onClose}
-                                        className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-                                    >
-                                        {label}
-                                    </Link>
-                                ),
-                            )}
+                            {(session?.role === "PATIENT"
+                                ? patientLinks.map(
+                                      ([label, section]) =>
+                                          [label, `/dashboard#${section}`] as const,
+                                  )
+                                : (roleLinks[session?.role ?? "PATIENT"] ?? [])
+                            ).map(([label, href]) => (
+                                <Link
+                                    key={href}
+                                    to={href}
+                                    onClick={onClose}
+                                    className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                                >
+                                    {label}
+                                </Link>
+                            ))}
                         </>
                     )}
                 </nav>

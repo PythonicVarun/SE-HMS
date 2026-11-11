@@ -9,6 +9,61 @@ import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { notifyVerifiedLabReportEmail } from "../notifications/email.js";
 
+export const listUnverifiedLabOrders = async (
+    prisma: PrismaClient,
+): Promise<LabOrderQueueResponse> => {
+    const orders = await prisma.lab_orders.findMany({
+        where: { status: { in: ["ORDERED", "SAMPLE_COLLECTED", "RESULT_ENTERED"] } },
+        orderBy: { ordered_at: "asc" },
+        select: {
+            id: true,
+            consultation_id: true,
+            patient_id: true,
+            ordered_by_doctor_id: true,
+            status: true,
+            ordered_at: true,
+            patients: { select: { name: true } },
+            doctors: { select: { users: { select: { name: true } } } },
+            lab_order_items: {
+                orderBy: { id: "asc" },
+                select: {
+                    id: true,
+                    lab_test_id: true,
+                    value: true,
+                    unit: true,
+                    abnormal_flag: true,
+                    reference_range: true,
+                    report_file_url: true,
+                    lab_tests: { select: { code: true, name: true } },
+                },
+            },
+        },
+    });
+    return {
+        orders: orders.map((order) => ({
+            id: order.id,
+            consultation_id: order.consultation_id,
+            patient_id: order.patient_id,
+            ordered_by_doctor_id: order.ordered_by_doctor_id,
+            status: order.status,
+            ordered_at: order.ordered_at.toISOString(),
+            patient_name: order.patients.name,
+            doctor_name: order.doctors.users.name,
+            items: order.lab_order_items.map((item) => ({
+                id: item.id,
+                lab_test_id: item.lab_test_id,
+                test_code: item.lab_tests.code,
+                test_name: item.lab_tests.name,
+                reference_range: item.reference_range,
+                value: item.value,
+                unit: item.unit,
+                abnormal_flag: item.abnormal_flag,
+                report_file_url: item.report_file_url,
+            })),
+        })),
+    };
+};
+
 export const isAbnormalLabResult = (value: string, range: string | null): boolean => {
     if (range === null) return false;
     const result = Number(value);

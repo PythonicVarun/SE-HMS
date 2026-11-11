@@ -2,12 +2,14 @@ import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 
 export interface AuditEntry {
     actorUserId: number;
-    action: "CREATE" | "UPDATE" | "DELETE" | "MEDICAL_RECORD_READ";
+    action: string;
     entityType: string;
-    entityId: number;
+    entityId?: number;
     before?: Prisma.InputJsonValue;
     after?: Prisma.InputJsonValue;
     ipAddress?: string;
+    beforeJson?: Prisma.InputJsonValue;
+    afterJson?: Prisma.InputJsonValue;
 }
 
 export const recordAudit = async (
@@ -20,14 +22,14 @@ export const recordAudit = async (
             action: entry.action,
             entity_type: entry.entityType,
             entity_id: entry.entityId,
-            before_json: entry.before,
-            after_json: entry.after,
+            before_json: entry.beforeJson ?? entry.before,
+            after_json: entry.afterJson ?? entry.after,
             ip_address: entry.ipAddress,
         },
     });
 };
 
 export const recordAuditLog = async (
-    prisma: Pick<PrismaClient, "audit_logs">,
+    prisma: PrismaClient | Prisma.TransactionClient,
     entry: AuditEntry,
 ): Promise<void> => recordAudit(prisma, entry);
