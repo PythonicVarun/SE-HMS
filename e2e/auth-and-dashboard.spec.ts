@@ -315,7 +315,7 @@ test("doctor records a consultation, prescription, and completes the visit", asy
     await page.getByLabel("Frequency").fill("Once daily");
     await page.getByLabel("Duration (days)").fill("5");
     await page.getByRole("button", { name: "Save prescription" }).click();
-    await expect(page.getByText(/Prescribed: Synthetic E2E medicine/).first()).toBeVisible();
+    await expect(page.getByText(/Synthetic E2E medicine · 10 mg/).first()).toBeVisible();
     const consultationId = Number(new URL(page.url()).pathname.split("/").at(-1));
     const completion = await page.evaluate(async (id) => {
         const storedToken = localStorage.getItem("hms-token");
@@ -329,7 +329,7 @@ test("doctor records a consultation, prescription, and completes the visit", asy
     }, consultationId);
     expect(completion?.status).toBe(200);
     expect(completion?.body.appointmentStatus).toBe("COMPLETED");
-    await gotoHydratedPage(page, `/consultations/${consultationId}`);
+    await page.goto(`/consultations/${consultationId}`);
     await expect(page.getByText("Completed", { exact: true })).toBeVisible();
 });
 
