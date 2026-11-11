@@ -7,6 +7,7 @@ These state machines cover appointment, lab-order, invoice, and bed lifecycles.
 ![Rendered appointment state diagram](rendered/state/appointment.png)
 
 ```mermaid
+%%{init: {"theme": "redux-color", "look": "classic"}}%%
 stateDiagram-v2
     [*] --> BOOKED
     BOOKED --> CHECKED_IN: check in
@@ -26,6 +27,7 @@ stateDiagram-v2
 ![Rendered lab order state diagram](rendered/state/lab_order.png)
 
 ```mermaid
+%%{init: {"theme": "redux-color", "look": "classic"}}%%
 stateDiagram-v2
     [*] --> ORDERED
     ORDERED --> SAMPLE_COLLECTED: collect sample
@@ -39,6 +41,7 @@ stateDiagram-v2
 ![Rendered invoice state diagram](rendered/state/invoice.png)
 
 ```mermaid
+%%{init: {"theme": "redux-color", "look": "classic"}}%%
 stateDiagram-v2
     [*] --> DRAFT
     DRAFT --> ISSUED: issue invoice
@@ -58,6 +61,7 @@ stateDiagram-v2
 ![Rendered bed state diagram](rendered/state/bed.png)
 
 ```mermaid
+%%{init: {"theme": "redux-color", "look": "classic"}}%%
 stateDiagram-v2
     [*] --> AVAILABLE
     AVAILABLE --> OCCUPIED: admit patient
