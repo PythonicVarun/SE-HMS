@@ -7,8 +7,11 @@ import { canAccessConsultations } from "./consultations";
 describe("protected route access", () => {
     test("recognizes public and protected pages", () => {
         expect(isPublicPath("/login")).toBe(true);
-        expect(isPublicPath("/doctors")).toBe(false);
+        expect(isPublicPath("/doctors/1")).toBe(true);
+        expect(isAuthenticationPath("/login")).toBe(true);
         expect(isAuthenticationPath("/register")).toBe(true);
+        expect(isPublicPath("/dashboard")).toBe(false);
+        
     });
 
     test("allows only admins into admin pages", () => {
