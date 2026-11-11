@@ -48,10 +48,25 @@ const bookTestAppointment = async (
     await page.getByRole("button", { name: /Synthetic E2E DOCTOR/ }).click();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByRole("heading", { name: /Choose a date and time/ }).waitFor();
-    await page
-        .getByRole("button", { name: /^\d{2}:\d{2}$/ })
-        .nth(slotIndex)
-        .click();
+    await expect(page.getByText("Loading this doctor's schedule…")).toBeHidden();
+    const dateButtons = page.getByRole("button", {
+        name: /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} \w{3}$/,
+    });
+    const times = page.getByRole("button", { name: /^\d{2}:\d{2}$/ });
+    const noTimes = page.getByText("No appointment times are available on this date.");
+    let dateWithSlot = false;
+    for (let index = 0; index < (await dateButtons.count()); index++) {
+        await dateButtons.nth(index).click();
+        await expect
+            .poll(async () => (await times.count()) + (await noTimes.count()))
+            .toBeGreaterThan(0);
+        if ((await times.count()) > slotIndex) {
+            dateWithSlot = true;
+            break;
+        }
+    }
+    expect(dateWithSlot).toBe(true);
+    await times.nth(slotIndex).click();
     await page.getByLabel("Reason for visit").fill("E2E-PLAYWRIGHT booking");
     await page.getByRole("button", { name: "Review", exact: true }).click();
 
@@ -285,7 +300,7 @@ test("doctor records a consultation, prescription, and completes the visit", asy
     await expect(page.getByRole("heading", { name: "Consultation worklist" })).toBeVisible();
     await page
         .getByRole("listitem")
-        .filter({ hasText: "Synthetic E2E PATIENT" })
+        .filter({ hasText: /Synthetic E2E PATIENT.*Checked in/ })
         .last()
         .getByRole("button", { name: "Start consultation" })
         .click();
