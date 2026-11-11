@@ -384,6 +384,10 @@ html.light-theme {
     touch-action: manipulation;
 }
 
+main {
+    min-height: calc(100vh - calc(var(--spacing) * 14));
+}
+
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
