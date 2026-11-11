@@ -7,8 +7,10 @@ import {
     createAmendment,
     createPrescription,
     getConsultationDetail,
+    getDoctorConsultationWorklist,
     getPatientClinicalHistory,
     openConsultation,
+    updateConsultation,
 } from "./service.js";
 
 // Helper to construct a mock doctor lookup
@@ -131,6 +133,7 @@ describe("FR-CON-3 — Prescriptions & Medication Orders", () => {
                             return { count: 2 };
                         }),
                     },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return callback(tx);
             }),
@@ -311,8 +314,16 @@ describe("FR-CON-3 — Prescriptions & Medication Orders", () => {
 describe("FR-CON-4 — Previous Consultation, Prescription & Allergy History", () => {
     test("7, 8, 9, 10, 11. Doctor can retrieve patient history with previous consultations, prescriptions, and allergies", async () => {
         let queriedConsultationsWhere: unknown;
+        const audited: Array<{ entity_type: string; entity_id: number | null }> = [];
+        const createAudit = mock(
+            async (args: { data: { entity_type: string; entity_id: number | null } }) => {
+                audited.push(args.data);
+                return {};
+            },
+        );
 
         const prismaMock = {
+            audit_logs: { create: createAudit },
             doctors: {
                 findUnique: mock(async () => createDoctorMock(1, "Dr. Jane Smith")),
             },
@@ -383,6 +394,11 @@ describe("FR-CON-4 — Previous Consultation, Prescription & Allergy History", (
         expect(history.patient.name).toBe("Asha Rao");
         expect(history.patient.allergies).toBe("Severe penicillin allergy, Aspirin");
         expect(history.patient.chronic_conditions).toBe("Hypertension");
+        expect(audited).toEqual([
+            expect.objectContaining({ entity_type: "patients", entity_id: 42 }),
+            expect.objectContaining({ entity_type: "consultations", entity_id: 85 }),
+            expect.objectContaining({ entity_type: "prescriptions", entity_id: 40 }),
+        ]);
 
         // 8. History contains previous consultations
         expect(history.consultations).toHaveLength(1);
@@ -489,18 +505,23 @@ describe("FR-CON-6 — Immutable Completed Consultations & Append-Only Amendment
                 findUnique: mock(async () => createCompletedConsultationMock(1, 100)),
                 update: updateConsultationMock,
             },
-            consultation_amendments: {
-                create: mock(async (args: { data: unknown }) => {
-                    amendmentCreatedRows.push(args.data);
-                    return {
-                        id: 1,
-                        consultation_id: 100,
-                        author_user_id: 10,
-                        text: "Addendum: patient reported mild nausea after first dose.",
-                        created_at: new Date("2026-10-07T12:00:00Z"),
-                    };
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    consultation_amendments: {
+                        create: mock(async (args: { data: unknown }) => {
+                            amendmentCreatedRows.push(args.data);
+                            return {
+                                id: 1,
+                                consultation_id: 100,
+                                author_user_id: 10,
+                                text: "Addendum: patient reported mild nausea after first dose.",
+                                created_at: new Date("2026-10-07T12:00:00Z"),
+                            };
+                        }),
+                    },
+                    audit_logs: { create: mock(async () => ({})) },
                 }),
-            },
+            ),
         } as unknown as PrismaClient;
 
         const amendment = await createAmendment(
@@ -544,23 +565,32 @@ describe("FR-CON-6 — Immutable Completed Consultations & Append-Only Amendment
             consultations: {
                 findUnique: mock(async () => createCompletedConsultationMock(1, 100)),
             },
-            consultation_amendments: {
-                create: mock(
-                    async (args: {
-                        data: { consultation_id: number; author_user_id: number; text: string };
-                    }) => {
-                        const row = {
-                            id: nextId++,
-                            consultation_id: args.data.consultation_id,
-                            author_user_id: args.data.author_user_id,
-                            text: args.data.text,
-                            created_at: new Date(Date.now() + nextId * 1000),
-                        };
-                        storedAmendments.push(row);
-                        return row;
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    consultation_amendments: {
+                        create: mock(
+                            async (args: {
+                                data: {
+                                    consultation_id: number;
+                                    author_user_id: number;
+                                    text: string;
+                                };
+                            }) => {
+                                const row = {
+                                    id: nextId++,
+                                    consultation_id: args.data.consultation_id,
+                                    author_user_id: args.data.author_user_id,
+                                    text: args.data.text,
+                                    created_at: new Date(Date.now() + nextId * 1000),
+                                };
+                                storedAmendments.push(row);
+                                return row;
+                            },
+                        ),
                     },
-                ),
-            },
+                    audit_logs: { create: mock(async () => ({})) },
+                }),
+            ),
         } as unknown as PrismaClient;
 
         // Append first amendment
@@ -633,7 +663,15 @@ describe("FR-CON-6 — Immutable Completed Consultations & Append-Only Amendment
 
 describe("Consultation Detail endpoint service", () => {
     test("Doctor can fetch consultation detail with prescription and amendments", async () => {
+        const audited: Array<{ entity_type: string; entity_id: number | null }> = [];
+        const createAudit = mock(
+            async (args: { data: { entity_type: string; entity_id: number | null } }) => {
+                audited.push(args.data);
+                return {};
+            },
+        );
         const prismaMock = {
+            audit_logs: { create: createAudit },
             doctors: {
                 findUnique: mock(async () => createDoctorMock(1, "Dr. Jane Smith")),
             },
@@ -651,7 +689,10 @@ describe("Consultation Detail endpoint service", () => {
                     appointments: {
                         doctor_id: 1,
                         patient_id: 42,
-                        doctors: { users: { name: "Dr. Jane Smith" } },
+                        doctors: {
+                            registration_no: "DOC-12345",
+                            users: { name: "Dr. Jane Smith" },
+                        },
                         patients: { name: "Asha Rao" },
                     },
                     prescriptions: {
@@ -695,6 +736,10 @@ describe("Consultation Detail endpoint service", () => {
         expect(detail.prescription?.items[0]?.drug_name).toBe("Ibuprofen");
         expect(detail.amendments).toHaveLength(1);
         expect(detail.amendments[0]?.text).toBe("Advised patient to keep a headache diary.");
+        expect(audited).toEqual([
+            expect.objectContaining({ entity_type: "consultations", entity_id: 100 }),
+            expect.objectContaining({ entity_type: "prescriptions", entity_id: 5 }),
+        ]);
     });
 });
 
@@ -805,7 +850,17 @@ describe("consultation workflow", () => {
                 }),
             }),
         );
-        expect(createAudit).toHaveBeenCalledTimes(1);
+        expect(createAudit).toHaveBeenCalledTimes(3);
+        expect(createAudit).toHaveBeenCalledWith({
+            data: expect.objectContaining({
+                actor_user_id: 99,
+                action: "CREATE",
+                entity_type: "invoices",
+                entity_id: 55,
+                after_json: { total_minor: "85000", source_type: "CONSULTATION" },
+                ip_address: "203.0.113.4",
+            }),
+        });
     });
 
     test("does not post an invoice when the consultation was already completed", async () => {
@@ -823,5 +878,97 @@ describe("consultation workflow", () => {
             status: 409,
         });
         expect(createInvoice).not.toHaveBeenCalled();
+    });
+});
+
+describe("consultation screens", () => {
+    test("limits the worklist query to the signed-in doctor's checked-in patients", async () => {
+        const findAppointments = mock(async () => [
+            {
+                id: 12,
+                starts_at: new Date("2026-11-01T10:00:00Z"),
+                status: "CHECKED_IN",
+                patients: { name: "Synthetic Patient" },
+                consultations: null,
+            },
+        ]);
+        const prisma = createMock({ appointments: { findMany: findAppointments } });
+        Object.assign(prisma, { appointments: { findMany: findAppointments } });
+
+        const result = await getDoctorConsultationWorklist(prisma, 10);
+
+        expect(findAppointments).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    doctor_id: 4,
+                    status: { in: ["CHECKED_IN", "IN_CONSULTATION"] },
+                }),
+            }),
+        );
+        expect(result).toEqual([
+            {
+                appointment_id: 12,
+                patient_name: "Synthetic Patient",
+                starts_at: "2026-11-01T10:00:00.000Z",
+                status: "CHECKED_IN",
+                consultation_id: null,
+            },
+        ]);
+    });
+
+    test("rejects edits to a completed consultation", async () => {
+        const findConsultation = mock(async () => ({
+            id: 7,
+            chief_complaint: "Headache",
+            findings: null,
+            diagnosis: null,
+            advice: null,
+            follow_up_date: null,
+            completed_at: new Date(),
+            appointments: { doctor_id: 4 },
+        }));
+        const update = mock(async () => consultation);
+        const prisma = createMock({ consultations: { update } });
+        Object.assign(prisma, { consultations: { findUnique: findConsultation } });
+
+        await expect(
+            updateConsultation(prisma, 7, 10, { chiefComplaint: "Changed note" }),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(update).not.toHaveBeenCalled();
+    });
+
+    test("does not overwrite a consultation completed after the initial read", async () => {
+        const findConsultation = mock(async () => ({
+            id: 7,
+            chief_complaint: "Headache",
+            findings: null,
+            diagnosis: null,
+            advice: null,
+            follow_up_date: null,
+            completed_at: null,
+            appointments: { doctor_id: 4 },
+        }));
+        const updateMany = mock(async () => ({ count: 0 }));
+        const prisma = createMock({ consultations: { updateMany } });
+        Object.assign(prisma, { consultations: { findUnique: findConsultation } });
+
+        await expect(
+            updateConsultation(prisma, 7, 10, { chiefComplaint: "Changed note" }),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(updateMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { id: 7, completed_at: null } }),
+        );
+    });
+
+    test("does not let a patient read another patient's prescription", async () => {
+        const prisma = {
+            doctors: { findUnique: mock(async () => null) },
+            patients: { findUnique: mock(async () => ({ id: 99 })) },
+            consultations: {
+                findUnique: mock(async () => ({ appointments: { doctor_id: 4, patient_id: 42 } })),
+            },
+        } as unknown as PrismaClient;
+
+        await expect(getConsultationDetail(prisma, 77, 7)).rejects.toMatchObject({ status: 403 });
     });
 });

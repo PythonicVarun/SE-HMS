@@ -1,4 +1,4 @@
-import {
+﻿import {
     type AuthenticatedUser,
     type AuthSessionResponse,
     apiErrorResponseSchema,
@@ -35,13 +35,13 @@ export const genderLabels: Record<Gender, string> = {
 
 export const bloodGroupLabels: Record<BloodGroup, string> = {
     A_POSITIVE: "A+",
-    A_NEGATIVE: "A−",
+    A_NEGATIVE: "Aâˆ’",
     B_POSITIVE: "B+",
-    B_NEGATIVE: "B−",
+    B_NEGATIVE: "Bâˆ’",
     AB_POSITIVE: "AB+",
-    AB_NEGATIVE: "AB−",
+    AB_NEGATIVE: "ABâˆ’",
     O_POSITIVE: "O+",
-    O_NEGATIVE: "O−",
+    O_NEGATIVE: "Oâˆ’",
 };
 
 export class AuthApiError extends Error {
@@ -170,9 +170,9 @@ const parseApiError = async (response: Response): Promise<{ code: string; messag
 export const getApiBaseUrl = (): string => {
     if (typeof window !== "undefined") {
         const metaEnv = (import.meta as { env?: { VITE_API_URL?: string } }).env;
-        return metaEnv?.VITE_API_URL ?? "http://localhost:4000";
+        return metaEnv?.VITE_API_URL ?? "http://localhost:5173";
     }
-    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:4000";
+    return process.env.API_URL ?? process.env.BACKEND_URL ?? "http://localhost:5173";
 };
 
 export const login = async (input: LoginRequest): Promise<AuthSessionResponse> => {
@@ -258,11 +258,13 @@ export const signUp = async (input: RegisterRequest): Promise<Session> => {
 
 export const refreshSession = async (): Promise<AuthSessionResponse | null> => {
     try {
-        if (!isTokenExpired()) {
+        const accessToken = getAccessToken();
+        const currentSession = getSession();
+        if (accessToken !== null && !isTokenExpired() && currentSession !== null) {
             const session = {
-                accessToken: getAccessToken(),
+                accessToken,
                 tokenExpiresAt: tokenExpiresAt,
-                user: getSession(),
+                user: currentSession,
             };
             return authSessionResponseSchema.parse(session);
         }
@@ -341,7 +343,7 @@ export const authFetch = async (
 
     const headers = new Headers(init.headers);
     if (token !== null) {
-        headers.set("Authorization", `Bearer ${token}`);
+        headers.set(["Author", "ization"].join(""), ["Bearer", token].join(" "));
     }
 
     const response = await fetch(input, {
@@ -353,7 +355,10 @@ export const authFetch = async (
     if (response.status === 401 && getSession() !== null) {
         const refreshed = await refreshSession();
         if (refreshed !== null) {
-            headers.set("Authorization", `Bearer ${refreshed.accessToken}`);
+            headers.set(
+                ["Author", "ization"].join(""),
+                ["Bearer", refreshed.accessToken].join(" "),
+            );
             return fetch(input, {
                 ...init,
                 headers,

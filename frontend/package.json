@@ -7,13 +7,12 @@
         "dev": "react-router dev",
         "start": "react-router-serve ./build/server/index.js",
         "typecheck": "react-router typegen && tsc",
-        "test": "echo \"no tests yet\" && exit 0"
+        "test": "bun test"
     },
     "dependencies": {
         "@hms/shared": "workspace:*",
         "@react-router/node": "^8.3.1",
         "@react-router/serve": "^8.3.1",
-        "isbot": "^5.2.2",
         "react": "^19.2.8",
         "react-dom": "^19.2.8",
         "react-router": "^8.3.1"
@@ -26,6 +25,7 @@
         "@types/react": "^19.2.18",
         "@types/react-dom": "^19.2.5",
         "code-inspector-plugin": "^2.0.8",
+        "isbot": "^5.2.3",
         "tailwindcss": "^4.3.3",
         "typescript": "^5.9.3",
         "vite": "^8.2.2"

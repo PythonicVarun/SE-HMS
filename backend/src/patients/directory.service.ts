@@ -193,6 +193,7 @@ export const getPatientProfile = async (
                 starts_at: true,
                 ends_at: true,
                 status: true,
+                doctor_id: true,
                 doctors: { select: { users: { select: { name: true } } } },
             },
         }),
@@ -211,6 +212,24 @@ export const getPatientProfile = async (
                       advice: true,
                       follow_up_date: true,
                       completed_at: true,
+                      prescriptions: {
+                          select: {
+                              id: true,
+                              deleted_at: true,
+                              issued_at: true,
+                              prescription_items: {
+                                  select: {
+                                      id: true,
+                                      drug_name: true,
+                                      strength: true,
+                                      dose: true,
+                                      frequency: true,
+                                      duration_days: true,
+                                      instructions: true,
+                                  },
+                              },
+                          },
+                      },
                   },
               })
             : Promise.resolve([]),
@@ -218,7 +237,6 @@ export const getPatientProfile = async (
             ? prisma.lab_orders.findMany({
                   where: {
                       patient_id: patient.id,
-                      status: "VERIFIED",
                       consultations: { appointments: appointmentScope },
                   },
                   orderBy: { ordered_at: "desc" },
@@ -249,6 +267,16 @@ export const getPatientProfile = async (
                       status: true,
                       total_minor: true,
                       issued_at: true,
+                      invoice_line_items: {
+                          orderBy: { id: "asc" },
+                          select: {
+                              id: true,
+                              description: true,
+                              quantity: true,
+                              unit_price_minor: true,
+                              amount_minor: true,
+                          },
+                      },
                       payments: {
                           select: {
                               amount_minor: true,
@@ -269,6 +297,24 @@ export const getPatientProfile = async (
             entityId: patient.id,
             ipAddress,
         });
+        for (const consultation of consultations) {
+            await recordAuditLog(prisma, {
+                actorUserId: principal.userId,
+                action: "MEDICAL_RECORD_READ",
+                entityType: "consultations",
+                entityId: consultation.id,
+                ipAddress,
+            });
+        }
+        for (const order of labOrders) {
+            await recordAuditLog(prisma, {
+                actorUserId: principal.userId,
+                action: "MEDICAL_RECORD_READ",
+                entityType: "lab_orders",
+                entityId: order.id,
+                ipAddress,
+            });
+        }
     }
 
     return {
@@ -289,6 +335,7 @@ export const getPatientProfile = async (
             starts_at: appointment.starts_at.toISOString(),
             ends_at: appointment.ends_at.toISOString(),
             status: appointment.status,
+            doctor_id: appointment.doctor_id,
             doctor_name: appointment.doctors.users.name,
         })),
         consultations: consultations.map((consultation) => ({
@@ -299,6 +346,19 @@ export const getPatientProfile = async (
             advice: consultation.advice,
             follow_up_date: consultation.follow_up_date?.toISOString().slice(0, 10) ?? null,
             completed_at: consultation.completed_at?.toISOString() ?? null,
+            prescription_id:
+                consultation.prescriptions !== null &&
+                consultation.prescriptions.deleted_at === null
+                    ? consultation.prescriptions.id
+                    : null,
+            prescription:
+                consultation.prescriptions !== null &&
+                consultation.prescriptions.deleted_at === null
+                    ? {
+                          issued_at: consultation.prescriptions.issued_at.toISOString(),
+                          items: consultation.prescriptions.prescription_items,
+                      }
+                    : null,
         })),
         lab_reports: labOrders.map((order) => ({
             id: order.id,
@@ -306,11 +366,11 @@ export const getPatientProfile = async (
             ordered_at: order.ordered_at.toISOString(),
             items: order.lab_order_items.map((item) => ({
                 test_name: item.lab_tests.name,
-                value: item.value,
-                unit: item.unit,
+                value: order.status === "VERIFIED" ? item.value : null,
+                unit: order.status === "VERIFIED" ? item.unit : null,
                 reference_range: item.reference_range,
-                abnormal_flag: item.abnormal_flag,
-                report_file_url: item.report_file_url,
+                abnormal_flag: order.status === "VERIFIED" ? item.abnormal_flag : false,
+                report_file_url: order.status === "VERIFIED" ? item.report_file_url : null,
             })),
         })),
         invoices: invoices.map((invoice) => ({
@@ -319,6 +379,13 @@ export const getPatientProfile = async (
             status: invoice.status,
             total_minor: invoice.total_minor.toString(),
             issued_at: invoice.issued_at?.toISOString() ?? null,
+            items: invoice.invoice_line_items.map((item) => ({
+                id: item.id,
+                description: item.description,
+                quantity: item.quantity,
+                unit_price_minor: item.unit_price_minor.toString(),
+                amount_minor: item.amount_minor.toString(),
+            })),
             payments: invoice.payments.map((payment) => ({
                 amount_minor: payment.amount_minor.toString(),
                 method: payment.method,

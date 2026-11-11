@@ -36,12 +36,6 @@ DESIGN.md                   Design system: tokens, component specs, accessibilit
 AGENTS.md                   Working rules for coding agents, whichever tool a member uses
 ```
 
-Planned, not yet present:
-
-```
-backend/prisma/seed.ts     Seed script for NFR-8
-```
-
 Section 7 of the report puts Prisma at the repository root. It lives under `backend/`
 instead, because the backend is the only consumer, the CLI is a backend dependency, and
 the generated client has to resolve from `backend/node_modules`. A root `prisma/` would
@@ -57,14 +51,6 @@ bun install                                 # installs all three, then builds sh
 cd frontend && bun run dev                  # http://localhost:5173
 cd backend  && bun run dev                  # http://localhost:4000
 ```
-
-The frontend calls the backend at `http://localhost:4000` by default. Set `VITE_API_URL` when
-using another API address; `BACKEND_URL` configures the Vite development proxy.
-
-From the repository root, `just dev` starts the backend and frontend together. Redis, Redis
-Insights and Mailpit are optional Podman services; if Podman is not installed, `just dev`
-starts the application services and prints a warning instead of failing. Run `just redis`,
-`just redis-insights` or `just mailpit` after installing Podman when those services are needed.
 
 `bun install` runs a `postinstall` that builds `shared/`, because `backend` and
 `frontend` resolve `@hms/shared` through its compiled `dist/`. If you edit `shared/`,
@@ -96,6 +82,47 @@ removes the database volume.
 
 ### Scripts
 
+#### NFR-8 demo seed and service coverage
+
+Apply migrations to a disposable PostgreSQL database whose name contains `demo` or `test`, then
+run the synthetic demo seed from the repository root:
+
+```bash
+DATABASE_URL='postgresql://…/hms_demo' bun run seed:demo
+```
+
+The seed creates 5,000 synthetic patients with 20,000 historical appointments, one patient with no
+appointments, a doctor with availability and all 16 half-hour slots booked from 09:00 to 17:00 next
+Monday, and an unpaid invoice issued 45 days ago. The schema has no invoice due-date field, so the
+invoice age is the overdue example. Seed rows use the `NFR8DEMO` marker. A complete repeat is a
+no-op; partial data is reported and left untouched. The database-name check prevents accidental
+seeding of a regularly named database.
+
+The backend CI test job runs the unit and integration suite with Bun coverage, enforces at least
+60% aggregate service-layer line coverage, and uploads `coverage/lcov.info` as a workflow artifact.
+Run the same gate locally with `bun run --filter backend test:coverage`.
+
+#### NFR-1 performance check
+
+Use a disposable PostgreSQL database with `perf` in its name. Apply migrations, choose an existing
+doctor and user for booking rows, then seed and benchmark the API connected to that database:
+
+```bash
+HMS_PERF_DATABASE_URL='postgresql://…/hms_perf' HMS_PERF_DOCTOR_ID=1 HMS_PERF_BOOKED_BY_USER_ID=1 \
+  bun run --filter backend perf:seed
+HMS_PERF_BASE_URL=http://localhost:4000 \
+  HMS_PERF_ENDPOINTS='/public/overview,/doctors/directory?page=1&pageSize=20' \
+  bun run --filter backend perf:benchmark
+```
+
+The seed adds 5,000 synthetic patients and 20,000 appointments in tagged batches. It refuses a
+database whose name lacks `perf`, checks the configured foreign keys, and refuses partial or
+existing tagged data instead of deleting records. The benchmark warms each endpoint, then records
+100 requests by default and exits nonzero if any request fails, p95 reaches 500 ms, or a response
+reaches 1 second. Set `HMS_PERF_BEARER_TOKEN` for protected routes and `HMS_PERF_ENDPOINTS` to
+include the list routes under evaluation. Save the printed JSON with the test environment as the
+NFR-1 report; measurements depend on the database and host and are not portable between runs.
+
 Every package uses the same script names, run from its own directory.
 
 | Script              | `frontend/`                             | `backend/`                     | `shared/`        |
@@ -113,6 +140,23 @@ From the root:
 | `bun run build:shared` | Rebuild `shared/` after a contract change |
 
 Run `bun run typecheck` before pushing. CI will run it too, but the local loop is faster.
+
+#### Playwright UI smoke tests
+
+Start the backend with its test database and Redis available, then run:
+
+```bash
+bunx playwright install chromium # once per Playwright browser version
+bun run test:e2e
+```
+
+The runner idempotently seeds synthetic accounts for all seven roles in a test database and starts
+the frontend dev server on port 5173 when one is not already running. For a remote test database,
+set `HMS_E2E_ALLOW_REMOTE_TEST_DATABASE=1` explicitly. Each role is checked against the admin-user
+and lab-order APIs and pages. The signup test creates a synthetic patient in the configured test
+database. Password-reset UI state is tested with a mocked `202` response; SMTP delivery is outside
+this smoke suite. Set `HMS_E2E_BASE_URL` to test an already-running app instead of starting the local
+frontend.
 
 ### Shared contracts
 

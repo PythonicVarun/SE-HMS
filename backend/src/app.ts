@@ -9,6 +9,7 @@ import { createAuthRouter } from "./auth/router.js";
 import { createBillingRouter } from "./billing/router.js";
 import { createConsultationRouter } from "./consultations/router.js";
 import { createConsultationWorkflowRouter } from "./consultations/workflow.router.js";
+import { createDashboardRouter } from "./dashboard/router.js";
 import { createDoctorRouter } from "./doctors/router.js";
 import type { PrismaClient } from "./generated/prisma/client.js";
 import { errorHandler, HttpError } from "./http/errors.js";
@@ -16,6 +17,7 @@ import { createLabOrderRouter } from "./lab-orders/router.js";
 import { createLabTestRouter } from "./lab-tests/router.js";
 import { createNotificationRouter } from "./notifications/router.js";
 import { createPatientDirectoryRouter } from "./patients/router.js";
+import { createPublicRouter } from "./public/router.js";
 import { createAdmissionRouter, createWardRouter } from "./wards/router.js";
 
 /** Passed in rather than imported, so a test can hand over its own. */
@@ -24,36 +26,6 @@ export interface AppDependencies {
     authConfig: AuthConfig;
 }
 
-const configureCors = (app: Express): void => {
-    const configuredOrigins = process.env.CORS_ORIGIN?.split(",")
-        .map((origin) => origin.trim())
-        .filter((origin) => origin.length > 0);
-    const allowedOrigins = new Set(
-        configuredOrigins && configuredOrigins.length > 0
-            ? configuredOrigins
-            : ["http://localhost:5174", "http://localhost:5175"],
-    );
-
-    app.use((req: Request, res: Response, next: NextFunction): void => {
-        const origin = req.get("origin");
-
-        if (origin !== undefined && allowedOrigins.has(origin)) {
-            res.setHeader("Access-Control-Allow-Origin", origin);
-            res.setHeader("Access-Control-Allow-Credentials", "true");
-            res.setHeader("Access-Control-Allow-Methods", "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS");
-            res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-            res.setHeader("Vary", "Origin");
-        }
-
-        if (req.method === "OPTIONS") {
-            res.sendStatus(origin !== undefined && allowedOrigins.has(origin) ? 204 : 403);
-            return;
-        }
-
-        next();
-    });
-};
-
 /**
  * Builds the Express application without starting a server.
  */
@@ -61,7 +33,6 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     const app = express();
 
     app.set("trust proxy", 1);
-    configureCors(app);
     app.use(express.json());
     app.use(
         async (error: unknown, req: Request, _res: Response, next: NextFunction): Promise<void> => {
@@ -101,9 +72,11 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     });
 
     app.use("/auth", createAuthRouter(prisma, authConfig));
+    app.use("/dashboard", createDashboardRouter(prisma, authConfig));
     app.use("/doctors", createDoctorRouter(prisma, authConfig));
     app.use("/notifications", createNotificationRouter(prisma, authConfig));
     app.use("/patients", createPatientDirectoryRouter(prisma, authConfig));
+    app.use("/public", createPublicRouter(prisma));
     app.use("/admin", createAdminRouter(prisma, authConfig));
     app.use("/appointments", createAppointmentRouter(prisma, authConfig, loadAppointmentConfig()));
     app.use(createConsultationWorkflowRouter(prisma, authConfig));

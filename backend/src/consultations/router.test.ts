@@ -28,10 +28,14 @@ describe("Consultations Router HTTP Integration", () => {
     let app: express.Express;
     let server: ReturnType<express.Express["listen"]>;
     let baseUrl: string;
-    const createAuditLog = mock(async () => ({}));
 
     const doctorToken = signAccessToken({ userId: 10, role: "DOCTOR" }, dummyAuthConfig);
     const patientToken = signAccessToken({ userId: 20, role: "PATIENT" }, dummyAuthConfig);
+    const createReadAudit = mock(
+        async (_args: {
+            data: { action: string; entity_type: string; entity_id: number | null };
+        }) => ({}),
+    );
 
     beforeAll(async () => {
         const { createConsultationRouter } = await import("./router.js");
@@ -39,6 +43,7 @@ describe("Consultations Router HTTP Integration", () => {
         app.use(express.json());
 
         const prismaMock = {
+            audit_logs: { create: createReadAudit },
             users: {
                 findUnique: mock(async (args: { where: { id: number } }) => {
                     if (args.where.id === 10) {
@@ -76,7 +81,10 @@ describe("Consultations Router HTTP Integration", () => {
                             appointments: {
                                 doctor_id: 1,
                                 patient_id: 42,
-                                doctors: { users: { name: "Dr. Jane Smith" } },
+                                doctors: {
+                                    registration_no: "DOC-12345",
+                                    users: { name: "Dr. Jane Smith" },
+                                },
                                 patients: { name: "Asha Rao" },
                             },
                             consultation_amendments: [],
@@ -99,7 +107,10 @@ describe("Consultations Router HTTP Integration", () => {
                             appointments: {
                                 doctor_id: 1,
                                 patient_id: 42,
-                                doctors: { users: { name: "Dr. Jane Smith" } },
+                                doctors: {
+                                    registration_no: "DOC-12345",
+                                    users: { name: "Dr. Jane Smith" },
+                                },
                                 patients: { name: "Asha Rao" },
                             },
                             consultation_amendments: [],
@@ -164,6 +175,16 @@ describe("Consultations Router HTTP Integration", () => {
                     lab_order_items: {
                         createMany: mock(async () => ({ count: 1 })),
                     },
+                    consultation_amendments: {
+                        create: mock(async () => ({
+                            id: 1,
+                            consultation_id: 100,
+                            author_user_id: 10,
+                            text: "Physiotherapy twice weekly scheduled.",
+                            created_at: new Date("2026-10-07T11:00:00Z"),
+                        })),
+                    },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return cb(tx);
             }),
@@ -191,9 +212,6 @@ describe("Consultations Router HTTP Integration", () => {
                     }),
                 ),
             },
-            audit_logs: {
-                create: createAuditLog,
-            },
         } as unknown as PrismaClient;
 
         app.use("/consultations", createConsultationRouter(prismaMock, dummyAuthConfig));
@@ -217,9 +235,8 @@ describe("Consultations Router HTTP Integration", () => {
         const data = (await res.json()) as { id: number; chief_complaint: string };
         expect(data.id).toBe(100);
         expect(data.chief_complaint).toBe("Cough and cold");
-        expect(createAuditLog).toHaveBeenCalledWith({
+        expect(createReadAudit).toHaveBeenCalledWith({
             data: expect.objectContaining({
-                actor_user_id: 10,
                 action: "MEDICAL_RECORD_READ",
                 entity_type: "consultations",
                 entity_id: 100,
@@ -311,6 +328,13 @@ describe("Consultations Router HTTP Integration", () => {
         expect(res.status).toBe(200);
         const data = (await res.json()) as { patient: { name: string } };
         expect(data.patient.name).toBe("Asha Rao");
+        expect(createReadAudit).toHaveBeenCalledWith({
+            data: expect.objectContaining({
+                action: "MEDICAL_RECORD_READ",
+                entity_type: "patients",
+                entity_id: 42,
+            }),
+        });
     });
 
     test("POST /consultations/:id/amendments appends amendment to completed consultation (201)", async () => {

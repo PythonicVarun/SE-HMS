@@ -1,3 +1,4 @@
+import { recordAudit } from "../audit/service.js";
 import type { AuthenticatedPrincipal } from "../auth/middleware.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
@@ -231,7 +232,12 @@ const loadInvoiceResponse = async (prisma: PrismaClient, id: number) => {
     return toInvoiceResponse(invoice);
 };
 
-export const issueInvoice = async (prisma: PrismaClient, invoiceId: number) => {
+export const issueInvoice = async (
+    prisma: PrismaClient,
+    invoiceId: number,
+    actorUserId: number,
+    ipAddress?: string,
+) => {
     await prisma.$transaction(async (tx) => {
         const invoice = await tx.invoices.findUnique({
             where: { id: invoiceId },
@@ -265,21 +271,50 @@ export const issueInvoice = async (prisma: PrismaClient, invoiceId: number) => {
                 "Invoice status changed before issue",
             );
         }
+        await recordAudit(tx, {
+            actorUserId,
+            action: "UPDATE",
+            entityType: "invoices",
+            entityId: invoiceId,
+            before: { status: invoice.status },
+            after: { status: "ISSUED" },
+            ipAddress,
+        });
     });
     return loadInvoiceResponse(prisma, invoiceId);
 };
 
-export const cancelInvoice = async (prisma: PrismaClient, invoiceId: number) => {
-    const updated = await prisma.invoices.updateMany({
-        where: { id: invoiceId, status: { in: ["DRAFT", "ISSUED"] } },
-        data: { status: "CANCELLED" },
+export const cancelInvoice = async (
+    prisma: PrismaClient,
+    invoiceId: number,
+    actorUserId: number,
+    ipAddress?: string,
+) => {
+    const updated = await prisma.$transaction(async (tx) => {
+        const invoice = await tx.invoices.findUnique({
+            where: { id: invoiceId },
+            select: { id: true, status: true },
+        });
+        if (invoice === null) return { count: 0, found: false };
+        const changed = await tx.invoices.updateMany({
+            where: { id: invoiceId, status: { in: ["DRAFT", "ISSUED"] } },
+            data: { status: "CANCELLED" },
+        });
+        if (changed.count === 1) {
+            await recordAudit(tx, {
+                actorUserId,
+                action: "UPDATE",
+                entityType: "invoices",
+                entityId: invoiceId,
+                before: { status: invoice.status },
+                after: { status: "CANCELLED" },
+                ipAddress,
+            });
+        }
+        return { count: changed.count, found: true };
     });
     if (updated.count !== 1) {
-        const invoice = await prisma.invoices.findUnique({
-            where: { id: invoiceId },
-            select: { id: true },
-        });
-        if (invoice === null) {
+        if (!updated.found) {
             throw new HttpError(404, "INVOICE_NOT_FOUND", "Invoice was not found");
         }
         throw new HttpError(
@@ -296,6 +331,7 @@ export const recordPayment = async (
     invoiceId: number,
     payment: { amountMinor: bigint; method: "CASH" | "CARD" | "UPI"; reference: string },
     receivedByUserId: number,
+    ipAddress?: string,
 ) => {
     try {
         await prisma.$transaction(
@@ -328,7 +364,7 @@ export const recordPayment = async (
                         "Payment exceeds the outstanding balance",
                     );
                 }
-                await tx.payments.create({
+                const created = await tx.payments.create({
                     data: {
                         invoice_id: invoiceId,
                         amount_minor: payment.amountMinor,
@@ -336,6 +372,20 @@ export const recordPayment = async (
                         reference: payment.reference,
                         received_by_user_id: receivedByUserId,
                     },
+                    select: { id: true },
+                });
+                await recordAudit(tx, {
+                    actorUserId: receivedByUserId,
+                    action: "CREATE",
+                    entityType: "payments",
+                    entityId: created.id,
+                    after: {
+                        invoice_id: invoiceId,
+                        amount_minor: payment.amountMinor.toString(),
+                        method: payment.method,
+                        reference: payment.reference,
+                    },
+                    ipAddress,
                 });
                 const status = payment.amountMinor === outstanding ? "PAID" : "PARTIALLY_PAID";
                 const updated = await tx.invoices.updateMany({
@@ -349,6 +399,15 @@ export const recordPayment = async (
                         "Invoice status changed during payment",
                     );
                 }
+                await recordAudit(tx, {
+                    actorUserId: receivedByUserId,
+                    action: "UPDATE",
+                    entityType: "invoices",
+                    entityId: invoiceId,
+                    before: { status: invoice.status },
+                    after: { status },
+                    ipAddress,
+                });
             },
             { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
@@ -372,7 +431,12 @@ export const recordPayment = async (
     return loadInvoiceResponse(prisma, invoiceId);
 };
 
-export const getOrCreateEncounterInvoice = async (prisma: PrismaClient, encounterId: number) => {
+export const getOrCreateEncounterInvoice = async (
+    prisma: PrismaClient,
+    encounterId: number,
+    actorUserId: number,
+    ipAddress?: string,
+) => {
     const encounter = await prisma.appointments.findUnique({
         where: { id: encounterId },
         select: { patient_id: true, status: true },
@@ -389,15 +453,32 @@ export const getOrCreateEncounterInvoice = async (prisma: PrismaClient, encounte
     }
     let invoice: InvoiceRecord;
     try {
-        invoice = await prisma.invoices.upsert({
-            where: { appointment_id: encounterId },
-            create: {
-                appointment_id: encounterId,
-                patient_id: encounter.patient_id,
-                number: `ENC-${encounterId}`,
-            },
-            update: {},
-            select: invoiceSelect,
+        invoice = await prisma.$transaction(async (tx) => {
+            const existing = await tx.invoices.findUnique({
+                where: { appointment_id: encounterId },
+                select: { id: true },
+            });
+            const created = await tx.invoices.upsert({
+                where: { appointment_id: encounterId },
+                create: {
+                    appointment_id: encounterId,
+                    patient_id: encounter.patient_id,
+                    number: `ENC-${encounterId}`,
+                },
+                update: {},
+                select: invoiceSelect,
+            });
+            if (existing === null) {
+                await recordAudit(tx, {
+                    actorUserId,
+                    action: "CREATE",
+                    entityType: "invoices",
+                    entityId: created.id,
+                    after: { appointment_id: encounterId, patient_id: encounter.patient_id },
+                    ipAddress,
+                });
+            }
+            return created;
         });
     } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -420,7 +501,12 @@ export const getOrCreateEncounterInvoice = async (prisma: PrismaClient, encounte
     return toInvoiceResponse(invoice);
 };
 
-const postChargeInTransaction = async (tx: BillingClient, input: ChargeInput): Promise<number> => {
+const postChargeInTransaction = async (
+    tx: BillingClient,
+    input: ChargeInput,
+    actorUserId: number,
+    ipAddress?: string,
+): Promise<number> => {
     const existingCharge = await tx.invoice_line_items.findFirst({
         where: {
             source_type: input.sourceType,
@@ -437,6 +523,10 @@ const postChargeInTransaction = async (tx: BillingClient, input: ChargeInput): P
     }
 
     const details = await getChargeDetails(tx, input);
+    const existingInvoice = await tx.invoices.findUnique({
+        where: { appointment_id: input.encounterId },
+        select: { id: true },
+    });
     const invoice = await tx.invoices.upsert({
         where: { appointment_id: input.encounterId },
         create: {
@@ -445,7 +535,7 @@ const postChargeInTransaction = async (tx: BillingClient, input: ChargeInput): P
             number: `ENC-${input.encounterId}`,
         },
         update: {},
-        select: { id: true, patient_id: true, status: true },
+        select: { id: true, patient_id: true, status: true, total_minor: true },
     });
     if (invoice.patient_id !== details.patientId) {
         throw new HttpError(
@@ -457,8 +547,18 @@ const postChargeInTransaction = async (tx: BillingClient, input: ChargeInput): P
     if (invoice.status !== "DRAFT") {
         throw new HttpError(409, "INVOICE_NOT_EDITABLE", "Only draft invoices can receive charges");
     }
+    if (existingInvoice === null) {
+        await recordAudit(tx, {
+            actorUserId,
+            action: "CREATE",
+            entityType: "invoices",
+            entityId: invoice.id,
+            after: { appointment_id: input.encounterId, patient_id: details.patientId },
+            ipAddress,
+        });
+    }
     const amount = calculateLineAmount(details.unitPriceMinor, details.quantity);
-    await tx.invoice_line_items.create({
+    const lineItem = await tx.invoice_line_items.create({
         data: {
             invoice_id: invoice.id,
             source_type: input.sourceType,
@@ -469,9 +569,32 @@ const postChargeInTransaction = async (tx: BillingClient, input: ChargeInput): P
             amount_minor: amount,
         },
     });
-    await tx.invoices.update({
+    const updated = await tx.invoices.update({
         where: { id: invoice.id },
         data: { total_minor: { increment: amount } },
+        select: { total_minor: true },
+    });
+    await recordAudit(tx, {
+        actorUserId,
+        action: "CREATE",
+        entityType: "invoice_line_items",
+        entityId: lineItem.id,
+        after: {
+            invoice_id: invoice.id,
+            source_type: input.sourceType,
+            source_id: input.sourceId,
+            amount_minor: amount.toString(),
+        },
+        ipAddress,
+    });
+    await recordAudit(tx, {
+        actorUserId,
+        action: "UPDATE",
+        entityType: "invoices",
+        entityId: invoice.id,
+        before: { total_minor: invoice.total_minor.toString() },
+        after: { total_minor: updated.total_minor.toString() },
+        ipAddress,
     });
     return invoice.id;
 };
@@ -494,6 +617,8 @@ export const postBedChargeInTransaction = async (
     tx: Prisma.TransactionClient,
     encounterId: number,
     admissionId: number,
+    actorUserId: number,
+    ipAddress?: string,
 ): Promise<void> => {
     const encounter = await tx.appointments.findUnique({
         where: { id: encounterId },
@@ -512,13 +637,18 @@ export const postBedChargeInTransaction = async (
         sourceType: "BED_CHARGE",
     };
     try {
-        await postChargeInTransaction(tx, input);
+        await postChargeInTransaction(tx, input, actorUserId, ipAddress);
     } catch (error) {
         translateDuplicateCharge(error, input);
     }
 };
 
-export const postCharge = async (prisma: PrismaClient, input: ChargeInput) => {
+export const postCharge = async (
+    prisma: PrismaClient,
+    input: ChargeInput,
+    actorUserId: number,
+    ipAddress?: string,
+) => {
     const encounter = await prisma.appointments.findUnique({
         where: { id: input.encounterId },
         select: { patient_id: true, status: true },
@@ -532,7 +662,9 @@ export const postCharge = async (prisma: PrismaClient, input: ChargeInput) => {
 
     let invoiceId: number;
     try {
-        invoiceId = await prisma.$transaction((tx) => postChargeInTransaction(tx, input));
+        invoiceId = await prisma.$transaction((tx) =>
+            postChargeInTransaction(tx, input, actorUserId, ipAddress),
+        );
     } catch (error) {
         return translateDuplicateCharge(error, input);
     }
@@ -551,10 +683,29 @@ export const postConsultationCharge = (
     prisma: PrismaClient,
     encounterId: number,
     sourceId: number,
-) => postCharge(prisma, { encounterId, sourceId, sourceType: "CONSULTATION" });
+    actorUserId: number,
+    ipAddress?: string,
+) =>
+    postCharge(
+        prisma,
+        { encounterId, sourceId, sourceType: "CONSULTATION" },
+        actorUserId,
+        ipAddress,
+    );
 
-export const postLabCharge = (prisma: PrismaClient, encounterId: number, sourceId: number) =>
-    postCharge(prisma, { encounterId, sourceId, sourceType: "LAB_TEST" });
+export const postLabCharge = (
+    prisma: PrismaClient,
+    encounterId: number,
+    sourceId: number,
+    actorUserId: number,
+    ipAddress?: string,
+) => postCharge(prisma, { encounterId, sourceId, sourceType: "LAB_TEST" }, actorUserId, ipAddress);
 
-export const postBedCharge = (prisma: PrismaClient, encounterId: number, sourceId: number) =>
-    postCharge(prisma, { encounterId, sourceId, sourceType: "BED_CHARGE" });
+export const postBedCharge = (
+    prisma: PrismaClient,
+    encounterId: number,
+    sourceId: number,
+    actorUserId: number,
+    ipAddress?: string,
+) =>
+    postCharge(prisma, { encounterId, sourceId, sourceType: "BED_CHARGE" }, actorUserId, ipAddress);

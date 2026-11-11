@@ -216,6 +216,7 @@ describe("response schemas validation", () => {
             completed_at: "2026-10-07T11:00:00.000Z",
             created_at: "2026-10-07T10:30:00.000Z",
             doctor_name: "Dr. Gregory House",
+            doctor_registration_no: "DOC-12345",
             patient_id: 42,
             patient_name: "John Doe",
             prescription: null,

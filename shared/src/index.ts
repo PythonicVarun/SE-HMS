@@ -17,6 +17,23 @@ export const healthResponseSchema = z.object({
 
 export type HealthResponse = z.infer<typeof healthResponseSchema>;
 
+export const publicOverviewResponseSchema = z.object({
+    departments: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            description: z.string().nullable(),
+            specialisations: z.array(z.string().min(1)),
+        }),
+    ),
+    active_doctors: z.number().int().nonnegative(),
+    registered_patients: z.number().int().nonnegative(),
+    appointments_today: z.number().int().nonnegative(),
+    available_beds: z.number().int().nonnegative(),
+});
+
+export type PublicOverviewResponse = z.infer<typeof publicOverviewResponseSchema>;
+
 // Auth contracts. One login endpoint serves every role.
 export const userRoleSchema = z.enum([
     "PATIENT",
@@ -259,6 +276,49 @@ export const adminDoctorListResponseSchema = z.object({
 
 export type AdminDoctorListResponse = z.infer<typeof adminDoctorListResponseSchema>;
 
+export const doctorDirectoryQuerySchema = z.object({
+    q: z.string().trim().max(120).optional(),
+    specialisation_id: z.coerce.number().int().positive().optional(),
+    department_id: z.coerce.number().int().positive().optional(),
+    sort: z.enum(["name", "experience", "fee"]).default("name"),
+    page: z.coerce.number().int().positive().default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type DoctorDirectoryQuery = z.infer<typeof doctorDirectoryQuerySchema>;
+
+const publicDoctorShape = z.object({
+    id: z.number().int().positive(),
+    name: z.string().min(1),
+    specialisation_id: z.number().int().positive(),
+    specialisation: z.string().min(1),
+    department_id: z.number().int().positive(),
+    department: z.string().min(1),
+    qualification: z.string().min(1),
+    registration_no: z.string().min(1),
+    years_experience: z.number().int().nonnegative(),
+    consultation_fee_minor: z.string().regex(/^\d+$/),
+    bio: z.string(),
+    status: doctorStatusSchema,
+});
+
+export const doctorDirectoryResponseSchema = z.object({
+    doctors: z.array(publicDoctorShape),
+    specialisations: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            department_id: z.number().int().positive(),
+            department: z.string().min(1),
+        }),
+    ),
+    page: z.number().int().positive(),
+    pageSize: z.number().int().positive(),
+    total: z.number().int().nonnegative(),
+});
+
+export type DoctorDirectoryResponse = z.infer<typeof doctorDirectoryResponseSchema>;
+
 export const auditLogListQuerySchema = z
     .object({
         actor: z.string().trim().max(120).optional(),
@@ -327,6 +387,7 @@ export const patientProfileResponseSchema = z.object({
             starts_at: z.string(),
             ends_at: z.string(),
             status: z.string(),
+            doctor_id: z.number().int().positive(),
             doctor_name: z.string(),
         }),
     ),
@@ -339,6 +400,24 @@ export const patientProfileResponseSchema = z.object({
             advice: z.string().nullable(),
             follow_up_date: z.string().nullable(),
             completed_at: z.string().nullable(),
+            prescription_id: z.number().int().positive().nullable().optional(),
+            prescription: z
+                .object({
+                    issued_at: z.string(),
+                    items: z.array(
+                        z.object({
+                            id: z.number().int().positive(),
+                            drug_name: z.string(),
+                            strength: z.string(),
+                            dose: z.string(),
+                            frequency: z.string(),
+                            duration_days: z.number().int(),
+                            instructions: z.string().nullable(),
+                        }),
+                    ),
+                })
+                .nullable()
+                .optional(),
         }),
     ),
     lab_reports: z.array(
@@ -365,6 +444,17 @@ export const patientProfileResponseSchema = z.object({
             status: z.string(),
             total_minor: z.string(),
             issued_at: z.string().nullable(),
+            items: z
+                .array(
+                    z.object({
+                        id: z.number().int().positive(),
+                        description: z.string(),
+                        quantity: z.number().int().positive(),
+                        unit_price_minor: z.string(),
+                        amount_minor: z.string(),
+                    }),
+                )
+                .optional(),
             payments: z.array(
                 z.object({
                     amount_minor: z.string(),
@@ -377,6 +467,58 @@ export const patientProfileResponseSchema = z.object({
 });
 
 export type PatientProfileResponse = z.infer<typeof patientProfileResponseSchema>;
+
+const dashboardAppointmentSchema = z.object({
+    id: z.number().int().positive(),
+    starts_at: z.string(),
+    status: z.string(),
+    patient_name: z.string(),
+    doctor_name: z.string().optional(),
+});
+
+export const roleDashboardResponseSchema = z.discriminatedUnion("role", [
+    z.object({
+        role: z.literal("DOCTOR"),
+        today_appointments: z.array(dashboardAppointmentSchema),
+        week_appointments: z.array(dashboardAppointmentSchema),
+        checked_in: z.array(dashboardAppointmentSchema),
+        follow_ups_due: z.array(
+            z.object({
+                consultation_id: z.number().int().positive(),
+                patient_name: z.string(),
+            }),
+        ),
+        pending_lab_results: z.number().int().nonnegative(),
+    }),
+    z.object({
+        role: z.literal("RECEPTIONIST"),
+        today_appointments: z.array(dashboardAppointmentSchema),
+        check_in_queue: z.array(dashboardAppointmentSchema),
+        available_beds: z.number().int().nonnegative(),
+        total_beds: z.number().int().nonnegative(),
+        unpaid_invoices: z.array(
+            z.object({
+                id: z.number().int().positive(),
+                number: z.string(),
+                patient_name: z.string(),
+                total_minor: z.string(),
+                outstanding_minor: z.string(),
+            }),
+        ),
+    }),
+    z.object({
+        role: z.enum(["ADMIN", "SUPER_ADMIN"]),
+        appointment_volume: z.array(
+            z.object({ date: z.string(), count: z.number().int().nonnegative() }),
+        ),
+        occupied_beds: z.number().int().nonnegative(),
+        total_beds: z.number().int().nonnegative(),
+        revenue_minor: z.string(),
+        active_users: z.number().int().nonnegative(),
+    }),
+]);
+
+export type RoleDashboardResponse = z.infer<typeof roleDashboardResponseSchema>;
 
 // Every failure the API returns looks like this, so the client parses one shape
 // whatever went wrong. code is for branching, message is for reading.
@@ -452,6 +594,8 @@ export const doctorAvailabilityResponseSchema = z.object({
     valid_to: z.iso.date().nullable(),
 });
 
+export type DoctorAvailabilityResponse = z.infer<typeof doctorAvailabilityResponseSchema>;
+
 export const doctorAvailabilityListResponseSchema = z.object({
     availability: z.array(doctorAvailabilityResponseSchema),
 });
@@ -476,6 +620,11 @@ export const doctorLeaveResponseSchema = z.object({
     reason: z.string().nullable(),
 });
 
+export type DoctorLeaveResponse = z.infer<typeof doctorLeaveResponseSchema>;
+
+export const publicDoctorLeaveResponseSchema = doctorLeaveResponseSchema.omit({ reason: true });
+export type PublicDoctorLeaveResponse = z.infer<typeof publicDoctorLeaveResponseSchema>;
+
 export const doctorLeaveListResponseSchema = z.object({
     leave: z.array(doctorLeaveResponseSchema),
 });
@@ -484,6 +633,14 @@ export const doctorLeaveCreateResponseSchema = z.object({
     leave: doctorLeaveResponseSchema,
     cancelled_appointments: z.number().int().nonnegative(),
 });
+
+export const doctorDirectoryDetailResponseSchema = z.object({
+    doctor: publicDoctorShape,
+    availability: z.array(doctorAvailabilityResponseSchema),
+    leave: z.array(publicDoctorLeaveResponseSchema),
+});
+
+export type DoctorDirectoryDetailResponse = z.infer<typeof doctorDirectoryDetailResponseSchema>;
 
 export const createDoctorResponseSchema = z.object({
     id: z.number().int().positive(),
@@ -496,6 +653,48 @@ export const updateAccountStatusSchema = z.object({
 });
 
 export type UpdateAccountStatusRequest = z.infer<typeof updateAccountStatusSchema>;
+
+export const adminUserListResponseSchema = z.object({
+    users: z.array(
+        z.object({
+            id: z.number().int().positive(),
+            name: z.string().min(1),
+            email: emailSchema,
+            role: userRoleSchema,
+            status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]),
+            created_at: z.string().datetime(),
+            patient_id: z.number().int().positive().nullable(),
+            has_patient_profile: z.boolean(),
+            has_doctor_profile: z.boolean(),
+            has_admin_profile: z.boolean(),
+        }),
+    ),
+});
+
+export type AdminUserListResponse = z.infer<typeof adminUserListResponseSchema>;
+
+export const updateUserRoleSchema = z.object({
+    role: userRoleSchema,
+    doctor_profile: z
+        .object({
+            specialisation_id: z.number().int().positive(),
+            qualification: z.string().trim().min(2).max(120),
+            registration_no: z.string().trim().min(1).max(100),
+            years_experience: z.number().int().min(0).max(100),
+            consultation_fee_minor: z.number().int().nonnegative(),
+            bio: optionalText(1000),
+        })
+        .optional(),
+});
+
+export type UpdateUserRoleRequest = z.infer<typeof updateUserRoleSchema>;
+
+export const updateUserRoleResponseSchema = z.object({
+    id: z.number().int().positive(),
+    role: userRoleSchema,
+});
+
+export type UpdateUserRoleResponse = z.infer<typeof updateUserRoleResponseSchema>;
 
 export type ApiErrorResponse = z.infer<typeof apiErrorResponseSchema>;
 
@@ -666,6 +865,7 @@ export const consultationDetailResponseSchema = z.object({
     completed_at: z.string().nullable(),
     created_at: z.string(),
     doctor_name: z.string(),
+    doctor_registration_no: z.string(),
     patient_id: z.number().int().positive(),
     patient_name: z.string(),
     prescription: prescriptionResponseSchema.nullable(),
@@ -800,6 +1000,25 @@ export const labOrderResponseSchema = z.object({
 });
 
 export type LabOrderResponse = z.infer<typeof labOrderResponseSchema>;
+
+const labOrderQueueItemSchema = labOrderResponseSchema.shape.items.element.extend({
+    value: z.string().nullable(),
+    unit: z.string().nullable(),
+    abnormal_flag: z.boolean().nullable(),
+    report_file_url: z.string().nullable(),
+});
+
+export const labOrderQueueResponseSchema = z.object({
+    orders: z.array(
+        labOrderResponseSchema.extend({
+            patient_name: z.string(),
+            doctor_name: z.string(),
+            items: z.array(labOrderQueueItemSchema),
+        }),
+    ),
+});
+
+export type LabOrderQueueResponse = z.infer<typeof labOrderQueueResponseSchema>;
 
 // ---------------------------------------------------------------------------
 // Ward and bed contracts (HMS-70 / FR-WRD-1)
@@ -963,11 +1182,15 @@ export {
     type CompleteConsultationResponse,
     type ConsultationRequest,
     type ConsultationResponse,
+    type ConsultationWorklistResponse,
     cancelAppointmentRequestSchema,
     completeConsultationResponseSchema,
     consultationRequestSchema,
     consultationResponseSchema,
+    consultationWorklistResponseSchema,
     rescheduleAppointmentRequestSchema,
     type Slot,
     slotSchema,
+    type UpdateConsultationRequest,
+    updateConsultationRequestSchema,
 } from "./appointments.js";

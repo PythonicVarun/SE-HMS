@@ -83,7 +83,7 @@ export const createAuthRouter = (prisma: PrismaClient, config: AuthConfig): Rout
             throw new HttpError(400, "VALIDATION_FAILED", message);
         }
 
-        sendSession(res, config, await register(prisma, config, parsed.data));
+        sendSession(res, config, await register(prisma, config, parsed.data, req.ip));
     });
 
     router.post("/refresh", async (req: Request, res: Response): Promise<void> => {

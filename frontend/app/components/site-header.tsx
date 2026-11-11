@@ -35,10 +35,8 @@ const patientLinks = [
     ["My appointments", "appointments"],
     ["Prescriptions", "prescriptions"],
     ["Bills", "bills"],
-    ["Medicines", "medicines"],
     ["Medical records", "records"],
     ["Lab reports", "lab-reports"],
-    ["Messages", "messages"],
 ] as const;
 
 const adminLinks = [
@@ -46,13 +44,22 @@ const adminLinks = [
     ["Appointments", "/dashboard#appointments"],
     ["Patients", "/patients"],
     ["Doctors", "/admin/doctors"],
+    ["Lab test catalogue", "/admin/lab-tests"],
+    ["Lab work queue", "/admin/lab-orders"],
     ["Audit log", "/admin/audit-logs"],
-    ["Staff / Users", "/dashboard#staff"],
+    ["Staff / Users", "/admin/users"],
     ["Beds / Rooms", "/wards"],
-    ["Billing / Invoices", "/dashboard#billing"],
-    ["Reports / Analytics", "/dashboard#reports"],
-    ["Settings", "/dashboard#settings"],
 ] as const;
+
+const roleLinks: Partial<Record<Session["role"], readonly (readonly [string, string])[]>> = {
+    DOCTOR: [["Consultations", "/consultations"]],
+    RECEPTIONIST: [
+        ["Book appointment", "/book-appointment"],
+        ["Patients", "/patients"],
+        ["Beds / Rooms", "/wards"],
+    ],
+    LAB_TECHNICIAN: [["Lab orders", "/admin/lab-orders"]],
+};
 
 function ProfileIcon() {
     return (
@@ -169,10 +176,16 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
                                 <ProfileIcon />
                                 Profile overview
                             </Link>
-                            {patientLinks.map(([label, section]) => (
+                            {(session?.role === "PATIENT"
+                                ? patientLinks.map(
+                                      ([label, section]) =>
+                                          [label, `/dashboard#${section}`] as const,
+                                  )
+                                : (roleLinks[session?.role ?? "PATIENT"] ?? [])
+                            ).map(([label, href]) => (
                                 <Link
-                                    key={section}
-                                    to={`/dashboard#${section}`}
+                                    key={href}
+                                    to={href}
                                     onClick={onClose}
                                     className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
                                 >

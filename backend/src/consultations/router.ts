@@ -11,7 +11,6 @@ import {
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
 import { requireAuthentication, requirePermission } from "../auth/middleware.js";
-import { recordAuditLog } from "../audit/service.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { createLabOrder } from "../lab-orders/service.js";
@@ -51,13 +50,6 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
             const result = consultationDetailResponseSchema.parse(
                 await getConsultationDetail(prisma, userId, consultationId),
             );
-            await recordAuditLog(prisma, {
-                actorUserId: userId,
-                action: "MEDICAL_RECORD_READ",
-                entityType: "consultations",
-                entityId: consultationId,
-                ipAddress: req.ip,
-            });
             res.json(result);
         },
     );
@@ -70,13 +62,6 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
         const result = patientClinicalHistoryResponseSchema.parse(
             await getPatientClinicalHistory(prisma, userId, consultationId),
         );
-        await recordAuditLog(prisma, {
-            actorUserId: userId,
-            action: "MEDICAL_HISTORY_READ",
-            entityType: "consultations",
-            entityId: consultationId,
-            ipAddress: req.ip,
-        });
         res.json(result);
     };
 
@@ -97,15 +82,8 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
         }
 
         const result = prescriptionResponseSchema.parse(
-            await createPrescription(prisma, userId, consultationId, parsed.data),
+            await createPrescription(prisma, userId, consultationId, parsed.data, req.ip),
         );
-        await recordAuditLog(prisma, {
-            actorUserId: userId,
-            action: "PRESCRIPTION_CREATED",
-            entityType: "consultations",
-            entityId: consultationId,
-            ipAddress: req.ip,
-        });
         res.status(201).json(result);
     };
 
@@ -129,15 +107,8 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
             }
 
             const result = amendmentResponseSchema.parse(
-                await createAmendment(prisma, userId, consultationId, parsed.data.text),
+                await createAmendment(prisma, userId, consultationId, parsed.data.text, req.ip),
             );
-            await recordAuditLog(prisma, {
-                actorUserId: userId,
-                action: "MEDICAL_RECORD_AMENDED",
-                entityType: "consultations",
-                entityId: consultationId,
-                ipAddress: req.ip,
-            });
             res.status(201).json(result);
         },
     );
@@ -160,15 +131,8 @@ export const createConsultationRouter = (prisma: PrismaClient, authConfig: AuthC
             }
 
             const result = labOrderResponseSchema.parse(
-                await createLabOrder(prisma, userId, consultationId, parsed.data),
+                await createLabOrder(prisma, userId, consultationId, parsed.data, req.ip),
             );
-            await recordAuditLog(prisma, {
-                actorUserId: userId,
-                action: "LAB_ORDER_CREATED",
-                entityType: "lab_orders",
-                entityId: result.id,
-                ipAddress: req.ip,
-            });
             res.status(201).json(result);
         },
     );

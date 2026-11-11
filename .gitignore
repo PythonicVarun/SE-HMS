@@ -2,4 +2,7 @@
 .env
 !backend/.env
 node_modules/
+/backend/coverage/
+/playwright-report/
+/test-results/
 *.nogit.*

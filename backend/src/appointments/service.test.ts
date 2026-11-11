@@ -79,6 +79,7 @@ type SlotAppointmentsFindManyArgs = NonNullable<
  */
 const createSlotMock = (opts: {
     doctorExists?: boolean;
+    doctorStatus?: "ACTIVE" | "ON_LEAVE" | "INACTIVE" | "RETIRED";
     availabilities?: ReturnType<typeof makeAvailability>[];
     leaves?: Array<{ id: number }>;
     appointments?: Array<{
@@ -88,7 +89,11 @@ const createSlotMock = (opts: {
 }): PrismaClient => {
     return {
         doctors: {
-            findUnique: mock(async () => (opts.doctorExists === false ? null : { id: 1 })),
+            findUnique: mock(async () =>
+                opts.doctorExists === false
+                    ? null
+                    : { id: 1, status: opts.doctorStatus ?? "ACTIVE" },
+            ),
         },
         doctor_availability: {
             findMany: mock(async (args: SlotAvailabilityFindManyArgs) => {
@@ -158,6 +163,7 @@ const createSlotMock = (opts: {
  */
 const createBookingMock = (opts: {
     doctorExists?: boolean;
+    doctorStatus?: "ACTIVE" | "ON_LEAVE" | "INACTIVE" | "RETIRED";
     patientExists?: boolean;
     availabilities?: ReturnType<typeof makeAvailability>[];
     leave?: { id: number } | null;
@@ -186,14 +192,20 @@ const createBookingMock = (opts: {
                     starts_at: args.data.starts_at,
                     ends_at: args.data.ends_at,
                     status: "BOOKED" as const,
+                    rescheduled_from_id: null,
                 };
             }),
         },
+        audit_logs: { create: mock(async () => ({})) },
     };
 
     return {
         doctors: {
-            findUnique: mock(async () => (opts.doctorExists === false ? null : { id: 1 })),
+            findUnique: mock(async () =>
+                opts.doctorExists === false
+                    ? null
+                    : { id: 1, status: opts.doctorStatus ?? "ACTIVE" },
+            ),
         },
         patients: {
             findUnique: mock(async () => (opts.patientExists === false ? null : { id: 10 })),
@@ -214,6 +226,7 @@ const createBookingMock = (opts: {
         doctor_leave: {
             findFirst: mock(async () => opts.leave ?? null),
         },
+        audit_logs: txMock.audit_logs,
         $transaction: mock(async (cb: (tx: typeof txMock) => Promise<unknown>) => cb(txMock)),
     } as unknown as PrismaClient;
 };
@@ -366,7 +379,7 @@ describe("FR-APT-2: Slot derivation", () => {
 
         const todayDow: number =
             {
-                Sun: 0,
+                Sun: 7,
                 Mon: 1,
                 Tue: 2,
                 Wed: 3,
@@ -474,6 +487,17 @@ describe("FR-APT-2: Slot derivation", () => {
         expect(`${h}:${m}`).toBe("09:00");
     });
 
+    test("maps Sunday availability to the shared weekday value 7", async () => {
+        const date = nextDateOnDow(0);
+        const prisma = createSlotMock({
+            availabilities: [makeAvailability({ day_of_week: 7 })],
+        });
+
+        const slots = await getAvailableSlots(prisma, { doctorId: 1, date });
+
+        expect(slots).toHaveLength(6);
+    });
+
     // ── Doctor not found ────────────────────────────────────────────────────
 
     test("returns 404 when doctor does not exist", async () => {
@@ -482,6 +506,14 @@ describe("FR-APT-2: Slot derivation", () => {
         await expect(
             getAvailableSlots(prisma, { doctorId: 999, date: "2026-12-01" }),
         ).rejects.toThrow("Doctor not found");
+    });
+
+    test("rejects unavailable doctors when listing slots", async () => {
+        const prisma = createSlotMock({ doctorStatus: "RETIRED" });
+
+        await expect(
+            getAvailableSlots(prisma, { doctorId: 1, date: "2026-12-01" }),
+        ).rejects.toThrow("Doctor is not available for appointments");
     });
 });
 
@@ -521,6 +553,19 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
         ).rejects.toThrow("Doctor not found");
     });
 
+    test("rejects unavailable doctors when booking", async () => {
+        const prisma = createBookingMock({ doctorStatus: "INACTIVE" });
+
+        await expect(
+            bookAppointment(prisma, {
+                patientId: 10,
+                doctorId: 1,
+                startsAt: validStartsAt,
+                bookedByUserId: 1,
+            }),
+        ).rejects.toThrow("Doctor is not available for appointments");
+    });
+
     test("throws 404 when patient does not exist", async () => {
         const prisma = createBookingMock({ patientExists: false });
         await expect(
@@ -537,6 +582,20 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
         const prisma = createBookingMock({});
         // 08:30 is outside the 09:00-12:00 window.
         const unalignedStartsAt = `${nextMonday}T08:30:00+05:30`;
+        await expect(
+            bookAppointment(prisma, {
+                patientId: 10,
+                doctorId: 1,
+                startsAt: unalignedStartsAt,
+                bookedByUserId: 1,
+            }),
+        ).rejects.toThrow(SlotUnavailableError);
+    });
+
+    test("rejects a start time that is not aligned to the slot duration", async () => {
+        const prisma = createBookingMock({});
+        const unalignedStartsAt = `${nextMonday}T09:15:00+05:30`;
+
         await expect(
             bookAppointment(prisma, {
                 patientId: 10,
@@ -631,6 +690,11 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
                 return 1;
             },
         });
+        const auditCreate = (
+            prisma as unknown as {
+                audit_logs: { create: ReturnType<typeof mock> };
+            }
+        ).audit_logs.create;
 
         const result = await bookAppointment(prisma, {
             patientId: 10,
@@ -638,11 +702,30 @@ describe("FR-APT-3 / FR-APT-4 / FR-APT-10: bookAppointment unit tests", () => {
             startsAt: validStartsAt,
             reason: "Routine checkup",
             bookedByUserId: 1,
+            ipAddress: "203.0.113.5",
         });
 
         expect(result.id).toBe(42);
         expect(result.status).toBe("BOOKED");
         expect(advisoryLockPatientId).toBe(10);
+        expect(auditCreate).toHaveBeenCalledWith({
+            data: {
+                actor_user_id: 1,
+                action: "CREATE",
+                entity_type: "appointments",
+                entity_id: 42,
+                before_json: undefined,
+                after_json: {
+                    patient_id: 10,
+                    doctor_id: 1,
+                    starts_at: expect.any(String),
+                    ends_at: expect.any(String),
+                    status: "BOOKED",
+                    rescheduled_from_id: null,
+                },
+                ip_address: "203.0.113.5",
+            },
+        });
     });
 });
 
@@ -673,9 +756,28 @@ describe("HMS-59 appointment lifecycle", () => {
                 }),
         } as unknown as PrismaClient;
 
-        await expect(transitionAppointment(prisma, 1, "COMPLETED")).rejects.toMatchObject({
+        await expect(transitionAppointment(prisma, 1, "COMPLETED", 2)).rejects.toMatchObject({
             status: 409,
             code: "INVALID_APPOINTMENT_TRANSITION",
+        });
+    });
+
+    test("rejects marking a future appointment as a no-show", async () => {
+        const prisma = {
+            $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({
+                    appointments: {
+                        findUnique: async () => ({
+                            status: "BOOKED",
+                            starts_at: new Date(Date.now() + 60 * 60 * 1000),
+                        }),
+                    },
+                }),
+        } as unknown as PrismaClient;
+
+        await expect(transitionAppointment(prisma, 1, "NO_SHOW", 2)).rejects.toMatchObject({
+            status: 409,
+            code: "APPOINTMENT_NOT_STARTED",
         });
     });
 
@@ -689,7 +791,7 @@ describe("HMS-59 appointment lifecycle", () => {
                 }),
         } as unknown as PrismaClient;
 
-        await expect(transitionAppointment(prisma, 1, "IN_CONSULTATION")).rejects.toMatchObject({
+        await expect(transitionAppointment(prisma, 1, "IN_CONSULTATION", 2)).rejects.toMatchObject({
             status: 409,
             code: "INVALID_APPOINTMENT_TRANSITION",
         });
@@ -718,6 +820,7 @@ describe("HMS-59 appointment lifecycle", () => {
                 appointmentId: 1,
                 patientId: 10,
                 reason: "Schedule conflict",
+                actorUserId: 2,
                 config: { bookingHorizonDays: 90, cancellationCutoffHours: 24 },
             }),
         ).rejects.toMatchObject({ code: "CANCELLATION_CUTOFF_PASSED" });
@@ -735,12 +838,16 @@ describe("HMS-59 appointment lifecycle", () => {
         const updateMany = mock(async () => ({ count: 1 }));
         const prisma = {
             $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
-                callback({ appointments: { findUnique: async () => appointment, updateMany } }),
+                callback({
+                    appointments: { findUnique: async () => appointment, updateMany },
+                    audit_logs: { create: async () => ({}) },
+                }),
         } as unknown as PrismaClient;
 
         const result = await cancelAppointment(prisma, {
             appointmentId: 1,
             reason: "Emergency closure",
+            actorUserId: 2,
         });
 
         expect(result.status).toBe("CANCELLED");
@@ -759,7 +866,7 @@ describe("HMS-59 appointment lifecycle", () => {
         const operations: string[] = [];
         const startsAt = `${date}T09:00:00+05:30`;
         const prisma = {
-            doctors: { findUnique: async () => ({ id: 1 }) },
+            doctors: { findUnique: async () => ({ id: 1, status: "ACTIVE" as const }) },
             patients: { findUnique: async () => ({ id: 10 }) },
             doctor_availability: {
                 findMany: async () => [makeAvailability({ day_of_week: 1 })],
@@ -776,6 +883,7 @@ describe("HMS-59 appointment lifecycle", () => {
             $transaction: async (callback: (tx: unknown) => Promise<unknown>) =>
                 callback({
                     $executeRawUnsafe: async () => 1,
+                    audit_logs: { create: async () => ({}) },
                     appointments: {
                         updateMany: async () => {
                             operations.push("cancel");

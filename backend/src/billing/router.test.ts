@@ -29,7 +29,10 @@ describe("Billing Router HTTP Integration", () => {
     let server: ReturnType<express.Express["listen"]>;
     let baseUrl: string;
 
-    const doctorToken = signAccessToken({ userId: 10, role: "DOCTOR" }, dummyAuthConfig);
+    const receptionistToken = signAccessToken(
+        { userId: 40, role: "RECEPTIONIST" },
+        dummyAuthConfig,
+    );
     const patientToken = signAccessToken({ userId: 20, role: "PATIENT" }, dummyAuthConfig);
     const adminToken = signAccessToken({ userId: 30, role: "ADMIN" }, dummyAuthConfig);
 
@@ -70,6 +73,9 @@ describe("Billing Router HTTP Integration", () => {
                     }
                     if (args.where.id === 30) {
                         return { role: "ADMIN", status: "ACTIVE" };
+                    }
+                    if (args.where.id === 40) {
+                        return { role: "RECEPTIONIST", status: "ACTIVE" };
                     }
                     return null;
                 }),
@@ -142,11 +148,12 @@ describe("Billing Router HTTP Integration", () => {
                             total_minor: 50000n,
                             payments: [],
                         })),
-                        upsert: mock(async () => ({ id: 1, patient_id: 7, status: "DRAFT" })),
-                        update: mock(async () => ({ id: 1 })),
+                        upsert: mock(async () => mockInvoiceResponse),
+                        update: mock(async () => ({ total_minor: 200000n })),
                         updateMany: mock(async () => ({ count: 1 })),
                     },
                     payments: { create: mock(async () => ({ id: 1 })) },
+                    audit_logs: { create: mock(async () => ({})) },
                 };
                 return cb(tx);
             }),
@@ -163,12 +170,12 @@ describe("Billing Router HTTP Integration", () => {
         server?.close();
     });
 
-    test("POST /billing/invoices creates or gets invoice for Doctor (201)", async () => {
+    test("POST /billing/invoices creates or gets invoice for Receptionist (201)", async () => {
         const res = await fetch(`${baseUrl}/invoices`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${doctorToken}`,
+                Authorization: `Bearer ${receptionistToken}`,
             },
             body: JSON.stringify({ encounter_id: 42 }),
         });
@@ -216,7 +223,7 @@ describe("Billing Router HTTP Integration", () => {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${doctorToken}`,
+                Authorization: `Bearer ${receptionistToken}`,
             },
             body: JSON.stringify({ encounter_id: 42, source_id: 100 }),
         });
@@ -230,7 +237,7 @@ describe("Billing Router HTTP Integration", () => {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${doctorToken}`,
+                Authorization: `Bearer ${receptionistToken}`,
             },
             body: JSON.stringify({ encounter_id: 42, source_id: 999 }),
         });
@@ -244,7 +251,7 @@ describe("Billing Router HTTP Integration", () => {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${doctorToken}`,
+                Authorization: `Bearer ${receptionistToken}`,
             },
             body: JSON.stringify({ encounter_id: 42, source_id: 200 }),
         });
