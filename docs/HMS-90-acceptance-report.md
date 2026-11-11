@@ -1,9 +1,9 @@
 # HMS-90 Core Release Acceptance Report
 
-**Jira:** HMS-90  
-**Epic:** HMS-88  
-**Owner:** Shravan Shetty  
-**Test date:** 2026-11-11  
+**Jira:** HMS-90
+**Epic:** HMS-88
+**Owner:** Shravan Shetty
+**Test date:** 2026-11-11
 **Data policy:** Synthetic test data only
 
 ## Result
@@ -99,4 +99,3 @@ The following are **NOT VERIFIED**:
 
 - HMS-86: [NFR-1 performance report](./performance-report-2026-11-05.md).
 - HMS-87: synthetic NFR-8 seed and service coverage gate in Git history (`e483dbc`).
-
