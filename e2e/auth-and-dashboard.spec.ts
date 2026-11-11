@@ -71,8 +71,14 @@ test("password reset request shows the generic confirmation state", async ({ pag
     });
 
     await page.goto("/forgot-password");
+    await page.waitForLoadState("networkidle");
     await page.getByLabel("Email address").fill("reset@example.com");
+    const resetRequest = page.waitForRequest(
+        (request) =>
+            request.method() === "POST" && request.url().endsWith("/auth/password-reset/request"),
+    );
     await page.getByRole("button", { name: "Send reset link" }).click();
+    await resetRequest;
 
     await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
 });
