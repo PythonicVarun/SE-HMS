@@ -141,7 +141,7 @@ export const createDoctorRouter = (prisma: PrismaClient, authConfig: AuthConfig)
                     registration_no: doctor.registration_no,
                     years_experience: doctor.years_experience,
                     consultation_fee_minor: doctor.consultation_fee_minor.toString(),
-                    bio: doctor.bio ?? "Doctor profile information is not available yet.",
+                    bio: doctor.bio ?? "",
                     status: doctor.status,
                 })),
                 specialisations: specialisations.map((specialisation) => ({
@@ -215,7 +215,7 @@ export const createDoctorRouter = (prisma: PrismaClient, authConfig: AuthConfig)
                     registration_no: doctor.registration_no,
                     years_experience: doctor.years_experience,
                     consultation_fee_minor: doctor.consultation_fee_minor.toString(),
-                    bio: doctor.bio ?? "Doctor profile information is not available yet.",
+                    bio: doctor.bio ?? "",
                     status: doctor.status,
                 },
                 availability: doctor.doctor_availability.map((slot) => ({
