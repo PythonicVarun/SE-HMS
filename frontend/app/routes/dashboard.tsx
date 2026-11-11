@@ -32,7 +32,7 @@ function EmptyState({ children }: { children: ReactNode }): JSX.Element {
     return <p className="text-sm text-fg-muted">{children}</p>;
 }
 
-function LoadingState(): JSX.Element {
+export function LoadingState(): JSX.Element {
     return (
         <div className="grid gap-4 md:grid-cols-2" role="status" aria-label="Loading dashboard">
             <span className="sr-only">Loading dashboard data</span>
@@ -63,7 +63,11 @@ const outstandingBalance = (profile: PatientProfileResponse): bigint =>
             0n,
         );
 
-function PatientDashboard({ profile }: { profile: PatientProfileResponse | null }): JSX.Element {
+export function PatientDashboard({
+    profile,
+}: {
+    profile: PatientProfileResponse | null;
+}): JSX.Element {
     if (profile === null) {
         return <LoadingState />;
     }
@@ -187,6 +191,101 @@ const sectionFromHash = (hash: string): PatientSection => {
         ? (section as PatientSection)
         : "overview";
 };
+
+type DoctorDashboardResponse = Extract<RoleDashboardResponse, { role: "DOCTOR" }>;
+
+export function DoctorDashboard({
+    dashboard,
+}: {
+    dashboard: DoctorDashboardResponse;
+}): JSX.Element {
+    return (
+        <>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <DashboardMetric
+                    label="Today’s appointments"
+                    value={String(dashboard.today_appointments.length)}
+                />
+                <DashboardMetric label="Checked in" value={String(dashboard.checked_in.length)} />
+                <DashboardMetric
+                    label="Follow-ups due"
+                    value={String(dashboard.follow_ups_due.length)}
+                />
+                <DashboardMetric
+                    label="Lab results pending review"
+                    value={String(dashboard.pending_lab_results)}
+                />
+            </div>
+            <DashboardSection title="Today’s schedule">
+                {dashboard.today_appointments.length === 0 ? (
+                    <EmptyState>No appointments scheduled today.</EmptyState>
+                ) : (
+                    <ul className="divide-y divide-line">
+                        {dashboard.today_appointments.map((appointment) => (
+                            <li
+                                key={appointment.id}
+                                className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                            >
+                                <span className="font-medium">{appointment.patient_name}</span>
+                                <span className="text-fg-muted">
+                                    {formatDateTime(appointment.starts_at)} ·{" "}
+                                    {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </DashboardSection>
+            <DashboardSection title="This week">
+                {dashboard.week_appointments.length === 0 ? (
+                    <EmptyState>No appointments scheduled this week.</EmptyState>
+                ) : (
+                    <ul className="divide-y divide-line">
+                        {dashboard.week_appointments.map((appointment) => (
+                            <li
+                                key={appointment.id}
+                                className="flex flex-wrap justify-between gap-2 py-3 text-sm"
+                            >
+                                <span className="font-medium">{appointment.patient_name}</span>
+                                <span className="text-fg-muted">
+                                    {formatDateTime(appointment.starts_at)} ·{" "}
+                                    {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </DashboardSection>
+            <DashboardSection title="Follow-ups due today">
+                {dashboard.follow_ups_due.length === 0 ? (
+                    <EmptyState>No follow-ups due today.</EmptyState>
+                ) : (
+                    <ul className="divide-y divide-line">
+                        {dashboard.follow_ups_due.map((followUp) => (
+                            <li key={followUp.consultation_id} className="py-3 text-sm">
+                                <Link
+                                    to={`/consultations/${followUp.consultation_id}`}
+                                    className="font-medium text-primary hover:underline"
+                                >
+                                    {followUp.patient_name}
+                                </Link>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </DashboardSection>
+        </>
+    );
+}
+
+export function DashboardErrorState({ message }: { message: string }): JSX.Element {
+    return (
+        <section className="rounded-xl border border-danger bg-surface p-6" role="alert">
+            <h2 className="font-semibold text-fg">Your dashboard could not be loaded</h2>
+            <p className="mt-2 text-sm text-fg-muted">{message}</p>
+        </section>
+    );
+}
 
 function PatientAppointments({ profile }: { profile: PatientProfileResponse }): JSX.Element {
     return (
@@ -624,84 +723,7 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
 
     const metrics =
         dashboard === null ? null : dashboard.role === "DOCTOR" ? (
-            <>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <DashboardMetric
-                        label="Today’s appointments"
-                        value={String(dashboard.today_appointments.length)}
-                    />
-                    <DashboardMetric
-                        label="Checked in"
-                        value={String(dashboard.checked_in.length)}
-                    />
-                    <DashboardMetric
-                        label="Follow-ups due"
-                        value={String(dashboard.follow_ups_due.length)}
-                    />
-                    <DashboardMetric
-                        label="Lab results pending review"
-                        value={String(dashboard.pending_lab_results)}
-                    />
-                </div>
-                <DashboardSection title="Today’s schedule">
-                    {dashboard.today_appointments.length === 0 ? (
-                        <EmptyState>No appointments scheduled today.</EmptyState>
-                    ) : (
-                        <ul className="divide-y divide-line">
-                            {dashboard.today_appointments.map((appointment) => (
-                                <li
-                                    key={appointment.id}
-                                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
-                                >
-                                    <span className="font-medium">{appointment.patient_name}</span>
-                                    <span className="text-fg-muted">
-                                        {formatDateTime(appointment.starts_at)} ·{" "}
-                                        {appointment.status.toLowerCase().replaceAll("_", " ")}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </DashboardSection>
-                <DashboardSection title="This week">
-                    {dashboard.week_appointments.length === 0 ? (
-                        <EmptyState>No appointments scheduled this week.</EmptyState>
-                    ) : (
-                        <ul className="divide-y divide-line">
-                            {dashboard.week_appointments.map((appointment) => (
-                                <li
-                                    key={appointment.id}
-                                    className="flex flex-wrap justify-between gap-2 py-3 text-sm"
-                                >
-                                    <span className="font-medium">{appointment.patient_name}</span>
-                                    <span className="text-fg-muted">
-                                        {formatDateTime(appointment.starts_at)} ·{" "}
-                                        {appointment.status.toLowerCase().replaceAll("_", " ")}
-                                    </span>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </DashboardSection>
-                <DashboardSection title="Follow-ups due today">
-                    {dashboard.follow_ups_due.length === 0 ? (
-                        <EmptyState>No follow-ups due today.</EmptyState>
-                    ) : (
-                        <ul className="divide-y divide-line">
-                            {dashboard.follow_ups_due.map((followUp) => (
-                                <li key={followUp.consultation_id} className="py-3 text-sm">
-                                    <Link
-                                        to={`/consultations/${followUp.consultation_id}`}
-                                        className="font-medium text-primary hover:underline"
-                                    >
-                                        {followUp.patient_name}
-                                    </Link>
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </DashboardSection>
-            </>
+            <DoctorDashboard dashboard={dashboard} />
         ) : dashboard.role === "RECEPTIONIST" ? (
             <>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -947,15 +969,7 @@ export default function Dashboard(): JSX.Element {
 
                 {session.role === "PATIENT" ? (
                     profileError !== null ? (
-                        <section
-                            className="rounded-xl border border-danger bg-surface p-6"
-                            role="alert"
-                        >
-                            <h2 className="font-semibold text-fg">
-                                Your dashboard could not be loaded
-                            </h2>
-                            <p className="mt-2 text-sm text-fg-muted">{profileError}</p>
-                        </section>
+                        <DashboardErrorState message={profileError} />
                     ) : profileLoading || profile === null ? (
                         <LoadingState />
                     ) : (

@@ -10,7 +10,7 @@ type AuthFormProps = {
     mode: AuthMode;
 };
 
-type FormState = {
+export type AuthFormState = {
     name: string;
     email: string;
     password: string;
@@ -25,9 +25,16 @@ type FormState = {
     chronicConditions: string;
 };
 
-type FormErrors = Partial<Record<keyof FormState, string>>;
+type FormErrors = Partial<Record<keyof AuthFormState, string>>;
 
-const initialFormState: FormState = {
+export const authDestination = (searchParams: URLSearchParams): string => {
+    const requestedPath = searchParams.get("redirect");
+    return requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+        ? requestedPath
+        : "/dashboard";
+};
+
+const initialFormState: AuthFormState = {
     name: "",
     email: "",
     password: "",
@@ -86,7 +93,7 @@ function isPlausibleBirthDate(value: string): boolean {
     return new Date(value).getTime() >= earliest.getTime();
 }
 
-function validateForm(values: FormState, mode: AuthMode): FormErrors {
+export function validateAuthForm(values: AuthFormState, mode: AuthMode): FormErrors {
     const errors: FormErrors = {};
     const isSignUp = mode === "sign-up";
 
@@ -131,7 +138,7 @@ function validateForm(values: FormState, mode: AuthMode): FormErrors {
 }
 
 export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
-    const [values, setValues] = useState<FormState>(initialFormState);
+    const [values, setValues] = useState<AuthFormState>(initialFormState);
     const [errors, setErrors] = useState<FormErrors>({});
     const [notice, setNotice] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -140,15 +147,11 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
     const isSignUp = mode === "sign-up";
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const requestedPath = searchParams.get("redirect");
-    const destination =
-        requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
-            ? requestedPath
-            : "/dashboard";
+    const destination = authDestination(searchParams);
 
-    const updateField = <Field extends keyof FormState>(
+    const updateField = <Field extends keyof AuthFormState>(
         field: Field,
-        value: FormState[Field],
+        value: AuthFormState[Field],
     ): void => {
         setValues((currentValues) => ({ ...currentValues, [field]: value }));
         setErrors((currentErrors) => ({ ...currentErrors, [field]: undefined }));
@@ -181,7 +184,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         }
     };
 
-    const attemptSignUp = async (current: FormState): Promise<void> => {
+    const attemptSignUp = async (current: AuthFormState): Promise<void> => {
         if (current.gender === "") {
             return;
         }
@@ -223,7 +226,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
 
     const onSubmit = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
-        const nextErrors = validateForm(values, mode);
+        const nextErrors = validateAuthForm(values, mode);
         setErrors(nextErrors);
 
         if (Object.keys(nextErrors).length > 0) {

@@ -49,6 +49,26 @@ const formatHospitalTime = (value: string): string =>
         hour12: false,
     }).format(new Date(value));
 
+export type BookingSelection = {
+    doctorSelected: boolean;
+    dateSelected: boolean;
+    slotSelected: boolean;
+    reason: string;
+};
+
+export const getBookingValidationError = ({
+    doctorSelected,
+    dateSelected,
+    slotSelected,
+    reason,
+}: BookingSelection): string | null => {
+    if (!doctorSelected) return "Select a doctor before booking.";
+    if (!dateSelected) return "Select a date before booking.";
+    if (!slotSelected) return "Select an available time before booking.";
+    if (reason.trim().length < 5) return "Enter a reason with at least 5 characters.";
+    return null;
+};
+
 function Stepper({ step }: { step: Step }) {
     return (
         <ol className="flex items-center gap-2" aria-label="Booking progress">
@@ -251,6 +271,16 @@ export default function BookAppointment() {
 
     const submitBooking = async (): Promise<void> => {
         setBookingError(null);
+        const validationError = getBookingValidationError({
+            doctorSelected: selectedDoctor !== null,
+            dateSelected: selectedDay !== null,
+            slotSelected: time !== null,
+            reason,
+        });
+        if (validationError !== null) {
+            setBookingError(validationError);
+            return;
+        }
         const role = getSession()?.role;
         if (role !== "PATIENT" && role !== "RECEPTIONIST") {
             setBookingError("Sign in as a patient or receptionist to book this appointment.");

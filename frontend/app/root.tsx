@@ -57,14 +57,8 @@ export default function App() {
 
     const navigate = useNavigate();
     const path = location.pathname;
-    const isPublic =
-        path === "/" ||
-        path === "/about" ||
-        path === "/contact" ||
-        path === "/doctors" ||
-        path.startsWith("/doctors/") ||
-        ["/login", "/register", "/forgot-password", "/reset-password"].includes(path);
-    const isAuthPage = path === "/login" || path === "/register";
+    const isPublic = isPublicPath(path);
+    const isAuthPage = isAuthenticationPath(path);
 
     useEffect(() => {
         setIsHydrated(true);
@@ -134,3 +128,21 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         </main>
     );
 }
+
+export const isPublicPath = (path: string): boolean =>
+    path.startsWith("/doctors/") ||
+    [
+        "/",
+        "/about",
+        "/contact",
+        "/doctors",
+        "/login",
+        "/register",
+        "/forgot-password",
+        "/reset-password",
+        "/privacy-policy",
+        "/terms-and-conditions",
+    ].includes(path);
+
+export const isAuthenticationPath = (path: string): boolean =>
+    path === "/login" || path === "/register";

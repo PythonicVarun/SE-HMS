@@ -17,7 +17,7 @@ const roleLabels: Record<UserRole, string> = {
 };
 
 const managedRoles = ["DOCTOR", "RECEPTIONIST", "ADMIN"] as const;
-const isAdmin = (role: string): boolean => role === "ADMIN" || role === "SUPER_ADMIN";
+export const isAdmin = (role: string): boolean => role === "ADMIN" || role === "SUPER_ADMIN";
 
 export function meta() {
     return [{ title: "Staff and users | HMS" }];

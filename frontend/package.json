@@ -7,7 +7,7 @@
         "dev": "react-router dev",
         "start": "react-router-serve ./build/server/index.js",
         "typecheck": "react-router typegen && tsc",
-        "test": "echo \"no tests yet\" && exit 0"
+        "test": "bun test"
     },
     "dependencies": {
         "@hms/shared": "workspace:*",
