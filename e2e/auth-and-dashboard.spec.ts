@@ -37,6 +37,7 @@ test("sign up, sign in, and load the patient dashboard", async ({ page }) => {
     const password = "PlaywrightTest2026!";
 
     await page.goto("/register");
+    await page.waitForLoadState("networkidle");
     await page.getByLabel("Full name").fill("Synthetic Playwright Patient");
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);

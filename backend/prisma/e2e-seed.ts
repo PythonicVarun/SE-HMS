@@ -1,4 +1,3 @@
-import "@dotenvx/dotenvx/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/auth/password.js";
 import { PrismaClient } from "../src/generated/prisma/client.js";
@@ -13,6 +12,10 @@ const roles = [
     "PHARMACIST",
 ] as const;
 const password = "PlaywrightTest2026!";
+
+if (process.env.DATABASE_URL === undefined || process.env.DATABASE_URL.startsWith("encrypted:")) {
+    await import("@dotenvx/dotenvx/config");
+}
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error("DATABASE_URL is required to seed Playwright accounts");
