@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     isRouteErrorResponse,
     Links,
@@ -50,6 +50,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+    const [isHydrated, setIsHydrated] = useState(false);
     const location = useLocation();
     const currentLocation = useRef(location);
     currentLocation.current = location;
@@ -60,6 +61,7 @@ export default function App() {
     const isAuthPage = isAuthenticationPath(path);
 
     useEffect(() => {
+        setIsHydrated(true);
         let active = true;
 
         if (!getSession()) {
@@ -87,7 +89,7 @@ export default function App() {
         };
     }, [isAuthPage, isPublic, navigate, path]);
 
-    if (!isPublic && !getSession()) {
+    if (!isPublic && (!isHydrated || !getSession())) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-canvas">
                 <div className="size-8 animate-pulse rounded-full bg-line" aria-hidden="true" />
@@ -128,11 +130,16 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
 }
 
 export const isPublicPath = (path: string): boolean =>
+    path.startsWith("/doctors/") ||
     [
         "/",
+        "/about",
+        "/contact",
+        "/doctors",
         "/login",
         "/register",
         "/forgot-password",
+        "/reset-password",
         "/privacy-policy",
         "/terms-and-conditions",
     ].includes(path);

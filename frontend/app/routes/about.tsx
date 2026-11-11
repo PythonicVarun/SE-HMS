@@ -194,15 +194,15 @@ export default function About() {
                                 Have a question before you book?
                             </h2>
                             <p className="mt-4 text-sm leading-6 text-primary-fg/80">
-                                Reach the front desk, or send a message and the right team will
-                                follow up.
+                                Browse doctors and book an appointment through the demo. It has no
+                                staffed phone line or email inbox.
                             </p>
                         </div>
                         <Link
                             to="/contact"
                             className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-surface px-5 text-sm font-medium text-fg shadow-xs transition-colors hover:bg-surface-hover"
                         >
-                            Contact us <Arrow />
+                            View contact options <Arrow />
                         </Link>
                     </div>
                 </section>

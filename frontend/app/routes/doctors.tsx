@@ -349,11 +349,13 @@ export default function Doctors() {
                                         </div>
                                     </div>
 
-                                    <div className="mt-5 flex-1">
-                                        <p className="line-clamp-3 text-sm leading-6 text-fg-muted">
-                                            {doctor.bio}
-                                        </p>
-                                    </div>
+                                    {doctor.bio && (
+                                        <div className="mt-5 flex-1">
+                                            <p className="line-clamp-3 text-sm leading-6 text-fg-muted">
+                                                {doctor.bio}
+                                            </p>
+                                        </div>
+                                    )}
 
                                     <Link
                                         to={`/doctors/${doctor.id}`}

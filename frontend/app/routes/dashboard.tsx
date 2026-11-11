@@ -106,9 +106,7 @@ export function PatientDashboard({
             </DashboardSection>
             <DashboardSection title="Recent prescriptions">
                 {recentPrescriptions.length === 0 ? (
-                    <EmptyState>
-                        Prescription records are not available in your patient record yet.
-                    </EmptyState>
+                    <EmptyState>No prescriptions recorded.</EmptyState>
                 ) : (
                     <ul className="divide-y divide-line">
                         {recentPrescriptions.map((consultation) => (

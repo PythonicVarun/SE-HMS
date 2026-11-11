@@ -265,9 +265,11 @@ export default function DoctorProfile(): JSX.Element {
                             </div>
                         )}
 
-                        <p className="mt-5 max-w-prose text-sm leading-6 text-fg-muted">
-                            {doctor.bio}
-                        </p>
+                        {doctor.bio && (
+                            <p className="mt-5 max-w-prose text-sm leading-6 text-fg-muted">
+                                {doctor.bio}
+                            </p>
+                        )}
 
                         <dl className="mt-6 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
                             <div>
