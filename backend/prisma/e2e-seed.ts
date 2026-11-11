@@ -45,6 +45,17 @@ try {
                 update: { department_id: department.id },
                 create: { name: "Playwright Test Medicine", department_id: department.id },
             });
+            await tx.patients.upsert({
+                where: { mrn: "E2E-PLAYWRIGHT-OTHER" },
+                update: { name: "Synthetic E2E OTHER PATIENT" },
+                create: {
+                    mrn: "E2E-PLAYWRIGHT-OTHER",
+                    name: "Synthetic E2E OTHER PATIENT",
+                    date_of_birth: new Date("1992-01-01T00:00:00.000Z"),
+                    gender: "OTHER",
+                    phone: "5550100101",
+                },
+            });
             await tx.appointments.deleteMany({
                 where: {
                     reason: { startsWith: "E2E-PLAYWRIGHT booking" },

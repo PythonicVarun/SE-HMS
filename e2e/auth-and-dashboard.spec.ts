@@ -145,6 +145,29 @@ test("guest access and logout both revoke protected access", async ({ page }) =>
     await expect(page).toHaveURL(/\/login/);
 });
 
+test("patients cannot read another patient's clinical record", async ({ page }) => {
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.PATIENT.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.PATIENT.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    const profileStatuses = await page.evaluate(async () => {
+        const storedToken = localStorage.getItem("hms-token");
+        if (!storedToken) return null;
+        const { token } = JSON.parse(storedToken) as { token: string };
+        const headers = { Authorization: `Bearer ${token}` };
+        const [own, other] = await Promise.all([
+            fetch("/api/patients/E2E-PLAYWRIGHT-PATIENT", { headers }),
+            fetch("/api/patients/E2E-PLAYWRIGHT-OTHER", { headers }),
+        ]);
+        const otherBody = (await other.json()) as { patient?: { name?: string } };
+        return { own: own.status, other: other.status, otherName: otherBody.patient?.name };
+    });
+    expect(profileStatuses).toEqual({ own: 200, other: 404, otherName: undefined });
+    await expect(page.getByText("Synthetic E2E OTHER PATIENT")).toHaveCount(0);
+});
+
 test("patient books an appointment and can cancel it", async ({ page }) => {
     await gotoHydratedPage(page, "/login");
     await page.getByLabel("Email address").fill(roleUsers.PATIENT.email);
