@@ -11,9 +11,6 @@ type Role =
 
 type Credentials = { email: string; password: string };
 
-const roleUsers = JSON.parse(process.env.HMS_E2E_ROLE_USERS ?? "{}") as Partial<
-    Record<Role, Credentials>
->;
 const roleLabels: Record<Role, string> = {
     PATIENT: "Patient",
     DOCTOR: "Doctor",
@@ -23,6 +20,17 @@ const roleLabels: Record<Role, string> = {
     LAB_TECHNICIAN: "Lab Technician",
     PHARMACIST: "Pharmacist",
 };
+const roleUsers: Record<Role, Credentials> = Object.fromEntries(
+    (Object.keys(roleLabels) as Role[]).map((role) => [
+        role,
+        {
+            email: `hms-e2e-${role.toLowerCase()}@example.invalid`,
+            password: "PlaywrightTest2026!",
+        },
+    ]),
+) as Record<Role, Credentials>;
+const adminRoles: Role[] = ["ADMIN", "SUPER_ADMIN"];
+const labOrderRoles: Role[] = ["ADMIN", "SUPER_ADMIN", "LAB_TECHNICIAN"];
 
 test("sign up, sign in, and load the patient dashboard", async ({ page }) => {
     const email = `hms.playwright.${crypto.randomUUID()}@example.invalid`;
@@ -69,13 +77,10 @@ test("password reset request shows the generic confirmation state", async ({ pag
 });
 
 for (const role of Object.keys(roleLabels) as Role[]) {
-    test(`${roleLabels[role]} can sign in and load the dashboard`, async ({ page }) => {
+    test(`${roleLabels[role]} sees its dashboard and cannot open other roles' workspaces`, async ({
+        page,
+    }) => {
         const credentials = roleUsers[role];
-        if (!credentials?.email || !credentials.password) {
-            test.skip(true, `Set HMS_E2E_ROLE_USERS.${role} to test this role`);
-            return;
-        }
-
         await page.goto("/login");
         await page.getByLabel("Email address").fill(credentials.email);
         await page.getByLabel("Password", { exact: true }).fill(credentials.password);
@@ -83,7 +88,64 @@ for (const role of Object.keys(roleLabels) as Role[]) {
 
         await expect(page).toHaveURL(/\/dashboard$/);
         await expect(page.getByText(`Signed in as ${roleLabels[role]}`)).toBeVisible();
-        await expect(page.getByRole("status", { name: "Loading dashboard" })).toHaveCount(0);
         await expect(page.getByRole("alert")).toHaveCount(0);
+
+        if (role === "PATIENT") {
+            await expect(
+                page.getByRole("heading", { name: "Upcoming appointments" }),
+            ).toBeVisible();
+        } else {
+            await expect(
+                page.getByRole("heading", {
+                    name: `${role === "ADMIN" || role === "SUPER_ADMIN" ? "Admin" : roleLabels[role]} Dashboard`,
+                }),
+            ).toBeVisible();
+            const dashboardLinks: Partial<Record<Role, string>> = {
+                DOCTOR: "Consultation worklist",
+                RECEPTIONIST: "Book an appointment",
+                ADMIN: "Staff and users",
+                SUPER_ADMIN: "Staff and users",
+                LAB_TECHNICIAN: "Lab orders",
+            };
+            const expectedLink = dashboardLinks[role];
+            if (expectedLink) {
+                await expect(
+                    page.getByRole("link", { name: new RegExp(expectedLink) }),
+                ).toBeVisible();
+            } else {
+                await expect(page.getByRole("link", { name: /Staff and users/ })).toHaveCount(0);
+            }
+        }
+
+        await page.waitForLoadState("networkidle");
+
+        const apiStatuses = await page.evaluate(async () => {
+            const storedToken = localStorage.getItem("hms-token");
+            if (!storedToken) return null;
+            const { token } = JSON.parse(storedToken) as { token: string };
+            const headers = { Authorization: `Bearer ${token}` };
+            const [users, labOrders] = await Promise.all([
+                fetch("/api/admin/users", { headers }),
+                fetch("/api/lab-orders", { headers }),
+            ]);
+            return { users: users.status, labOrders: labOrders.status };
+        });
+        expect(apiStatuses).not.toBeNull();
+        expect(apiStatuses?.users).toBe(adminRoles.includes(role) ? 200 : 403);
+        expect(apiStatuses?.labOrders).toBe(labOrderRoles.includes(role) ? 200 : 403);
+
+        await page.goto("/admin/users");
+        if (adminRoles.includes(role)) {
+            await expect(page.getByRole("heading", { name: "Staff / Users" })).toBeVisible();
+        } else {
+            await expect(page).toHaveURL(/\/dashboard$/);
+        }
+
+        await page.goto("/admin/lab-orders");
+        if (labOrderRoles.includes(role)) {
+            await expect(page.getByRole("heading", { name: "Lab orders" })).toBeVisible();
+        } else {
+            await expect(page).toHaveURL(/\/dashboard$/);
+        }
     });
 }
