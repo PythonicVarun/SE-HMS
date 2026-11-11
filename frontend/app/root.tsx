@@ -56,16 +56,8 @@ export default function App() {
 
     const navigate = useNavigate();
     const path = location.pathname;
-    const isPublic =
-        path === "/" ||
-        [
-            "/login",
-            "/register",
-            "/forgot-password",
-            "/privacy-policy",
-            "/terms-and-conditions",
-        ].includes(path);
-    const isAuthPage = path === "/login" || path === "/register";
+    const isPublic = isPublicPath(path);
+    const isAuthPage = isAuthenticationPath(path);
 
     useEffect(() => {
         let active = true;
@@ -134,3 +126,16 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
         </main>
     );
 }
+
+export const isPublicPath = (path: string): boolean =>
+    [
+        "/",
+        "/login",
+        "/register",
+        "/forgot-password",
+        "/privacy-policy",
+        "/terms-and-conditions",
+    ].includes(path);
+
+export const isAuthenticationPath = (path: string): boolean =>
+    path === "/login" || path === "/register";

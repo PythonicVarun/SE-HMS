@@ -10,7 +10,7 @@ import { type FormEvent, type JSX, useCallback, useEffect, useState } from "reac
 import { Link, useNavigate, useParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { getSession } from "../lib/auth";
+import { getSession, type Session } from "../lib/auth";
 import {
     appendConsultationAmendment,
     completeConsultation,
@@ -274,6 +274,11 @@ function LabOrderForm({ consultationId }: { consultationId: number }): JSX.Eleme
     );
 }
 
+export const canAccessConsultations = (
+    role: Session["role"],
+    consultationId: number | null,
+): boolean => role === "DOCTOR" || (role === "PATIENT" && consultationId !== null);
+
 export default function Consultations(): JSX.Element {
     const navigate = useNavigate();
     const { consultationId: rawConsultationId } = useParams();
@@ -330,10 +335,11 @@ export default function Consultations(): JSX.Element {
             navigate("/login", { replace: true });
             return;
         }
-        if (session.role !== "DOCTOR" && !(session.role === "PATIENT" && consultationId !== null)) {
+        if (!canAccessConsultations(session.role, consultationId)) {
             navigate("/dashboard", { replace: true });
             return;
         }
+
         void load();
     }, [consultationId, load, navigate, session]);
 

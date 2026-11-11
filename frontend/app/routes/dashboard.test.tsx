@@ -227,4 +227,16 @@ describe("dashboard loading and errors", () => {
         expect(html).toContain('role="alert"');
         expect(html).toContain("Dashboard unavailable");
     });
+
+    test("renders accessible dashboard links and keyboard-safe buttons", () => {
+        const html = renderDoctorDashboard(doctorDashboard());
+        const buttons = [...html.matchAll(/<button\b[^>]*>/g)].map((match) => match[0]);
+
+        expect(html).toContain("Today’s schedule");
+        expect(html).toContain("Follow-ups due today");
+        expect(html).toContain('href="/consultations/3"');
+        expect(buttons.every((button) => /\btype="[^"]+"/.test(button))).toBe(true);
+        expect(html).not.toContain('tabIndex="-1"');
+        expect(html).not.toContain("dark:");
+    });
 });
