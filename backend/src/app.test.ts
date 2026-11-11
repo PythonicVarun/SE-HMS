@@ -50,35 +50,4 @@ describe("malformed login requests", () => {
             },
         });
     });
-
-    test("allows credentialed preflight requests from the frontend", async () => {
-        const response = await fetch(`${baseUrl}/auth/register`, {
-            method: "OPTIONS",
-            headers: {
-                Origin: "http://localhost:5174",
-                "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type",
-            },
-        });
-
-        expect(response.status).toBe(204);
-        expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:5174");
-        expect(response.headers.get("access-control-allow-credentials")).toBe("true");
-        expect(response.headers.get("access-control-allow-methods")).toContain("POST");
-        expect(response.headers.get("access-control-allow-headers")).toContain("Authorization");
-    });
-
-    test("allows the fallback Vite port used when the primary port is busy", async () => {
-        const response = await fetch(`${baseUrl}/auth/login`, {
-            method: "OPTIONS",
-            headers: {
-                Origin: "http://localhost:5175",
-                "Access-Control-Request-Method": "POST",
-            },
-        });
-
-        expect(response.status).toBe(204);
-        expect(response.headers.get("access-control-allow-origin")).toBe("http://localhost:5175");
-        expect(response.headers.get("access-control-allow-credentials")).toBe("true");
-    });
 });

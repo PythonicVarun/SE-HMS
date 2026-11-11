@@ -24,36 +24,6 @@ export interface AppDependencies {
     authConfig: AuthConfig;
 }
 
-const configureCors = (app: Express): void => {
-    const configuredOrigins = process.env.CORS_ORIGIN?.split(",")
-        .map((origin) => origin.trim())
-        .filter((origin) => origin.length > 0);
-    const allowedOrigins = new Set(
-        configuredOrigins && configuredOrigins.length > 0
-            ? configuredOrigins
-            : ["http://localhost:5174", "http://localhost:5175"],
-    );
-
-    app.use((req: Request, res: Response, next: NextFunction): void => {
-        const origin = req.get("origin");
-
-        if (origin !== undefined && allowedOrigins.has(origin)) {
-            res.setHeader("Access-Control-Allow-Origin", origin);
-            res.setHeader("Access-Control-Allow-Credentials", "true");
-            res.setHeader("Access-Control-Allow-Methods", "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS");
-            res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-            res.setHeader("Vary", "Origin");
-        }
-
-        if (req.method === "OPTIONS") {
-            res.sendStatus(origin !== undefined && allowedOrigins.has(origin) ? 204 : 403);
-            return;
-        }
-
-        next();
-    });
-};
-
 /**
  * Builds the Express application without starting a server.
  */
@@ -61,7 +31,6 @@ export const createApp = ({ prisma, authConfig }: AppDependencies): Express => {
     const app = express();
 
     app.set("trust proxy", 1);
-    configureCors(app);
     app.use(express.json());
     app.use(
         async (error: unknown, req: Request, _res: Response, next: NextFunction): Promise<void> => {

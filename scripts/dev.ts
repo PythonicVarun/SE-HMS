@@ -73,8 +73,6 @@ const SERVICES: Record<string, ServiceConfig> = {
     },
 };
 
-const PODMAN_SERVICE_NAMES = new Set(["mailpit", "redis", "redis-insights"]);
-
 const RESET = "\u001b[0m";
 const BOLD = "\u001b[1m";
 const DIM = "\u001b[2m";
@@ -102,7 +100,6 @@ const ensureSharedBuilt = (): void => {
 const main = (): void => {
     const target = process.argv[2] || "all";
     const filterKeyword = process.argv.slice(3).join(" ").trim().toLowerCase();
-    const podmanAvailable = Bun.which("podman") !== null;
 
     let selectedServices: ServiceConfig[];
     if (target === "backend") {
@@ -128,21 +125,6 @@ const main = (): void => {
             `Unknown target "${target}". Expected "all", "backend", "frontend", "mailpit", "redis", or "redis-insights".`,
         );
         process.exit(1);
-    }
-
-    const requiresPodman = selectedServices.some(({ name }) => PODMAN_SERVICE_NAMES.has(name));
-    if (requiresPodman && !podmanAvailable) {
-        if (target === "all") {
-            selectedServices = selectedServices.filter(({ name }) => !PODMAN_SERVICE_NAMES.has(name));
-            console.warn(
-                "Podman is not installed; starting backend and frontend without optional Redis and Mailpit services.",
-            );
-        } else {
-            console.error(
-                `Cannot start "${target}": Podman is not installed. Install Podman or run "just dev" to start the application services without optional containers.`,
-            );
-            process.exit(1);
-        }
     }
 
     if (selectedServices.some(({ name }) => name === "backend" || name === "frontend")) {
@@ -201,14 +183,6 @@ const main = (): void => {
         });
 
         runningChildren.push(child);
-        child.on("error", (error: NodeJS.ErrnoException) => {
-            console.error(
-                `${service.color}${service.label}${RESET} failed to start: ${error.message}`,
-            );
-            if (selectedServices.length === 1) {
-                process.exit(1);
-            }
-        });
 
         const handleLine = (rawLine: string): void => {
             const clean = stripClearScreen(rawLine);
