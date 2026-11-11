@@ -13,6 +13,7 @@
         "db:migrate": "prisma migrate dev",
         "db:deploy": "prisma migrate deploy",
         "db:studio": "prisma studio",
+        "e2e:seed": "bun run prisma/e2e-seed.ts",
         "perf:seed": "bun run prisma/performance-seed.ts",
         "demo:seed": "bun run prisma/demo-seed.ts",
         "perf:benchmark": "bun run scripts/performance-benchmark.ts",

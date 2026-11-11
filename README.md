@@ -141,6 +141,23 @@ From the root:
 
 Run `bun run typecheck` before pushing. CI will run it too, but the local loop is faster.
 
+#### Playwright UI smoke tests
+
+Start the backend with its test database and Redis available, then run:
+
+```bash
+bunx playwright install chromium # once per Playwright browser version
+bun run test:e2e
+```
+
+The runner idempotently seeds synthetic accounts for all seven roles in a test database and starts
+the frontend dev server on port 5173 when one is not already running. For a remote test database,
+set `HMS_E2E_ALLOW_REMOTE_TEST_DATABASE=1` explicitly. Each role is checked against the admin-user
+and lab-order APIs and pages. The signup test creates a synthetic patient in the configured test
+database. Password-reset UI state is tested with a mocked `202` response; SMTP delivery is outside
+this smoke suite. Set `HMS_E2E_BASE_URL` to test an already-running app instead of starting the local
+frontend.
+
 ### Shared contracts
 
 `shared/` is the single definition of anything that crosses the network. A Zod schema

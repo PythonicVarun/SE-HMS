@@ -12,6 +12,7 @@
         "postinstall": "bun run --filter '@hms/shared' build",
         "typecheck": "bun run --filter '*' typecheck",
         "test": "bun run --filter '*' test",
+        "test:e2e": "playwright test",
         "seed:demo": "bun run --filter backend demo:seed",
         "check": "biome check .",
         "check:fix": "biome check --write .",
@@ -19,6 +20,7 @@
         "lint": "biome lint ."
     },
     "devDependencies": {
-        "@biomejs/biome": "^2.5.10"
+        "@biomejs/biome": "^2.5.10",
+        "@playwright/test": "^1.65.0"
     }
 }
