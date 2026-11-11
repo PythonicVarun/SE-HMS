@@ -1,6 +1,6 @@
 # Hospital Management System — Interaction Diagrams
 
-This folder contains **9 UML interaction (sequence) diagrams** for the HMS project. Each diagram is provided as editable PlantUML source (`.puml`). The diagrams use the project charter, the repository's existing use-case diagrams and class diagram, the PostgreSQL schema, and the HMS end-to-end verification checklist.
+This folder contains **9 UML interaction (sequence) diagrams** for the HMS project. Each diagram is provided as editable PlantUML source (`.puml`).
 
 ## Contents
 
@@ -62,4 +62,4 @@ An interaction diagram shows **how actors and system components communicate over
 
 ## Traceability
 
-The diagrams are aligned with the project charter's Core modules and NFRs, particularly NFR-2 (server-side access control), NFR-3 (clinical privacy and audited reads), NFR-7 (transactional scarce-resource allocation), and NFR-10 (append-only audit log). They also reflect the repository's `docs/uml/use_case_diagrams/`, `docs/uml/class_diagram.md`, `docs/verification-checklist.md`, and database schema.
+The diagrams cover access control, clinical privacy, transactional resource allocation and audit logging.

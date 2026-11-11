@@ -1,5 +1,7 @@
 # UML Object Diagram
 
+![Rendered object diagram](rendered/object_diagram.png)
+
 This is a schema-shaped example snapshot. The values are illustrative synthetic values, not
 records read from a database. Links and attribute names follow `backend/prisma/schema.prisma`.
 

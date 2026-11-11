@@ -1,5 +1,7 @@
 # UML Deployment Diagram
 
+![Rendered deployment diagram](rendered/deployment_diagram.png)
+
 ```mermaid
 flowchart LR
     User[User browser]

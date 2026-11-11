@@ -1,8 +1,7 @@
 # UML Class Diagrams
 
-The domain classes mirror `backend/prisma/schema.prisma` (the authoritative model) and the service
-classes mirror the modules under `backend/src`. Money is stored as integer minor units (paise).
-Attribute types such as `UserRole` are the enumerations listed in section 3.
+The diagrams describe the HMS domain and service layers. Money is stored as integer minor units
+(paise). Attribute types such as `UserRole` are the enumerations listed in section 3.
 
 ## 1. Domain model
 
@@ -439,3 +438,12 @@ AuditService ..> AuditLog
 | Enumeration | Values |
 |---|---|
 | `UserRole` | PATIENT, DOCTOR, RECEPTIONIST, ADMIN, LAB_TECHNICIAN, PHARMACIST, SUPER_ADMIN |
+| `UserStatus` | ACTIVE, INACTIVE, SUSPENDED |
+| `AppointmentStatus` | BOOKED, CHECKED_IN, IN_CONSULTATION, COMPLETED, CANCELLED, NO_SHOW |
+| `BedStatus` | AVAILABLE, OCCUPIED, MAINTENANCE |
+| `DoctorStatus` | ACTIVE, ON_LEAVE, INACTIVE, RETIRED |
+| `Gender` | MALE, FEMALE, OTHER |
+| `InvoiceStatus` | DRAFT, ISSUED, PARTIALLY_PAID, PAID, CANCELLED |
+| `LabOrderStatus` | ORDERED, SAMPLE_COLLECTED, RESULT_ENTERED, VERIFIED |
+| `PaymentMethod` | CASH, CARD, UPI |
+| `BloodGroup` | A_POSITIVE, A_NEGATIVE, B_POSITIVE, B_NEGATIVE, AB_POSITIVE, AB_NEGATIVE, O_POSITIVE, O_NEGATIVE |

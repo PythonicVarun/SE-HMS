@@ -1,5 +1,7 @@
 # UML Component Diagram
 
+![Rendered component diagram](rendered/component_diagram.png)
+
 ```mermaid
 flowchart LR
     Browser[Browser]
