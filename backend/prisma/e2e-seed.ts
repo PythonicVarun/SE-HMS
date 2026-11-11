@@ -56,6 +56,17 @@ try {
                     phone: "5550100101",
                 },
             });
+            await tx.lab_tests.upsert({
+                where: { code: "E2E-PLAYWRIGHT-CBC" },
+                update: { name: "E2E Complete Blood Count", sample_type: "Blood" },
+                create: {
+                    code: "E2E-PLAYWRIGHT-CBC",
+                    name: "E2E Complete Blood Count",
+                    sample_type: "Blood",
+                    price_minor: 12000n,
+                    reference_range: "4-10",
+                },
+            });
             await tx.appointments.deleteMany({
                 where: {
                     reason: { startsWith: "E2E-PLAYWRIGHT booking" },

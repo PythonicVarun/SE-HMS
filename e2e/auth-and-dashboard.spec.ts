@@ -378,6 +378,79 @@ test("receptionist issues an invoice and records partial then full payment", asy
     expect(secondPayment.body).toMatchObject({ status: "PAID" });
 });
 
+test("lab technician verifies results before the patient can see them", async ({ page }) => {
+    test.setTimeout(60_000);
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.RECEPTIONIST.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.RECEPTIONIST.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const appointmentId = await bookTestAppointment(page, 0, true);
+    expect(
+        (
+            await apiFetch(page, `/api/appointments/${appointmentId}/status`, "PATCH", {
+                status: "CHECKED_IN",
+            })
+        ).status,
+    ).toBe(200);
+
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.DOCTOR.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.DOCTOR.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const opened = await apiFetch(page, `/api/appointments/${appointmentId}/consultation`, "POST", {
+        chiefComplaint: "Synthetic E2E lab visit",
+    });
+    expect(opened.status).toBe(201);
+    const { id: consultationId } = opened.body as { id: number };
+    const catalogue = await apiFetch(page, "/api/lab-tests");
+    const testId = (catalogue.body as { tests: { id: number; code: string }[] }).tests.find(
+        (labTest) => labTest.code === "E2E-PLAYWRIGHT-CBC",
+    )?.id;
+    expect(testId).toBeDefined();
+    const ordered = await apiFetch(
+        page,
+        `/api/consultations/${consultationId}/lab-orders`,
+        "POST",
+        { test_ids: [testId] },
+    );
+    expect(ordered.status).toBe(201);
+    const order = ordered.body as { id: number; items: { id: number }[] };
+
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.LAB_TECHNICIAN.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.LAB_TECHNICIAN.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await gotoHydratedPage(page, "/admin/lab-orders");
+    const orderCard = page.locator("article").filter({ hasText: `Order #${order.id}` });
+    await expect(orderCard).toBeVisible();
+    await orderCard.getByRole("button", { name: "Mark sample collected" }).click();
+    await orderCard.getByLabel("Value").fill("7");
+    await orderCard.getByLabel("Unit").fill("mg/dL");
+    await orderCard.getByRole("button", { name: "Save results" }).click();
+    await orderCard.getByRole("button", { name: "Verify and release results" }).click();
+    await expect(
+        page.getByText("Results verified and released to the patient and ordering doctor."),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.PATIENT.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.PATIENT.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await gotoHydratedPage(page, "/dashboard#lab-reports");
+    await expect(page.getByText("E2E Complete Blood Count").first()).toBeVisible();
+    await expect(page.getByText("7 mg/dL").first()).toBeVisible();
+});
+
 for (const role of Object.keys(roleLabels) as Role[]) {
     test(`${roleLabels[role]} sees its dashboard and cannot open other roles' workspaces`, async ({
         page,
