@@ -1,0 +1,57 @@
+@startuml HMS_SD_09_Notifications_And_Failure_Handling
+title HMS Interaction Diagram 9: Notifications and Delivery Failure Handling
+autonumber
+actor Patient
+actor Receptionist
+boundary "Web UI" as UI
+control "Appointment API" as API
+control "Appointment Service" as Appt
+database "PostgreSQL" as DB
+participant "Notification Service" as Notify
+participant "Email Provider" as Email
+participant "Audit Service" as Audit
+
+== Appointment confirmation ==
+Patient -> UI: Confirm appointment booking
+UI -> API: Submit booking
+API -> Appt: Validate and create appointment
+Appt -> DB: Insert appointment in transaction
+DB --> Appt: Appointment saved
+Appt -> DB: Commit appointment
+Appt -> Audit: Append appointment event
+Audit -> DB: INSERT audit_logs
+Appt -> Notify: Enqueue confirmation notification
+Notify -> DB: INSERT in-app notification for patient
+Notify -> Email: Send confirmation email
+alt Email delivered
+  Email --> Notify: Accepted / delivered
+  Notify -> DB: Record successful delivery state if supported
+else Email provider unavailable / rejects request
+  Email --> Notify: Delivery error
+  Notify -> DB: Log delivery failure for retry/inspection
+  Notify --> Appt: Failure isolated from booking
+end
+Appt --> API: Booking remains successful
+API --> UI: Show appointment confirmation
+
+== User opens notification centre ==
+Patient -> UI: Open notifications
+UI -> API: GET notifications for current user
+API -> Notify: Fetch notifications scoped to authenticated user
+Notify -> DB: SELECT notifications WHERE user_id = current user
+DB --> Notify: User's notifications and unread count
+Notify --> API: Notification list
+API --> UI: Display notifications
+Patient -> UI: Mark notification as read
+UI -> API: PATCH notification read state
+API -> Notify: Verify notification belongs to current user
+Notify -> DB: UPDATE read_at for owned notification
+DB --> Notify: Updated
+Notify --> API: Success
+API --> UI: Update unread count
+
+note over Appt,Notify
+Notification delivery is secondary. A failed email must not
+roll back a successfully committed appointment (FR-NTF-3).
+Notifications are scoped to the signed-in user.
+@enduml

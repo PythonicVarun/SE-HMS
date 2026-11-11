@@ -1,0 +1,79 @@
+@startuml AD_7_Billing
+title HMS Activity Diagram 7 of 9: Billing: Charges, Issue and Payment
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Doctor / Receptionist / Admin|
+start
+:Post a charge to the encounter's invoice\n(consultation fee, lab test, or bed-day charge);
+|System|
+if (Encounter exists, not cancelled and\nmatches the patient?) then (no)
+  :Return 404 / 409;
+  stop
+else (yes)
+endif
+if (Charge already posted for this\nsource (type, id)?) then (yes)
+  :Reject duplicate (unique source constraint);
+  stop
+else (no)
+  :Add invoice line item\n(positive integer paise only);
+  :Recompute invoice total;
+endif
+|Receptionist / Admin|
+:Review invoice and click Issue;
+|System|
+if (Invoice is DRAFT and total > 0?) then (no)
+  :Return 409 INVALID_INVOICE_TRANSITION / EMPTY_INVOICE;
+  stop
+else (yes)
+  :Set ISSUED, stamp issued_at;
+endif
+repeat
+  |Receptionist / Admin|
+  :Record payment: amount, method (cash/card/UPI), reference;
+  |System|
+  if (Invoice ISSUED or PARTIALLY_PAID?) then (no)
+    :Return 409 INVALID_INVOICE_TRANSITION;
+    stop
+  else (yes)
+  endif
+  if (Amount exceeds outstanding balance?) then (yes)
+    :Return 409 PAYMENT_EXCEEDS_BALANCE;
+    stop
+  else (no)
+  endif
+  if (Same reference already recorded\nfor this invoice?) then (yes)
+    :Return 409 DUPLICATE_PAYMENT;
+    stop
+  else (no)
+  endif
+  |Database|
+  :Insert payment and update status\n(compare-and-set);
+  if (Amount equals outstanding?) then (yes)
+    :Status PAID;
+  else (no)
+    :Status PARTIALLY_PAID;
+  endif
+repeat while (Balance remains?) is (yes) not (no)
+|Patient|
+:View invoice and download PDF;
+stop
+note right
+  A DRAFT or ISSUED invoice may be cancelled
+  (terminal CANCELLED state).
+end note
+@enduml

@@ -30,6 +30,7 @@ rectangle "Hospital Management System" {
     usecase "Cancel Appointment" as UC_Cancel
     usecase "View Appointments\nand Schedule" as UC_ViewAppt
     usecase "View Available Slots" as UC_Slots
+    usecase "Check In Patient or\nRecord No-Show" as UC_Status
 }
 
 Patient -- UC_Book
@@ -39,6 +40,8 @@ Patient -- UC_ViewAppt
 Doctor -- UC_Resched
 Doctor -- UC_Cancel
 Doctor -- UC_ViewAppt
+Doctor -- UC_Status
+UC_Status -- Receptionist
 
 UC_Book -- Receptionist
 UC_Resched -- Receptionist

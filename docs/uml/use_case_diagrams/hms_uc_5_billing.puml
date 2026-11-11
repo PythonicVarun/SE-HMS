@@ -20,22 +20,33 @@ skinparam rectangle {
 }
 
 actor "Patient" as Patient
+actor "Doctor" as Doctor
 actor "Receptionist" as Receptionist
 actor "Admin" as Admin
 
 rectangle "Hospital Management System" {
     usecase "Generate Invoice" as UC_GenInv
+    usecase "Post Charge to Invoice" as UC_Charge
+    usecase "Issue Invoice" as UC_Issue
+    usecase "Cancel Invoice" as UC_CancelInv
     usecase "Record Payment" as UC_Pay
     usecase "View Invoices" as UC_ViewInv
     usecase "Download Invoice PDF" as UC_InvPdf
 }
 
 Patient -- UC_ViewInv
+Doctor -- UC_Charge
 
 UC_GenInv -- Receptionist
 UC_Pay -- Receptionist
 UC_ViewInv -- Receptionist
 UC_GenInv -- Admin
+UC_Charge -- Receptionist
+UC_Charge -- Admin
+UC_Issue -- Receptionist
+UC_Issue -- Admin
+UC_CancelInv -- Receptionist
+UC_CancelInv -- Admin
 UC_Pay -- Admin
 UC_ViewInv -- Admin
 

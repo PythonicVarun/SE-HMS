@@ -1,0 +1,60 @@
+@startuml HMS_SD_01_Authentication_And_Patient_Registration
+title HMS Interaction Diagram 1: Authentication and Patient Registration
+autonumber
+actor Guest
+boundary "Web UI" as UI
+control "Auth API / Router" as API
+control "Auth Service" as Auth
+control "Patient Service" as PatientSvc
+database "PostgreSQL" as DB
+participant "Token Service" as Token
+participant "Audit Service" as Audit
+
+== Patient self-registration ==
+Guest -> UI: Open registration page
+UI -> API: Submit name, email, password and patient details
+API -> Auth: Validate request and check email
+Auth -> DB: Find user by case-insensitive email
+DB --> Auth: No existing account
+alt Email already registered
+  Auth --> API: Conflict response
+  API --> UI: Show registration error
+else Email available
+  Auth -> Auth: Hash password (Argon2id)
+  Auth -> DB: Create User(role=PATIENT)
+  DB --> Auth: userId
+  Auth -> PatientSvc: Create patient profile(userId, demographics)
+  PatientSvc -> DB: Insert Patient(userId, MRN, demographics)
+  DB --> PatientSvc: patientId, MRN
+  PatientSvc --> Auth: Patient created
+  Auth -> Audit: Record registration event
+  Audit -> DB: INSERT audit_logs
+  Auth -> Token: Create access and refresh tokens
+  Token -> DB: Store refresh token hash
+  Token --> Auth: Token pair
+  Auth --> API: Registration success + session
+  API --> UI: Show patient dashboard
+end
+
+== Login ==
+Guest -> UI: Enter email and password
+UI -> API: POST login credentials
+API -> Auth: Authenticate
+Auth -> DB: Load user by LOWER(email)
+DB --> Auth: User, password_hash, status, lock state
+alt Invalid credentials / locked / inactive account
+  Auth -> DB: Update failed login attempts if applicable
+  Auth --> API: Generic authentication failure
+  API --> UI: Show generic login error
+else Credentials valid
+  Auth -> Auth: Verify password hash
+  Auth -> Token: Issue access and refresh tokens
+  Token -> DB: Persist refresh token hash and expiry
+  Auth --> API: Authenticated session + role
+  API --> UI: Redirect to role-specific dashboard
+end
+
+note over Auth,DB
+Passwords are stored as hashes, never plaintext.
+Refresh and password-reset tokens are stored as hashes.
+@enduml

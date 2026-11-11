@@ -1,0 +1,105 @@
+@startuml HMS_SD_04_Laboratory_Order_And_Result_Verification
+title HMS Interaction Diagram 4: Laboratory Order and Result Verification
+autonumber
+actor Doctor
+actor "Admin / Lab Technician*" as LabStaff
+actor Patient
+boundary "Web UI" as UI
+control "Lab Orders API" as API
+control "Authorization Middleware" as RBAC
+control "Lab Order Service" as Lab
+database "PostgreSQL" as DB
+participant "Audit Service" as Audit
+participant "Notification Service" as Notify
+
+== Doctor orders tests ==
+Doctor -> UI: Open consultation and select tests
+UI -> API: Request active lab test catalogue
+API -> RBAC: Verify authenticated user
+RBAC --> API: Allowed
+API -> Lab: Load catalogue
+Lab -> DB: SELECT lab_tests where not deleted
+DB --> Lab: Test catalogue and prices
+Lab --> API: Catalogue
+API --> UI: Display tests
+Doctor -> UI: Select tests and submit order
+UI -> API: Create lab order with consultation and patient
+API -> RBAC: Verify doctor is assigned to consultation
+RBAC --> API: Allowed
+API -> Lab: Validate and create order
+Lab -> DB: INSERT lab_orders(status=ORDERED)
+DB --> Lab: labOrderId
+loop Each selected test
+  Lab -> DB: INSERT lab_order_items(lab_order_id, lab_test_id, reference_range)
+  DB --> Lab: Item saved
+end
+Lab -> Audit: Record lab order creation
+Audit -> DB: INSERT audit_logs
+Lab --> API: Order created
+API --> UI: Show order status ORDERED
+
+== Collect sample and enter result ==
+LabStaff -> UI: Open pending lab order
+UI -> API: Load order items
+API -> RBAC: Verify Admin (Core) or enabled Lab Technician role
+RBAC --> API: Allowed
+API -> Lab: Load order
+Lab -> DB: SELECT lab_orders and lab_order_items
+DB --> Lab: Order details
+Lab --> API: Order details
+API --> UI: Display work queue
+LabStaff -> UI: Mark sample collected and enter result
+UI -> API: Submit value, unit, reference range, abnormal flag
+API -> RBAC: Verify result-entry permission
+RBAC --> API: Allowed
+API -> Lab: Validate result and update order/item
+Lab -> DB: UPDATE lab_order_items; update lab_orders status
+DB --> Lab: Updated
+Lab -> Audit: Record result entry
+Audit -> DB: INSERT audit_logs
+Lab --> API: Result entered
+API --> UI: Show RESULT_ENTERED
+
+== Verify result ==
+LabStaff -> UI: Verify result
+UI -> API: Submit verification
+API -> RBAC: Verify verification permission
+RBAC --> API: Allowed
+API -> Lab: Set verified_by_user_id and verified_at together
+Lab -> DB: UPDATE lab_order_items and lab_orders(status=VERIFIED)
+DB --> Lab: Verification saved
+note right of DB
+CHECK constraint requires verified_at and
+verified_by_user_id to be both NULL or both set.
+end note
+Lab -> Audit: Record verification
+Audit -> DB: INSERT audit_logs
+Lab -> Notify: Notify patient and ordering doctor
+Notify -> DB: Create user-scoped notifications
+Lab --> API: Verified result
+API --> UI: Show verified report
+
+== Patient reads report ==
+Patient -> UI: Open lab reports
+UI -> API: Request own reports
+API -> RBAC: Verify patient owns order and result is VERIFIED
+RBAC -> DB: Resolve order ownership and status
+DB --> RBAC: Ownership and verification status
+alt Not owner or not verified
+  RBAC --> API: Deny / withhold report
+  API --> UI: Report unavailable
+else Owner and verified
+  RBAC --> API: Allow
+  API -> Lab: Load verified report
+  Lab -> DB: SELECT result and report_file_url
+  DB --> Lab: Verified result
+  Lab -> Audit: Record clinical read
+  Audit -> DB: INSERT audit_logs
+  Lab --> API: Report
+  API --> UI: Display report
+end
+
+note bottom
+*The charter treats Lab Technician as an additional role; in the Core release,
+Admin performs lab result entry and verification.
+@enduml

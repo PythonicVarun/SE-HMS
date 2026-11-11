@@ -1,0 +1,87 @@
+@startuml HMS_SD_03_Consultation_Prescription_And_History
+title HMS Interaction Diagram 3: Consultation, History and Prescription
+autonumber
+actor Doctor
+actor Patient
+boundary "Web UI" as UI
+control "Consultation API" as API
+control "Authorization Middleware" as RBAC
+control "Consultation Service" as Consult
+database "PostgreSQL" as DB
+participant "Audit Service" as Audit
+participant "Notification Service" as Notify
+
+== Start consultation ==
+Doctor -> UI: Open assigned appointment
+UI -> API: Request appointment and patient context
+API -> RBAC: Verify doctor is assigned to this appointment
+RBAC -> DB: Check appointment.doctor_id against authenticated doctor
+DB --> RBAC: Assignment result
+RBAC --> API: Allowed / denied
+alt Not assigned or appointment not eligible
+  API --> UI: Reject consultation access
+else Authorized
+  API -> Consult: Load patient history
+  Consult -> DB: Read prior consultations and prescriptions
+  DB --> Consult: Patient-scoped history
+  Consult -> Audit: Record clinical-record read
+  Audit -> DB: INSERT audit_logs
+  Consult --> API: History and appointment context
+  API --> UI: Display history to doctor
+end
+
+== Record consultation ==
+Doctor -> UI: Enter complaint, findings, diagnosis and advice
+UI -> API: Submit consultation
+API -> RBAC: Verify doctor and appointment relationship
+RBAC --> API: Allowed
+API -> Consult: Validate appointment and clinical fields
+Consult -> DB: INSERT consultations(appointment_id, clinical fields)
+DB --> Consult: consultationId
+Consult -> Audit: Record clinical create
+Audit -> DB: INSERT audit_logs
+Consult --> API: Consultation saved
+API --> UI: Show saved consultation
+
+== Create prescription ==
+Doctor -> UI: Add one or more medicine instructions
+UI -> API: Submit prescription and items
+API -> RBAC: Verify doctor owns consultation
+RBAC --> API: Allowed
+API -> Consult: Create prescription
+Consult -> DB: INSERT prescriptions(consultation_id, issued_at)
+DB --> Consult: prescriptionId
+loop For each prescribed medicine
+  Consult -> DB: INSERT prescription_items(prescription_id, medicine_id?, drug_name, dose, frequency, duration)
+  DB --> Consult: Item saved
+end
+Consult -> Audit: Record prescription create
+Audit -> DB: INSERT audit_logs
+Consult --> API: Prescription created
+API --> UI: Display prescription
+
+== Patient views own prescription ==
+Patient -> UI: Open own medical records
+UI -> API: Request prescription
+API -> RBAC: Verify patient owns linked appointment
+RBAC -> DB: Resolve consultation → appointment → patient
+DB --> RBAC: Ownership result
+alt Patient is not the owner
+  RBAC --> API: Deny
+  API --> UI: 403 / not found
+else Owner
+  RBAC --> API: Allow
+  API -> Consult: Load prescription
+  Consult -> DB: Read prescription and items
+  DB --> Consult: Prescription data
+  Consult -> Audit: Record clinical read
+  Audit -> DB: INSERT audit_logs
+  Consult --> API: Prescription
+  API --> UI: Display prescription
+end
+
+note over RBAC,DB
+Receptionist and Admin are not permitted to read consultation
+notes or prescriptions, even if they can access demographic
+or operational data for the same patient.
+@enduml

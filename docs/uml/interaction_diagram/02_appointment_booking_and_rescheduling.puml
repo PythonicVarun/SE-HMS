@@ -1,0 +1,83 @@
+@startuml HMS_SD_02_Appointment_Booking_And_Rescheduling
+title HMS Interaction Diagram 2: Appointment Booking and Rescheduling
+autonumber
+actor Patient
+actor Receptionist
+boundary "Web UI" as UI
+control "Appointment API" as API
+control "Authorization Middleware" as RBAC
+control "Appointment Service" as Appt
+control "Doctor Scheduling Service" as Schedule
+database "PostgreSQL" as DB
+participant "Notification Service" as Notify
+participant "Audit Service" as Audit
+
+== Find available slots ==
+Patient -> UI: Select doctor and date
+UI -> API: Request available slots
+API -> RBAC: Check authenticated role and scope
+RBAC --> API: Allowed
+API -> Schedule: Calculate available slots
+Schedule -> DB: Read doctor_availability and doctor_leave
+DB --> Schedule: Weekly schedule and leave
+Schedule -> DB: Read active appointments for date
+DB --> Schedule: Existing bookings
+Schedule -> Schedule: Exclude leave, past and booked slots
+Schedule --> API: Available slots
+API --> UI: Display available slots
+
+== Book appointment ==
+alt Patient books own appointment
+  Patient -> UI: Select slot and confirm
+  UI -> API: Create appointment(patient=self, doctor, start, end)
+else Receptionist books for a patient
+  Receptionist -> UI: Select patient and slot
+  UI -> API: Create appointment(patientId, doctor, start, end)
+end
+API -> RBAC: Verify role and patient scope
+RBAC --> API: Allowed / denied
+alt Not authorized
+  API --> UI: 403 Forbidden
+else Authorized
+  API -> Appt: Validate date, duration, schedule and booking rules
+  Appt -> Schedule: Recheck slot availability
+  Schedule --> Appt: Slot appears available
+  Appt -> DB: BEGIN transaction
+  Appt -> DB: INSERT appointment(status=BOOKED)
+  alt Unique index accepts insert
+    DB --> Appt: Appointment created
+    Appt -> DB: COMMIT
+    Appt -> Audit: Record appointment creation
+    Audit -> DB: INSERT audit_logs
+    Appt -> Notify: Send confirmation (non-blocking)
+    Notify -> DB: Create in-app notification
+    Notify --> Appt: Delivery queued / failure logged
+    Appt --> API: Booking confirmation
+    API --> UI: Display appointment details
+  else Concurrent request claimed same doctor/start time
+    DB --> Appt: Unique constraint violation
+    Appt -> DB: ROLLBACK
+    Appt --> API: Slot no longer available
+    API --> UI: Ask user to select another slot
+  end
+end
+
+== Reschedule ==
+Patient -> UI: Request reschedule
+UI -> API: Reschedule appointment
+API -> RBAC: Verify owner or permitted staff role
+RBAC --> API: Allowed
+API -> Appt: Validate cutoff and new slot
+Appt -> DB: Transaction: cancel old booking and create linked replacement
+Appt -> DB: Set rescheduled_from_id on new appointment
+Appt -> DB: COMMIT if all checks pass
+Appt -> Notify: Send reschedule notification
+Appt -> Audit: Record reschedule
+Appt --> API: Updated appointment
+API --> UI: Show new appointment
+
+note over Appt,DB
+uq_active_doctor_appointment protects (doctor_id, starts_at)
+for rows whose status is not CANCELLED. It prevents duplicate
+start times, but does not alone detect every overlapping interval.
+@enduml

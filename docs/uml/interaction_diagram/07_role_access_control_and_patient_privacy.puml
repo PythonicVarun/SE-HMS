@@ -1,0 +1,69 @@
+@startuml HMS_SD_07_Role_Access_Control_And_Patient_Privacy
+title HMS Interaction Diagram 7: Server-side Authorization and Patient Privacy
+autonumber
+actor "Authenticated User" as User
+actor "Patient A" as PatientA
+actor "Patient B" as PatientB
+actor Receptionist
+actor Admin
+boundary "Browser / Direct URL" as UI
+control "API Gateway / Router" as API
+control "Authentication Middleware" as Auth
+control "RBAC + Ownership Policy" as RBAC
+control "Clinical Record Service" as Clinical
+database "PostgreSQL" as DB
+participant "Audit Service" as Audit
+
+== Protected resource request ==
+User -> UI: Open protected page or call API directly
+UI -> API: GET /clinical-records/{recordId}
+API -> Auth: Validate access token and account status
+Auth -> DB: Load user / validate session as required
+DB --> Auth: Authenticated identity and role
+Auth --> API: Attach authenticated principal
+API -> RBAC: Check role, ownership and treating relationship
+RBAC -> DB: Resolve record → patient → appointment → assigned doctor
+DB --> RBAC: Ownership / assignment information
+alt Guest or forbidden role (e.g. Receptionist/Admin for clinical notes)
+  RBAC --> API: Deny access
+  API --> UI: 403 Forbidden
+else Authenticated but record belongs to another patient
+  RBAC --> API: Deny access (no ID-based trust)
+  API --> UI: 403 or non-disclosing 404
+else Patient owns record OR doctor has treating relationship
+  RBAC --> API: Allow read
+  API -> Clinical: Fetch permitted clinical record
+  Clinical -> DB: SELECT consultation / prescription
+  DB --> Clinical: Clinical data
+  Clinical -> Audit: Record sensitive read (actor, entity, time, IP)
+  Audit -> DB: INSERT audit_logs
+  Clinical --> API: Authorized record
+  API --> UI: Return record
+end
+
+== IDOR test: Patient A changes URL to Patient B's record ==
+PatientA -> UI: Change record ID to Patient B's ID
+UI -> API: GET /clinical-records/{patientBRecordId}
+API -> Auth: Validate Patient A token
+Auth --> API: Principal = Patient A
+API -> RBAC: Verify ownership using authenticated Patient A identity
+RBAC -> DB: Resolve requested record owner
+DB --> RBAC: Owner = Patient B
+RBAC --> API: Deny
+API --> UI: 403 / non-disclosing 404
+
+== Receptionist/Admin attempts direct API access ==
+Receptionist -> API: Direct API request for consultation notes
+API -> RBAC: Check role permission
+RBAC --> API: Deny (clinical read not permitted)
+API --> Receptionist: 403 Forbidden
+Admin -> API: Direct API request for prescription
+API -> RBAC: Check role permission
+RBAC --> API: Deny (clinical read not permitted)
+API --> Admin: 403 Forbidden
+
+note over API,RBAC
+Hiding a UI button is not authorization. Every endpoint
+must enforce permissions on the server (NFR-2). A direct URL
+or API request must receive the same authorization checks.
+@enduml

@@ -1,0 +1,70 @@
+@startuml AD_8_Admission_and_Discharge
+title HMS Activity Diagram 8 of 9: Ward Admission and Discharge
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam ArrowColor #444444
+skinparam activity {
+    BackgroundColor #FFFFFF
+    BorderColor #333333
+    DiamondBackgroundColor #FFF8E1
+    DiamondBorderColor #333333
+}
+skinparam swimlane {
+    BorderColor #888888
+    TitleFontStyle bold
+}
+skinparam note {
+    BackgroundColor #EEF3F8
+    BorderColor #888888
+}
+|Doctor / Receptionist|
+start
+:Open live bed occupancy by ward;
+:Select a free bed;
+:Choose patient and attending doctor;
+:Submit admission;
+|System|
+|Database|
+:BEGIN transaction;
+if (Bed exists?) then (no)
+  :ROLLBACK; return 404;
+  stop
+else (yes)
+endif
+if (Bed status AVAILABLE?) then (no)
+  :ROLLBACK;
+  |System|
+  :Return 409 BED_NOT_AVAILABLE;
+  stop
+else (yes)
+endif
+|Database|
+:Create admission (admitted_at, attending doctor);
+if (Unique index: one active admission\nper bed violated?) then (yes)
+  :ROLLBACK;
+  |System|
+  :Return 409 BED_ALREADY_OCCUPIED;
+  stop
+else (no)
+  |Database|
+  :Set bed OCCUPIED;
+  :COMMIT;
+endif
+|Doctor / Receptionist|
+:Patient is in-patient;
+:...treatment...;
+|Doctor|
+:Discharge patient with discharge summary;
+|System|
+if (Admission exists and\nnot already discharged?) then (no)
+  :Return 404 / 409 ADMISSION_ALREADY_DISCHARGED;
+  stop
+else (yes)
+endif
+|Database|
+:Set discharged_at and discharge_summary;
+:Set bed AVAILABLE;
+|Doctor / Receptionist|
+:Post bed-day charge to invoice\n(see Billing diagram);
+stop
+@enduml
