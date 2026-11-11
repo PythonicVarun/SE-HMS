@@ -1,9 +1,9 @@
 import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserRole } from "@hms/shared";
-import { sendMail } from "./mail.js";
 import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { createPatientRecord } from "../patients/index.js";
 import type { AuthConfig } from "./config.js";
+import { sendMail } from "./mail.js";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
 import { createPasswordResetEmail } from "./password-reset-email.js";
 import {

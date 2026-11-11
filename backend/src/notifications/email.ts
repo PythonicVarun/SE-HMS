@@ -1,5 +1,5 @@
-import { sendMail } from "../auth/mail.js";
 import type { AuthConfig } from "../auth/config.js";
+import { sendMail } from "../auth/mail.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 
 type AppointmentEmailEvent = "confirmed" | "cancelled" | "rescheduled";
