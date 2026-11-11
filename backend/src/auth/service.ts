@@ -1,9 +1,9 @@
 import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserRole } from "@hms/shared";
-import { createTransport } from "nodemailer";
 import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { createPatientRecord } from "../patients/index.js";
 import type { AuthConfig } from "./config.js";
+import { sendMail } from "./mail.js";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
 import { createPasswordResetEmail } from "./password-reset-email.js";
 import {
@@ -427,22 +427,12 @@ export const requestPasswordReset = async (
 
     link.searchParams.set("token", token.token);
 
-    const transporter = createTransport({
-        host: config.mail.host,
-        port: config.mail.port,
-        secure: config.mail.port === 465,
-        auth: {
-            user: config.mail.user,
-            pass: config.mail.password,
-        },
-    });
     const emailContent = createPasswordResetEmail({
         recipientName: user.name,
         resetUrl: link.toString(),
         expiresInMinutes: RESET_TOKEN_TTL_MS / (60 * 1000),
     });
-    await transporter.sendMail({
-        from: config.mail.from,
+    await sendMail(config.mail, {
         to: user.email,
         subject: emailContent.subject,
         text: emailContent.text,
