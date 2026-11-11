@@ -45,6 +45,12 @@ try {
                 update: { department_id: department.id },
                 create: { name: "Playwright Test Medicine", department_id: department.id },
             });
+            await tx.appointments.deleteMany({
+                where: {
+                    reason: { startsWith: "E2E-PLAYWRIGHT booking" },
+                    status: "BOOKED",
+                },
+            });
 
             for (const role of roles) {
                 const name = `Synthetic E2E ${role}`;
@@ -98,6 +104,47 @@ try {
                             consultation_fee_minor: 50000n,
                         },
                     });
+                }
+                if (role === "DOCTOR") {
+                    const doctor = await tx.doctors.findUniqueOrThrow({
+                        where: { user_id: user.id },
+                        select: { id: true },
+                    });
+                    const availability = await tx.doctor_availability.findMany({
+                        where: { doctor_id: doctor.id },
+                        select: { day_of_week: true },
+                    });
+                    const hospitalToday = new Intl.DateTimeFormat("en-CA", {
+                        timeZone: "Asia/Kolkata",
+                    }).format(new Date());
+                    const validFrom = new Date(`${hospitalToday}T00:00:00.000Z`);
+                    validFrom.setUTCDate(validFrom.getUTCDate() + 2);
+                    await tx.doctor_availability.updateMany({
+                        where: { doctor_id: doctor.id },
+                        data: {
+                            start_time: new Date("1970-01-01T09:00:00.000Z"),
+                            end_time: new Date("1970-01-01T10:00:00.000Z"),
+                            slot_duration_min: 30,
+                            valid_from: validFrom,
+                            valid_to: null,
+                        },
+                    });
+                    const availableDays = new Set(
+                        availability.map(({ day_of_week }) => day_of_week),
+                    );
+                    const weekdays = [1, 2, 3, 4, 5, 6, 7].filter((day) => !availableDays.has(day));
+                    if (weekdays.length > 0) {
+                        await tx.doctor_availability.createMany({
+                            data: weekdays.map((day_of_week) => ({
+                                doctor_id: doctor.id,
+                                day_of_week,
+                                start_time: new Date("1970-01-01T09:00:00.000Z"),
+                                end_time: new Date("1970-01-01T10:00:00.000Z"),
+                                slot_duration_min: 30,
+                                valid_from: validFrom,
+                            })),
+                        });
+                    }
                 }
             }
         },

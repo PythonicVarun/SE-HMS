@@ -37,6 +37,37 @@ const gotoHydratedPage = async (page: Page, path: string): Promise<void> => {
     await page.waitForLoadState("networkidle");
 };
 
+const bookTestAppointment = async (
+    page: Page,
+    slotIndex: number,
+    receptionist = false,
+): Promise<number> => {
+    await gotoHydratedPage(page, "/book-appointment");
+    await page.getByRole("button", { name: /Playwright Test Department/ }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("button", { name: /Synthetic E2E DOCTOR/ }).click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.getByRole("heading", { name: /Choose a date and time/ }).waitFor();
+    await page
+        .getByRole("button", { name: /^\d{2}:\d{2}$/ })
+        .nth(slotIndex)
+        .click();
+    await page.getByLabel("Reason for visit").fill("E2E-PLAYWRIGHT booking");
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+
+    if (receptionist) {
+        await page.getByRole("textbox", { name: "Search patients" }).fill("Synthetic E2E PATIENT");
+        await page.getByRole("button", { name: "Search", exact: true }).click();
+        await page.getByRole("radio").check();
+    }
+
+    await page.getByRole("button", { name: "Book appointment" }).click();
+    const confirmation = await page.getByText(/Appointment #\d+ is booked\./).textContent();
+    const id = confirmation?.match(/#(\d+)/)?.[1];
+    expect(id).toBeDefined();
+    return Number(id);
+};
+
 test("sign up, sign in, and load the patient dashboard", async ({ page }) => {
     const email = `hms.playwright.${crypto.randomUUID()}@example.invalid`;
     const password = "PlaywrightTest2026!";
@@ -112,6 +143,55 @@ test("guest access and logout both revoke protected access", async ({ page }) =>
 
     await gotoHydratedPage(page, "/dashboard");
     await expect(page).toHaveURL(/\/login/);
+});
+
+test("patient books an appointment and can cancel it", async ({ page }) => {
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.PATIENT.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.PATIENT.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    const appointmentId = await bookTestAppointment(page, 0);
+    const cancelStatus = await page.evaluate(async (id) => {
+        const storedToken = localStorage.getItem("hms-token");
+        if (!storedToken) return 0;
+        const { token } = JSON.parse(storedToken) as { token: string };
+        const response = await fetch(`/api/appointments/${id}/cancel`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ reason: "E2E-PLAYWRIGHT cancellation" }),
+        });
+        return response.status;
+    }, appointmentId);
+    expect(cancelStatus).toBe(200);
+
+    await gotoHydratedPage(page, "/dashboard#appointments");
+    await expect(page.getByRole("heading", { name: "My appointments" })).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: "Synthetic E2E DOCTOR" })).toContainText(
+        "cancelled",
+    );
+});
+
+test("receptionist books for a patient and the assigned doctor sees it", async ({ page }) => {
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.RECEPTIONIST.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.RECEPTIONIST.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    await bookTestAppointment(page, 1, true);
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.DOCTOR.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.DOCTOR.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
+    await expect(page.getByText("Synthetic E2E PATIENT")).toBeVisible();
 });
 
 for (const role of Object.keys(roleLabels) as Role[]) {
