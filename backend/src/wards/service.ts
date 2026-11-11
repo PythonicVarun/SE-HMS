@@ -9,6 +9,7 @@ import type {
     UpdateWardRequest,
     WardResponse,
 } from "@hms/shared";
+import { recordAudit } from "../audit/service.js";
 import { postBedChargeInTransaction } from "../billing/service.js";
 import { Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
@@ -191,6 +192,10 @@ export const createBed = async (
     wardId: number,
     input: CreateBedRequest,
 ): Promise<BedResponse> => {
+    if (input.status === "OCCUPIED") {
+        throw new HttpError(400, "INVALID_BED_STATUS", "Beds become occupied through admission");
+    }
+
     const ward = await prisma.wards.findUnique({
         where: { id: wardId },
         select: { id: true },
@@ -273,11 +278,22 @@ export const updateBed = async (
 
     const existing = await prisma.beds.findUnique({
         where: { id: bedId },
-        select: { id: true },
+        select: { id: true, admissions: { select: { discharged_at: true } } },
     });
 
     if (existing === null) {
         throw new HttpError(404, "BED_NOT_FOUND", "Bed was not found");
+    }
+
+    if (
+        input.status === "OCCUPIED" ||
+        (input.status !== undefined && existing.admissions?.discharged_at === null)
+    ) {
+        throw new HttpError(
+            409,
+            "BED_STATUS_MANAGED_BY_ADMISSION",
+            "Use admission to change bed occupancy",
+        );
     }
 
     const data: Prisma.bedsUpdateInput = {};
@@ -314,6 +330,8 @@ export const updateBed = async (
 export const createAdmission = async (
     prisma: PrismaClient,
     input: CreateAdmissionInput,
+    actorUserId: number,
+    ipAddress?: string,
 ): Promise<AdmissionResponse> => {
     try {
         const row = await prisma.$transaction(async (tx) => {
@@ -339,6 +357,19 @@ export const createAdmission = async (
             await tx.beds.update({
                 where: { id: input.bed_id },
                 data: { status: "OCCUPIED" },
+            });
+            await recordAudit(tx, {
+                actorUserId,
+                action: "CREATE",
+                entityType: "admissions",
+                entityId: admission.id,
+                after: {
+                    patient_id: admission.patient_id,
+                    bed_id: admission.bed_id,
+                    attending_doctor_id: admission.attending_doctor_id,
+                    admitted_at: admission.admitted_at.toISOString(),
+                },
+                ipAddress,
             });
             return admission;
         });
@@ -371,10 +402,16 @@ export const dischargeAdmission = async (
     prisma: PrismaClient,
     admissionId: number,
     input: DischargeAdmissionInput,
+    actorUserId: number,
+    ipAddress?: string,
 ): Promise<AdmissionResponse> => {
     const dischargedAt = new Date();
     try {
         const row = await prisma.$transaction(async (tx) => {
+            const before = await tx.admissions.findUnique({
+                where: { id: admissionId },
+                select: { discharge_summary: true },
+            });
             const updated = await tx.admissions.updateMany({
                 where: { id: admissionId, discharged_at: null },
                 data: {
@@ -412,12 +449,27 @@ export const dischargeAdmission = async (
             if (admission === null) {
                 throw new HttpError(404, "ADMISSION_NOT_FOUND", "Admission was not found");
             }
+            await recordAudit(tx, {
+                actorUserId,
+                action: "UPDATE",
+                entityType: "admissions",
+                entityId: admissionId,
+                before: { discharge_summary: before?.discharge_summary ?? null },
+                after: { discharge_summary: admission.discharge_summary },
+                ipAddress,
+            });
 
             await tx.beds.update({
                 where: { id: admission.bed_id },
                 data: { status: "AVAILABLE" },
             });
-            await postBedChargeInTransaction(tx, input.encounter_id, admissionId);
+            await postBedChargeInTransaction(
+                tx,
+                input.encounter_id,
+                admissionId,
+                actorUserId,
+                ipAddress,
+            );
             return admission;
         });
         return toAdmissionResponse(row);

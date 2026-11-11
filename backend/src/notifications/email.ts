@@ -1,5 +1,5 @@
-import { createTransport } from "nodemailer";
 import type { AuthConfig } from "../auth/config.js";
+import { sendMail } from "../auth/mail.js";
 import type { PrismaClient } from "../generated/prisma/client.js";
 
 type AppointmentEmailEvent = "confirmed" | "cancelled" | "rescheduled";
@@ -21,15 +21,9 @@ const sendEmail = async (
 
     try {
         if (config.mail === undefined) {
-            throw new Error("SMTP is not configured");
+            throw new Error("Mail is not configured");
         }
-        const transporter = createTransport({
-            host: config.mail.host,
-            port: config.mail.port,
-            secure: config.mail.port === 465,
-            auth: { user: config.mail.user, pass: config.mail.password },
-        });
-        await transporter.sendMail({ from: config.mail.from, to: recipient, subject, text });
+        await sendMail(config.mail, { to: recipient, subject, text });
     } catch (error) {
         console.error("Notification email delivery failed", {
             event,

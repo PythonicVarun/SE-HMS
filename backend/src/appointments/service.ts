@@ -7,6 +7,7 @@
  *         FR-APT-10 � patient overlap prevention
  */
 import type { AppointmentStatus, BookAppointmentRequest, Slot } from "@hms/shared";
+import { recordAudit } from "../audit/service.js";
 import { type appointment_status, Prisma, type PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { type AppointmentConfig, DEFAULT_APPOINTMENT_CONFIG } from "./config.js";
@@ -62,7 +63,7 @@ const dayOfWeekInTz = (dateStr: string): number => {
     });
     const wd = formatter.format(new Date(`${dateStr}T12:00:00`));
     const map: Record<string, number> = {
-        Sun: 0,
+        Sun: 7,
         Mon: 1,
         Tue: 2,
         Wed: 3,
@@ -162,10 +163,13 @@ export async function getAvailableSlots(
     // Validate the doctor exists.
     const doctor = await prisma.doctors.findUnique({
         where: { id: doctorId },
-        select: { id: true },
+        select: { id: true, status: true },
     });
     if (doctor === null) {
         throw new HttpError(404, "NOT_FOUND", "Doctor not found");
+    }
+    if (doctor.status !== "ACTIVE" && doctor.status !== "ON_LEAVE") {
+        throw new HttpError(409, "DOCTOR_UNAVAILABLE", "Doctor is not available for appointments");
     }
 
     const dow = dayOfWeekInTz(date);
@@ -262,6 +266,7 @@ export async function getAvailableSlots(
 
 export interface BookAppointmentInput extends BookAppointmentRequest {
     bookedByUserId: number;
+    ipAddress?: string;
     rescheduledFromId?: number;
 }
 
@@ -300,10 +305,13 @@ export async function bookAppointment(
     // Validate doctor exists and find slot duration from availability.
     const doctor = await prisma.doctors.findUnique({
         where: { id: doctorId },
-        select: { id: true },
+        select: { id: true, status: true },
     });
     if (doctor === null) {
         throw new HttpError(404, "NOT_FOUND", "Doctor not found");
+    }
+    if (doctor.status !== "ACTIVE" && doctor.status !== "ON_LEAVE") {
+        throw new HttpError(409, "DOCTOR_UNAVAILABLE", "Doctor is not available for appointments");
     }
 
     // Validate patient exists.
@@ -349,7 +357,11 @@ export async function bookAppointment(
         const slotMinute = Number(slotParts.find((p) => p.type === "minute")?.value ?? "0");
         const slotMinutes = slotHour * 60 + slotMinute;
 
-        if (slotMinutes >= startMinutes && slotMinutes + avail.slot_duration_min <= endMinutes) {
+        if (
+            slotMinutes >= startMinutes &&
+            (slotMinutes - startMinutes) % avail.slot_duration_min === 0 &&
+            slotMinutes + avail.slot_duration_min <= endMinutes
+        ) {
             slotDurationMin = avail.slot_duration_min;
             break;
         }
@@ -413,6 +425,15 @@ export async function bookAppointment(
                             "Only a booked appointment can be rescheduled",
                         );
                     }
+                    await recordAudit(tx, {
+                        actorUserId: bookedByUserId,
+                        action: "UPDATE",
+                        entityType: "appointments",
+                        entityId: input.rescheduledFromId,
+                        before: { status: "BOOKED" },
+                        after: { status: "CANCELLED", cancellation_reason: "Rescheduled" },
+                        ipAddress: input.ipAddress,
+                    });
                 }
 
                 // FR-APT-10: Check for overlapping active appointments for this patient.
@@ -431,7 +452,7 @@ export async function bookAppointment(
                     throw new PatientOverlapError();
                 }
 
-                return tx.appointments.create({
+                const appointment = await tx.appointments.create({
                     data: {
                         patient_id: patientId,
                         doctor_id: doctorId,
@@ -450,6 +471,22 @@ export async function bookAppointment(
                         rescheduled_from_id: true,
                     },
                 });
+                await recordAudit(tx, {
+                    actorUserId: bookedByUserId,
+                    action: "CREATE",
+                    entityType: "appointments",
+                    entityId: appointment.id,
+                    after: {
+                        patient_id: patientId,
+                        doctor_id: doctorId,
+                        starts_at: appointment.starts_at.toISOString(),
+                        ends_at: appointment.ends_at.toISOString(),
+                        status: appointment.status,
+                        rescheduled_from_id: appointment.rescheduled_from_id,
+                    },
+                    ipAddress: input.ipAddress,
+                });
+                return appointment;
             },
             { maxWait: 15000, timeout: 30000 },
         );
@@ -486,6 +523,8 @@ export async function transitionAppointment(
     prisma: PrismaClient,
     appointmentId: number,
     status: appointment_status,
+    actorUserId: number,
+    ipAddress?: string,
 ): Promise<{
     id: number;
     status: appointment_status;
@@ -496,7 +535,7 @@ export async function transitionAppointment(
     return prisma.$transaction(async (tx) => {
         const current = await tx.appointments.findUnique({
             where: { id: appointmentId },
-            select: { status: true },
+            select: { status: true, starts_at: true },
         });
         if (current === null) {
             throw new HttpError(404, "NOT_FOUND", "Appointment not found");
@@ -506,6 +545,13 @@ export async function transitionAppointment(
                 409,
                 "INVALID_APPOINTMENT_TRANSITION",
                 "Invalid appointment status transition",
+            );
+        }
+        if (status === "NO_SHOW" && current.starts_at > new Date()) {
+            throw new HttpError(
+                409,
+                "APPOINTMENT_NOT_STARTED",
+                "An appointment cannot be marked as a no-show before it starts",
             );
         }
 
@@ -531,6 +577,15 @@ export async function transitionAppointment(
                 rescheduled_from_id: true,
             },
         });
+        await recordAudit(tx, {
+            actorUserId,
+            action: "UPDATE",
+            entityType: "appointments",
+            entityId: appointmentId,
+            before: { status: current.status },
+            after: { status: updated.status },
+            ipAddress,
+        });
         return {
             id: updated.id,
             status: updated.status,
@@ -546,6 +601,8 @@ export async function cancelAppointment(
     input: {
         appointmentId: number;
         reason: string;
+        actorUserId: number;
+        ipAddress?: string;
         patientId?: number;
         config?: AppointmentConfig;
     },
@@ -576,9 +633,7 @@ export async function cancelAppointment(
             throw new HttpError(404, "NOT_FOUND", "Appointment not found");
         }
         const cancellableStatuses: appointment_status[] =
-            input.patientId === undefined
-                ? ["BOOKED", "CHECKED_IN", "IN_CONSULTATION"]
-                : ["BOOKED"];
+            input.patientId === undefined ? ["BOOKED", "CHECKED_IN"] : ["BOOKED"];
         if (!cancellableStatuses.includes(appointment.status)) {
             throw new HttpError(
                 409,
@@ -613,6 +668,15 @@ export async function cancelAppointment(
                 "Appointment status has changed",
             );
         }
+        await recordAudit(tx, {
+            actorUserId: input.actorUserId,
+            action: "UPDATE",
+            entityType: "appointments",
+            entityId: appointment.id,
+            before: { status: appointment.status },
+            after: { status: "CANCELLED" },
+            ipAddress: input.ipAddress,
+        });
         return {
             id: appointment.id,
             status: "CANCELLED",

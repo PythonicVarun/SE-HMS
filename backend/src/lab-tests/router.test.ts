@@ -50,6 +50,19 @@ describe("Lab Tests Router HTTP Integration", () => {
         app = express();
         app.use(express.json());
 
+        const labTests = {
+            create: mock(async () => mockRow),
+            findMany: mock(async () => [mockRow]),
+            findUnique: mock(async (args: { where: { id: number } }) => {
+                if (args.where.id === 1) return mockRow;
+                return null;
+            }),
+            update: mock(async () => ({
+                ...mockRow,
+                name: "Updated CBC",
+                updated_at: new Date(),
+            })),
+        };
         const prismaMock = {
             users: {
                 findUnique: mock(async (args: { where: { id: number } }) => {
@@ -59,19 +72,10 @@ describe("Lab Tests Router HTTP Integration", () => {
                     return null;
                 }),
             },
-            lab_tests: {
-                create: mock(async () => mockRow),
-                findMany: mock(async () => [mockRow]),
-                findUnique: mock(async (args: { where: { id: number } }) => {
-                    if (args.where.id === 1) return mockRow;
-                    return null;
-                }),
-                update: mock(async () => ({
-                    ...mockRow,
-                    name: "Updated CBC",
-                    updated_at: new Date(),
-                })),
-            },
+            lab_tests: labTests,
+            $transaction: mock(async (callback: (tx: unknown) => Promise<unknown>) =>
+                callback({ lab_tests: labTests, audit_logs: { create: mock(async () => ({})) } }),
+            ),
         } as unknown as PrismaClient;
 
         app.use("/lab-tests", createLabTestRouter(prismaMock, dummyAuthConfig));

@@ -1,9 +1,9 @@
 import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserRole } from "@hms/shared";
-import { createTransport } from "nodemailer";
 import { Prisma, type PrismaClient, type user_status } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 import { createPatientRecord } from "../patients/index.js";
 import type { AuthConfig } from "./config.js";
+import { sendMail } from "./mail.js";
 import { hashPassword, verifyAgainstDecoy, verifyPassword } from "./password.js";
 import { createPasswordResetEmail } from "./password-reset-email.js";
 import {
@@ -35,6 +35,8 @@ interface SessionUser {
 
 interface StoredUser extends SessionUser {
     password_hash: string;
+    failed_login_attempts: number;
+    locked_until: Date | null;
 }
 
 /** What the router needs: a body to send and a cookie to set. */
@@ -47,6 +49,9 @@ export interface IssuedSession {
 const CREDENTIALS_MESSAGE = "Email or password is incorrect";
 const EMAIL_TAKEN_MESSAGE = "An account with this email address already exists";
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const LOGIN_FAILURE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+const LOGIN_FAILURE_LIMIT = 5;
 
 export interface LoginAttemptContext {
     ipAddress: string | undefined;
@@ -85,6 +90,8 @@ const findUserByEmail = async (
             role: true,
             status: true,
             password_hash: true,
+            failed_login_attempts: true,
+            locked_until: true,
         },
     })) ?? undefined;
 
@@ -189,12 +196,41 @@ export const login = async (
         throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
 
+    if (user.locked_until !== null && user.locked_until > new Date()) {
+        await verifyAgainstDecoy(input.password);
+        await recordLoginAttempt(prisma, context, {
+            user_id: user.id,
+            email: input.email,
+            success: false,
+            failure_reason: "ACCOUNT_LOCKED",
+        });
+        throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
+    }
+
     if (!(await verifyPassword(user.password_hash, input.password))) {
         await recordLoginAttempt(prisma, context, {
             user_id: user.id,
             email: input.email,
             success: false,
             failure_reason: "INVALID_CREDENTIALS",
+        });
+        const failedAttempts = await prisma.login_attempts.count({
+            where: {
+                user_id: user.id,
+                success: false,
+                failure_reason: "INVALID_CREDENTIALS",
+                attempted_at: { gte: new Date(Date.now() - LOGIN_FAILURE_WINDOW_MS) },
+            },
+        });
+        await prisma.users.update({
+            where: { id: user.id },
+            data: {
+                failed_login_attempts: failedAttempts,
+                locked_until:
+                    failedAttempts >= LOGIN_FAILURE_LIMIT
+                        ? new Date(Date.now() + LOGIN_LOCKOUT_MS)
+                        : null,
+            },
         });
         throw new AuthError("INVALID_CREDENTIALS", 401, CREDENTIALS_MESSAGE);
     }
@@ -209,6 +245,12 @@ export const login = async (
         throw new AuthError("ACCOUNT_INACTIVE", 403, "This account is not active");
     }
 
+    if (user.failed_login_attempts > 0 || user.locked_until !== null) {
+        await prisma.users.update({
+            where: { id: user.id },
+            data: { failed_login_attempts: 0, locked_until: null },
+        });
+    }
     const session = await issueSession(prisma, config, user);
     await recordLoginAttempt(prisma, context, {
         user_id: user.id,
@@ -228,6 +270,7 @@ export const register = async (
     prisma: PrismaClient,
     config: AuthConfig,
     input: RegisterRequest,
+    ipAddress?: string,
 ): Promise<IssuedSession> => {
     // Friendly check for the common case.
     if ((await findUserByEmail(prisma, input.email)) !== undefined) {
@@ -249,18 +292,23 @@ export const register = async (
                 },
             });
 
-            await createPatientRecord(tx, {
-                user_id: user.id,
-                name: input.name,
-                date_of_birth: new Date(input.date_of_birth),
-                gender: input.gender,
-                blood_group: input.blood_group,
-                phone: input.phone,
-                address: input.address,
-                emergency_contact: input.emergency_contact,
-                allergies: input.allergies,
-                chronic_conditions: input.chronic_conditions,
-            });
+            await createPatientRecord(
+                tx,
+                {
+                    user_id: user.id,
+                    name: input.name,
+                    date_of_birth: new Date(input.date_of_birth),
+                    gender: input.gender,
+                    blood_group: input.blood_group,
+                    phone: input.phone,
+                    address: input.address,
+                    emergency_contact: input.emergency_contact,
+                    allergies: input.allergies,
+                    chronic_conditions: input.chronic_conditions,
+                },
+                user.id,
+                ipAddress,
+            );
 
             return user;
         });
@@ -379,22 +427,12 @@ export const requestPasswordReset = async (
 
     link.searchParams.set("token", token.token);
 
-    const transporter = createTransport({
-        host: config.mail.host,
-        port: config.mail.port,
-        secure: config.mail.port === 465,
-        auth: {
-            user: config.mail.user,
-            pass: config.mail.password,
-        },
-    });
     const emailContent = createPasswordResetEmail({
         recipientName: user.name,
         resetUrl: link.toString(),
         expiresInMinutes: RESET_TOKEN_TTL_MS / (60 * 1000),
     });
-    await transporter.sendMail({
-        from: config.mail.from,
+    await sendMail(config.mail, {
         to: user.email,
         subject: emailContent.subject,
         text: emailContent.text,

@@ -10,6 +10,9 @@ export default [
     route("patients", "routes/patients.tsx"),
     route("patients/:patientId", "routes/patients.$patientId.tsx"),
     route("admin/doctors", "routes/admin.doctors.tsx"),
+    route("admin/users", "routes/admin.users.tsx"),
+    route("admin/lab-tests", "routes/admin.lab-tests.tsx"),
+    route("admin/lab-orders", "routes/admin.lab-orders.tsx"),
     route("admin/audit-logs", "routes/admin.audit-logs.tsx"),
     route("about", "routes/about.tsx"),
     route("contact", "routes/contact.tsx"),
@@ -18,4 +21,5 @@ export default [
     route("book-appointment", "routes/book-appointment.tsx"),
     route("wards", "routes/wards.tsx"),
     route("notifications", "routes/notifications.tsx"),
+    route("consultations/:consultationId?", "routes/consultations.tsx"),
 ] satisfies RouteConfig;

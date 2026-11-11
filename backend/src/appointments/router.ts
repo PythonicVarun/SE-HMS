@@ -78,40 +78,27 @@ export const createAppointmentRouter = (
 ): Router => {
     const router = Router();
 
-    router.use(requireAuthentication(prisma, authConfig));
-
-    /**
-     * GET /appointments/slots?doctorId=N&date=YYYY-MM-DD
-     *
-     * Returns available appointment slots for a doctor on a specific date.
-     * Readable by anyone with appointment read permission.
-     */
-    router.get(
-        "/slots",
-        requirePermission("appointment", "read"),
-        async (req: Request, res: Response): Promise<void> => {
-            const parsed = availableSlotsQuerySchema.safeParse(req.query);
-
-            if (!parsed.success) {
-                throw new HttpError(
-                    400,
-                    "VALIDATION_FAILED",
-                    "Provide a valid doctorId and date (YYYY-MM-DD)",
-                );
-            }
-
-            const slots = await getAvailableSlots(
-                prisma,
-                {
-                    doctorId: parsed.data.doctorId,
-                    date: parsed.data.date,
-                },
-                config,
+    const readAvailableSlots = async (req: Request, res: Response): Promise<void> => {
+        const parsed = availableSlotsQuerySchema.safeParse(req.query);
+        if (!parsed.success) {
+            throw new HttpError(
+                400,
+                "VALIDATION_FAILED",
+                "Provide a valid doctorId and date (YYYY-MM-DD)",
             );
+        }
 
-            res.json(availableSlotsResponseSchema.parse({ slots }));
-        },
-    );
+        const slots = await getAvailableSlots(
+            prisma,
+            { doctorId: parsed.data.doctorId, date: parsed.data.date },
+            config,
+        );
+        res.json(availableSlotsResponseSchema.parse({ slots }));
+    };
+
+    router.get("/public-slots", readAvailableSlots);
+    router.use(requireAuthentication(prisma, authConfig));
+    router.get("/slots", requirePermission("appointment", "read"), readAvailableSlots);
 
     /**
      * POST /appointments
@@ -155,6 +142,7 @@ export const createAppointmentRouter = (
                 {
                     ...parsed.data,
                     bookedByUserId: user.userId,
+                    ipAddress: req.ip,
                 },
                 config,
             );
@@ -191,7 +179,13 @@ export const createAppointmentRouter = (
                 "Only receptionists and doctors can change appointment status",
             );
         }
-        const result = await transitionAppointment(prisma, appointmentId, parsed.data.status);
+        const result = await transitionAppointment(
+            prisma,
+            appointmentId,
+            parsed.data.status,
+            user.userId,
+            req.ip,
+        );
         res.json(appointmentMutationResponseSchema.parse(result));
     });
 
@@ -217,6 +211,8 @@ export const createAppointmentRouter = (
         const result = await cancelAppointment(prisma, {
             appointmentId,
             reason: parsed.data.reason,
+            actorUserId: user.userId,
+            ipAddress: req.ip,
             ...(patientId === undefined ? {} : { patientId }),
             config,
         });
@@ -259,6 +255,7 @@ export const createAppointmentRouter = (
                     patientId,
                     appointmentId,
                     bookedByUserId: user.userId,
+                    ipAddress: req.ip,
                     ...(user.role === "PATIENT" ? { enforceCancellationCutoff: true } : {}),
                 },
                 config,

@@ -71,7 +71,14 @@ export const createLabTestRouter = (prisma: PrismaClient, authConfig: AuthConfig
                 );
             }
 
-            const result = labTestResponseSchema.parse(await createLabTest(prisma, parsed.data));
+            const result = labTestResponseSchema.parse(
+                await createLabTest(
+                    prisma,
+                    parsed.data,
+                    res.locals.authenticatedUser.userId,
+                    req.ip,
+                ),
+            );
             res.status(201).json(result);
         },
     );
@@ -93,7 +100,13 @@ export const createLabTestRouter = (prisma: PrismaClient, authConfig: AuthConfig
             }
 
             const result = labTestResponseSchema.parse(
-                await updateLabTest(prisma, testId, parsed.data),
+                await updateLabTest(
+                    prisma,
+                    testId,
+                    parsed.data,
+                    res.locals.authenticatedUser.userId,
+                    req.ip,
+                ),
             );
             res.json(result);
         },
@@ -105,7 +118,7 @@ export const createLabTestRouter = (prisma: PrismaClient, authConfig: AuthConfig
         requirePermission("lab_catalogue", "write"),
         async (req: Request, res: Response): Promise<void> => {
             const testId = parseLabTestId(req.params.id);
-            await deactivateLabTest(prisma, testId);
+            await deactivateLabTest(prisma, testId, res.locals.authenticatedUser.userId, req.ip);
             res.sendStatus(204);
         },
     );
