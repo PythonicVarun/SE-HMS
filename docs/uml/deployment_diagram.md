@@ -3,6 +3,7 @@
 ![Rendered deployment diagram](rendered/deployment_diagram.png)
 
 ```mermaid
+%%{init: {"theme": "redux-color", "look": "classic"}}%%
 flowchart LR
     User[User browser]
     subgraph Netlify[Netlify - frontend hosting]

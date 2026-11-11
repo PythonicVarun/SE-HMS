@@ -6,6 +6,7 @@ This is a schema-shaped example snapshot. The values are illustrative synthetic 
 records read from a database. Links and attribute names follow `backend/prisma/schema.prisma`.
 
 ```mermaid
+%%{init: {"theme": "redux-color", "look": "classic"}}%%
 classDiagram
     class patient_1 {
         id = 101

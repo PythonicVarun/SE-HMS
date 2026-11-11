@@ -3,6 +3,7 @@
 ![Rendered component diagram](rendered/component_diagram.png)
 
 ```mermaid
+%%{init: {"theme": "redux-color", "look": "classic"}}%%
 flowchart LR
     Browser[Browser]
     subgraph Frontend[frontend: React Router app]
