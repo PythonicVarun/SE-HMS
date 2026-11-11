@@ -66,8 +66,7 @@ export default function App() {
             "/login",
             "/register",
             "/forgot-password",
-            "/privacy-policy",
-            "/terms-and-conditions",
+            "/reset-password",
         ].includes(path);
     const isAuthPage = path === "/login" || path === "/register";
 
