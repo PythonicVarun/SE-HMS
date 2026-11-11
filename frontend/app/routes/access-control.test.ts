@@ -11,7 +11,6 @@ describe("protected route access", () => {
         expect(isAuthenticationPath("/login")).toBe(true);
         expect(isAuthenticationPath("/register")).toBe(true);
         expect(isPublicPath("/dashboard")).toBe(false);
-        
     });
 
     test("allows only admins into admin pages", () => {
