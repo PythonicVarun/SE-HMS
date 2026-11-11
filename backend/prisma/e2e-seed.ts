@@ -59,7 +59,8 @@ try {
             await tx.appointments.deleteMany({
                 where: {
                     reason: { startsWith: "E2E-PLAYWRIGHT booking" },
-                    status: "BOOKED",
+                    consultations: { is: null },
+                    invoices: { is: null },
                 },
             });
 
@@ -134,7 +135,7 @@ try {
                         where: { doctor_id: doctor.id },
                         data: {
                             start_time: new Date("1970-01-01T09:00:00.000Z"),
-                            end_time: new Date("1970-01-01T10:00:00.000Z"),
+                            end_time: new Date("1970-01-01T17:00:00.000Z"),
                             slot_duration_min: 30,
                             valid_from: validFrom,
                             valid_to: null,
@@ -150,7 +151,7 @@ try {
                                 doctor_id: doctor.id,
                                 day_of_week,
                                 start_time: new Date("1970-01-01T09:00:00.000Z"),
-                                end_time: new Date("1970-01-01T10:00:00.000Z"),
+                                end_time: new Date("1970-01-01T17:00:00.000Z"),
                                 slot_duration_min: 30,
                                 valid_from: validFrom,
                             })),

@@ -217,6 +217,72 @@ test("receptionist books for a patient and the assigned doctor sees it", async (
     await expect(page.getByText("Synthetic E2E PATIENT")).toBeVisible();
 });
 
+test("doctor records a consultation, prescription, and completes the visit", async ({ page }) => {
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.RECEPTIONIST.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.RECEPTIONIST.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const appointmentId = await bookTestAppointment(page, 0, true);
+    const checkInStatus = await page.evaluate(async (id) => {
+        const storedToken = localStorage.getItem("hms-token");
+        if (!storedToken) return 0;
+        const { token } = JSON.parse(storedToken) as { token: string };
+        return (
+            await fetch(`/api/appointments/${id}/status`, {
+                method: "PATCH",
+                headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ status: "CHECKED_IN" }),
+            })
+        ).status;
+    }, appointmentId);
+    expect(checkInStatus).toBe(200);
+
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.DOCTOR.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.DOCTOR.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await gotoHydratedPage(page, "/consultations");
+    await expect(page.getByRole("heading", { name: "Consultation worklist" })).toBeVisible();
+    await page
+        .getByRole("listitem")
+        .filter({ hasText: "Synthetic E2E PATIENT" })
+        .last()
+        .getByRole("button", { name: "Start consultation" })
+        .click();
+    await page.getByLabel("Chief complaint").fill("Synthetic E2E follow-up visit");
+    await page.getByLabel("Diagnosis").fill("Synthetic E2E diagnosis");
+    await page.getByRole("button", { name: "Open and save notes" }).click();
+    await expect(page).toHaveURL(/\/consultations\/\d+$/);
+
+    await page.getByLabel("Drug name").fill("Synthetic E2E medicine");
+    await page.getByLabel("Strength").fill("10 mg");
+    await page.getByLabel("Dose").fill("1 tablet");
+    await page.getByLabel("Frequency").fill("Once daily");
+    await page.getByLabel("Duration (days)").fill("5");
+    await page.getByRole("button", { name: "Save prescription" }).click();
+    await expect(page.getByText(/Prescribed: Synthetic E2E medicine/).first()).toBeVisible();
+    const consultationId = Number(new URL(page.url()).pathname.split("/").at(-1));
+    const completion = await page.evaluate(async (id) => {
+        const storedToken = localStorage.getItem("hms-token");
+        if (!storedToken) return null;
+        const { token } = JSON.parse(storedToken) as { token: string };
+        const response = await fetch(`/api/consultations/${id}/complete`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        return { status: response.status, body: await response.json() };
+    }, consultationId);
+    expect(completion?.status).toBe(200);
+    expect(completion?.body.appointmentStatus).toBe("COMPLETED");
+    await gotoHydratedPage(page, `/consultations/${consultationId}`);
+    await expect(page.getByText("Completed", { exact: true })).toBeVisible();
+});
+
 for (const role of Object.keys(roleLabels) as Role[]) {
     test(`${roleLabels[role]} sees its dashboard and cannot open other roles' workspaces`, async ({
         page,
