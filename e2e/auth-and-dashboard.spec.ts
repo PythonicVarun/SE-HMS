@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 type Role =
     | "PATIENT"
@@ -32,12 +32,16 @@ const roleUsers: Record<Role, Credentials> = Object.fromEntries(
 const adminRoles: Role[] = ["ADMIN", "SUPER_ADMIN"];
 const labOrderRoles: Role[] = ["ADMIN", "SUPER_ADMIN", "LAB_TECHNICIAN"];
 
+const gotoHydratedPage = async (page: Page, path: string): Promise<void> => {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+};
+
 test("sign up, sign in, and load the patient dashboard", async ({ page }) => {
     const email = `hms.playwright.${crypto.randomUUID()}@example.invalid`;
     const password = "PlaywrightTest2026!";
 
-    await page.goto("/register");
-    await page.waitForLoadState("networkidle");
+    await gotoHydratedPage(page, "/register");
     await page.getByLabel("Full name").fill("Synthetic Playwright Patient");
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
@@ -54,7 +58,7 @@ test("sign up, sign in, and load the patient dashboard", async ({ page }) => {
     await page.getByRole("button", { name: "Open profile menu" }).click();
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/$/);
-    await page.goto("/login");
+    await gotoHydratedPage(page, "/login");
 
     await page.getByLabel("Email address").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
@@ -70,8 +74,7 @@ test("password reset request shows the generic confirmation state", async ({ pag
         await route.fulfill({ status: 202 });
     });
 
-    await page.goto("/forgot-password");
-    await page.waitForLoadState("networkidle");
+    await gotoHydratedPage(page, "/forgot-password");
     await page.getByLabel("Email address").fill("reset@example.com");
     const resetRequest = page.waitForRequest(
         (request) =>
@@ -88,7 +91,7 @@ for (const role of Object.keys(roleLabels) as Role[]) {
         page,
     }) => {
         const credentials = roleUsers[role];
-        await page.goto("/login");
+        await gotoHydratedPage(page, "/login");
         await page.getByLabel("Email address").fill(credentials.email);
         await page.getByLabel("Password", { exact: true }).fill(credentials.password);
         await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -141,14 +144,14 @@ for (const role of Object.keys(roleLabels) as Role[]) {
         expect(apiStatuses?.users).toBe(adminRoles.includes(role) ? 200 : 403);
         expect(apiStatuses?.labOrders).toBe(labOrderRoles.includes(role) ? 200 : 403);
 
-        await page.goto("/admin/users");
+        await gotoHydratedPage(page, "/admin/users");
         if (adminRoles.includes(role)) {
             await expect(page.getByRole("heading", { name: "Staff / Users" })).toBeVisible();
         } else {
             await expect(page).toHaveURL(/\/dashboard$/);
         }
 
-        await page.goto("/admin/lab-orders");
+        await gotoHydratedPage(page, "/admin/lab-orders");
         if (labOrderRoles.includes(role)) {
             await expect(page.getByRole("heading", { name: "Lab orders" })).toBeVisible();
         } else {
