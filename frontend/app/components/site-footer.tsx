@@ -35,18 +35,6 @@ export function SiteFooter() {
                     <a href="/contact" className="transition-colors hover:text-fg hover:underline">
                         Contact
                     </a>
-                    <a
-                        href="/privacy-policy"
-                        className="transition-colors hover:text-fg hover:underline"
-                    >
-                        Privacy Policy
-                    </a>
-                    <a
-                        href="/terms-and-conditions"
-                        className="transition-colors hover:text-fg hover:underline"
-                    >
-                        Terms &amp; Conditions
-                    </a>
                 </nav>
 
                 <p className="text-xs text-fg-subtle">© 2026 HMS. Synthetic demo environment.</p>
