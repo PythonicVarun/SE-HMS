@@ -1,0 +1,55 @@
+@startuml HMS_SD_08_Audit_Log_Creation_Viewing_And_Immutability
+title HMS Interaction Diagram 8: Audit Logging, Admin Review and Immutability
+autonumber
+actor Doctor
+actor Admin
+boundary "Web UI / API Client" as UI
+control "API Router" as API
+control "Authorization Middleware" as RBAC
+control "Clinical / Financial Service" as Service
+database "PostgreSQL" as DB
+participant "Audit Service" as Audit
+
+== Clinical or financial write ==
+Doctor -> UI: Submit clinical record change
+UI -> API: POST / PATCH clinical resource
+API -> RBAC: Verify doctor role and treating relationship
+RBAC --> API: Allowed
+API -> Service: Validate and execute business operation
+Service -> DB: BEGIN transaction
+Service -> DB: Read current record (before state)
+DB --> Service: Existing values
+Service -> DB: INSERT / UPDATE target record
+DB --> Service: Write result (after state)
+Service -> Audit: Append audit event(actor, action, entity, before, after, IP)
+Audit -> DB: INSERT audit_logs
+DB --> Audit: Audit row inserted
+Service -> DB: COMMIT
+Service --> API: Operation success
+API --> UI: Return updated resource
+
+== Admin views and filters audit log ==
+Admin -> UI: Open audit log and apply filters
+UI -> API: GET audit logs(actor, entity type, date range)
+API -> RBAC: Verify Admin role
+RBAC --> API: Allowed
+API -> Audit: Query audit records
+Audit -> DB: SELECT audit_logs with filters and pagination
+DB --> Audit: Matching audit rows
+Audit --> API: Audit entries
+API --> UI: Display audit history
+
+== Attempt to alter an audit record ==
+Admin -> UI: Attempt direct UPDATE or DELETE via API/SQL path
+UI -> API: UPDATE / DELETE audit record
+API -> RBAC: Check whether any mutation route exists
+RBAC --> API: No mutation operation permitted
+API --> UI: Reject request
+
+note over Audit,DB
+The database trigger trg_audit_logs_immutable runs BEFORE UPDATE
+or DELETE and raises an exception. Audit entries are append-only.
+The trigger protects ordinary DML; privileged database operators
+could still disable triggers or alter schema, so operational controls
+and restricted database privileges remain necessary.
+@enduml

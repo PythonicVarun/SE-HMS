@@ -1,0 +1,84 @@
+@startuml HMS_SD_05_Invoice_Generation_And_Payment
+title HMS Interaction Diagram 5: Invoice Generation and Payment
+autonumber
+actor Receptionist
+actor Patient
+actor Admin
+boundary "Web UI" as UI
+control "Billing API" as API
+control "Authorization Middleware" as RBAC
+control "Billing Service" as Billing
+database "PostgreSQL" as DB
+participant "Audit Service" as Audit
+
+== Generate / view invoice ==
+Receptionist -> UI: Open patient encounter billing
+UI -> API: Request invoice or generate draft
+API -> RBAC: Verify billing permission and patient context
+RBAC --> API: Allowed
+API -> Billing: Build invoice from applicable charge sources
+Billing -> DB: Read patient and encounter-linked charge data
+DB --> Billing: Charge records
+Billing -> Billing: Calculate line amounts in integer minor units
+Billing -> DB: BEGIN transaction
+Billing -> DB: INSERT invoices(patient_id, number, total_minor, status)
+DB --> Billing: invoiceId
+loop Each charge
+  Billing -> DB: INSERT invoice_line_items(invoice_id, source_type, source_id, qty, unit_price_minor, amount_minor)
+  DB --> Billing: Line saved
+end
+Billing -> DB: COMMIT
+Billing -> Audit: Record invoice creation
+Audit -> DB: INSERT audit_logs
+Billing --> API: Invoice and line items
+API --> UI: Display invoice
+
+== Record payment ==
+Receptionist -> UI: Enter amount, method and reference
+UI -> API: POST payment(invoiceId, amount, method, reference)
+API -> RBAC: Verify Receptionist/Admin billing permission
+RBAC --> API: Allowed
+API -> Billing: Validate payment amount and invoice status
+Billing -> DB: BEGIN transaction
+Billing -> DB: Lock/read invoice and existing payments
+DB --> Billing: Invoice total and payment history
+Billing -> Billing: Calculate outstanding amount
+alt Amount <= outstanding balance and invoice payable
+  Billing -> DB: INSERT payments(invoice_id, amount_minor, method, received_by_user_id)
+  Billing -> DB: Update invoice status (PARTIALLY_PAID or PAID)
+  Billing -> DB: COMMIT
+  Billing -> Audit: Record payment and invoice status change
+  Audit -> DB: INSERT audit_logs
+  Billing --> API: Payment recorded + balance
+  API --> UI: Show receipt and updated status
+else Invalid amount / already paid / cancelled invoice
+  Billing -> DB: ROLLBACK
+  Billing --> API: Validation error
+  API --> UI: Show payment error
+end
+
+== Patient views own invoice ==
+Patient -> UI: Open billing history
+UI -> API: Request invoices
+API -> RBAC: Verify invoice belongs to patient
+RBAC -> DB: Check invoice.patient_id for authenticated patient
+DB --> RBAC: Ownership result
+alt Not owner
+  RBAC --> API: Deny
+  API --> UI: 403 / not found
+else Owner
+  RBAC --> API: Allow
+  API -> Billing: Load invoice and payments
+  Billing -> DB: SELECT invoice, lines and payments
+  DB --> Billing: Billing details
+  Billing -> Audit: Record financial record read where required
+  Audit -> DB: INSERT audit_logs
+  Billing --> API: Invoice details
+  API --> UI: Display invoice and outstanding balance
+end
+
+note over Billing,DB
+Money is stored as integer minor units (paise), not FLOAT.
+The source_type/source_id pair is polymorphic; it is not a direct
+foreign key to every possible charge source.
+@enduml

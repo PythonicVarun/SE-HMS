@@ -1,0 +1,84 @@
+@startuml HMS_SD_06_Ward_Bed_Admission_And_Discharge
+title HMS Interaction Diagram 6: Ward, Bed Admission and Discharge
+autonumber
+actor Doctor
+actor Receptionist
+actor Admin
+boundary "Web UI" as UI
+control "Ward API" as API
+control "Authorization Middleware" as RBAC
+control "Ward Service" as Ward
+database "PostgreSQL" as DB
+participant "Audit Service" as Audit
+
+== View occupancy ==
+Receptionist -> UI: Open bed availability
+UI -> API: GET ward and bed occupancy
+API -> RBAC: Check role and access
+RBAC --> API: Allowed
+API -> Ward: Retrieve wards, beds and active admissions
+Ward -> DB: SELECT wards, beds, admissions where discharged_at IS NULL
+DB --> Ward: Occupancy data
+Ward --> API: Bed availability
+API --> UI: Display available / occupied / maintenance beds
+
+== Admit patient ==
+alt Doctor admits an assigned patient
+  Doctor -> UI: Select patient, bed and attending doctor
+  UI -> API: Create admission
+else Receptionist admits a patient
+  Receptionist -> UI: Select patient, bed and attending doctor
+  UI -> API: Create admission
+end
+API -> RBAC: Verify admission permission and patient context
+RBAC --> API: Allowed / denied
+alt Not authorized
+  API --> UI: 403 Forbidden
+else Authorized
+  API -> Ward: Validate bed and admission request
+  Ward -> DB: BEGIN transaction
+  Ward -> DB: Read bed and current status
+  DB --> Ward: Bed record
+  alt Bed is available and usable
+    Ward -> DB: INSERT admissions(patient_id, bed_id, attending_doctor_id, admitted_at)
+    alt Partial unique index accepts insert
+      DB --> Ward: Admission created
+      Ward -> DB: UPDATE beds SET status='OCCUPIED'
+      Ward -> DB: COMMIT
+      Ward -> Audit: Record admission
+      Audit -> DB: INSERT audit_logs
+      Ward --> API: Admission success
+      API --> UI: Show active admission
+    else Another request already admitted a patient to this bed
+      DB --> Ward: uq_active_bed_admission violation
+      Ward -> DB: ROLLBACK
+      Ward --> API: Bed no longer available
+      API --> UI: Ask user to choose another bed
+    end
+  else Bed is occupied or under maintenance
+    Ward -> DB: ROLLBACK
+    Ward --> API: Bed unavailable
+    API --> UI: Show validation error
+  end
+end
+
+== Discharge patient ==
+Doctor -> UI: Submit discharge (or Admin performs permitted discharge)
+UI -> API: Discharge admission with summary
+API -> RBAC: Verify discharge permission
+RBAC --> API: Allowed
+API -> Ward: Discharge admission
+Ward -> DB: BEGIN transaction
+Ward -> DB: UPDATE admissions SET discharged_at, discharge_summary
+Ward -> DB: UPDATE beds SET status='AVAILABLE'
+Ward -> DB: COMMIT
+Ward -> Audit: Record discharge
+Audit -> DB: INSERT audit_logs
+Ward --> API: Discharge completed
+API --> UI: Show bed as available
+
+note over Ward,DB
+uq_active_bed_admission is a partial unique index on bed_id
+WHERE discharged_at IS NULL. It permits historical admissions
+but only one active admission per bed.
+@enduml
