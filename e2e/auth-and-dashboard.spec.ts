@@ -68,6 +68,34 @@ const bookTestAppointment = async (
     return Number(id);
 };
 
+const apiFetch = async (
+    page: Page,
+    path: string,
+    method = "GET",
+    body?: unknown,
+): Promise<{ status: number; body: unknown }> =>
+    page.evaluate(
+        async ({ path, method, body }) => {
+            const storedToken = localStorage.getItem("hms-token");
+            if (!storedToken) return { status: 0, body: null };
+            const { token } = JSON.parse(storedToken) as { token: string };
+            const response = await fetch(path, {
+                method,
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                    ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+                },
+                ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            });
+            const responseText = await response.text();
+            return {
+                status: response.status,
+                body: responseText ? JSON.parse(responseText) : null,
+            };
+        },
+        { path, method, body },
+    );
+
 test("sign up, sign in, and load the patient dashboard", async ({ page }) => {
     const email = `hms.playwright.${crypto.randomUUID()}@example.invalid`;
     const password = "PlaywrightTest2026!";
@@ -281,6 +309,73 @@ test("doctor records a consultation, prescription, and completes the visit", asy
     expect(completion?.body.appointmentStatus).toBe("COMPLETED");
     await gotoHydratedPage(page, `/consultations/${consultationId}`);
     await expect(page.getByText("Completed", { exact: true })).toBeVisible();
+});
+
+test("receptionist issues an invoice and records partial then full payment", async ({ page }) => {
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.RECEPTIONIST.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.RECEPTIONIST.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const appointmentId = await bookTestAppointment(page, 0, true);
+    expect(
+        (
+            await apiFetch(page, `/api/appointments/${appointmentId}/status`, "PATCH", {
+                status: "CHECKED_IN",
+            })
+        ).status,
+    ).toBe(200);
+
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.DOCTOR.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.DOCTOR.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const opened = await apiFetch(page, `/api/appointments/${appointmentId}/consultation`, "POST", {
+        chiefComplaint: "Synthetic E2E billing visit",
+    });
+    expect(opened.status).toBe(201);
+    const { id: consultationId } = opened.body as { id: number };
+    const completed = await apiFetch(page, `/api/consultations/${consultationId}/complete`, "POST");
+    expect(completed.status).toBe(200);
+    const { invoiceId } = completed.body as { invoiceId: number };
+
+    await page.getByRole("button", { name: "Open profile menu" }).click();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.RECEPTIONIST.email);
+    await page.getByLabel("Password", { exact: true }).fill(roleUsers.RECEPTIONIST.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    expect((await apiFetch(page, `/api/billing/invoices/${invoiceId}/issue`, "POST")).status).toBe(
+        200,
+    );
+    const firstPayment = await apiFetch(
+        page,
+        `/api/billing/invoices/${invoiceId}/payments`,
+        "POST",
+        {
+            amount_minor: "25000",
+            method: "CASH",
+            reference: "E2E-PLAYWRIGHT-PARTIAL",
+        },
+    );
+    expect(firstPayment.status).toBe(201);
+    expect(firstPayment.body).toMatchObject({ status: "PARTIALLY_PAID" });
+    const secondPayment = await apiFetch(
+        page,
+        `/api/billing/invoices/${invoiceId}/payments`,
+        "POST",
+        {
+            amount_minor: "25000",
+            method: "UPI",
+            reference: "E2E-PLAYWRIGHT-FINAL",
+        },
+    );
+    expect(secondPayment.status).toBe(201);
+    expect(secondPayment.body).toMatchObject({ status: "PAID" });
 });
 
 for (const role of Object.keys(roleLabels) as Role[]) {
