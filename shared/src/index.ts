@@ -387,6 +387,7 @@ export const patientProfileResponseSchema = z.object({
             starts_at: z.string(),
             ends_at: z.string(),
             status: z.string(),
+            doctor_id: z.number().int().positive(),
             doctor_name: z.string(),
         }),
     ),

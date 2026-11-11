@@ -9,6 +9,8 @@ import {
     type BookAppointmentResponse,
     bookAppointmentRequestSchema,
     bookAppointmentResponseSchema,
+    cancelAppointmentRequestSchema,
+    rescheduleAppointmentRequestSchema,
 } from "@hms/shared";
 import { authFetch, getApiBaseUrl } from "./auth";
 
@@ -78,3 +80,46 @@ export const checkInAppointment = async (appointmentId: number): Promise<void> =
     }
     appointmentMutationResponseSchema.parse(await response.json());
 };
+
+const appointmentMutation = async (
+    appointmentId: number,
+    path: "cancel" | "reschedule",
+    body: unknown,
+): Promise<ReturnType<typeof appointmentMutationResponseSchema.parse>> => {
+    const response = await authFetch(
+        `${getApiBaseUrl()}/api/appointments/${appointmentId}/${path}`,
+        {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+        },
+    );
+    if (!response.ok) {
+        let message = "Unable to update the appointment.";
+        try {
+            const parsed = apiErrorResponseSchema.safeParse(await response.json());
+            if (parsed.success) message = parsed.data.error.message;
+        } catch {
+            // Keep the fallback when the response is not JSON.
+        }
+        throw new Error(message);
+    }
+    return appointmentMutationResponseSchema.parse(await response.json());
+};
+
+export const cancelAppointment = async (
+    appointmentId: number,
+    reason: string,
+): Promise<ReturnType<typeof appointmentMutationResponseSchema.parse>> =>
+    appointmentMutation(appointmentId, "cancel", cancelAppointmentRequestSchema.parse({ reason }));
+
+export const rescheduleAppointment = async (
+    appointmentId: number,
+    doctorId: number,
+    startsAt: string,
+): Promise<ReturnType<typeof appointmentMutationResponseSchema.parse>> =>
+    appointmentMutation(
+        appointmentId,
+        "reschedule",
+        rescheduleAppointmentRequestSchema.parse({ doctorId, startsAt }),
+    );

@@ -2,7 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { bookAppointment, fetchAvailableAppointmentSlots } from "../lib/appointments";
+import {
+    bookAppointment,
+    fetchAvailableAppointmentSlots,
+    rescheduleAppointment,
+} from "../lib/appointments";
 import { getSession } from "../lib/auth";
 import { type DirectoryDoctor, fetchDoctor, fetchDoctors } from "../lib/doctors";
 import { formatMinorCurrencyString, initials } from "../lib/format";
@@ -101,6 +105,11 @@ function Stepper({ step }: { step: Step }) {
 export default function BookAppointment() {
     const [searchParams] = useSearchParams();
     const preselectedDoctorId = searchParams.get("doctor");
+    const rescheduleIdValue = searchParams.get("reschedule");
+    const rescheduleId =
+        rescheduleIdValue !== null && /^\d+$/.test(rescheduleIdValue)
+            ? Number(rescheduleIdValue)
+            : null;
     const [step, setStep] = useState<Step>(1);
     const [doctors, setDoctors] = useState<DirectoryDoctor[]>([]);
     const [specialisations, setSpecialisations] = useState<
@@ -267,7 +276,12 @@ export default function BookAppointment() {
         };
     }, [selectedDate, selectedDoctorId]);
 
-    const canConfirm = Boolean(selectedDoctor && selectedDay && time && reason.trim().length >= 5);
+    const canConfirm = Boolean(
+        selectedDoctor &&
+            selectedDay &&
+            time &&
+            (rescheduleId !== null || reason.trim().length >= 5),
+    );
 
     const submitBooking = async (): Promise<void> => {
         setBookingError(null);
@@ -275,7 +289,7 @@ export default function BookAppointment() {
             doctorSelected: selectedDoctor !== null,
             dateSelected: selectedDay !== null,
             slotSelected: time !== null,
-            reason,
+            reason: rescheduleId === null ? reason : "Rescheduled appointment",
         });
         if (validationError !== null) {
             setBookingError(validationError);
@@ -298,13 +312,22 @@ export default function BookAppointment() {
                 throw new Error("Search for and select a patient before booking.");
             }
             const startsAt = new Date(`${selectedDay.isoDate}T${time}:00+05:30`).toISOString();
-            const appointment = await bookAppointment({
-                patientId,
-                doctorId: selectedDoctor.id,
-                startsAt,
-                reason: reason.trim(),
-            });
-            setAppointmentId(appointment.id);
+            if (rescheduleId !== null) {
+                const appointment = await rescheduleAppointment(
+                    rescheduleId,
+                    selectedDoctor.id,
+                    startsAt,
+                );
+                setAppointmentId(appointment.id);
+            } else {
+                const appointment = await bookAppointment({
+                    patientId,
+                    doctorId: selectedDoctor.id,
+                    startsAt,
+                    reason: reason.trim(),
+                });
+                setAppointmentId(appointment.id);
+            }
         } catch (caught) {
             setBookingError(
                 caught instanceof Error ? caught.message : "Unable to book this appointment.",
@@ -345,11 +368,15 @@ export default function BookAppointment() {
                     Book an appointment
                 </p>
                 <h1 className="mt-3 text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-                    {isReceptionist ? "Book a patient visit." : "Let's find you a slot."}
+                    {rescheduleId !== null
+                        ? "Choose a new time for your visit."
+                        : isReceptionist
+                          ? "Book a patient visit."
+                          : "Let's find you a slot."}
                 </h1>
                 <p className="mt-4 text-sm leading-6 text-fg-muted">
                     Pick a department, a doctor, and a time that works. You'll get a summary to
-                    confirm before anything is booked.
+                    confirm before anything is {rescheduleId !== null ? "changed" : "booked"}.
                 </p>
 
                 <div className="mt-8">
@@ -603,18 +630,20 @@ export default function BookAppointment() {
                             </>
                         )}
 
-                        <div className="mt-6 space-y-1.5">
-                            <label className="text-sm font-medium text-fg" htmlFor="reason">
-                                Reason for visit
-                            </label>
-                            <textarea
-                                id="reason"
-                                className="min-h-24 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
-                                placeholder="Briefly describe what you'd like to see the doctor about"
-                                value={reason}
-                                onChange={(event) => setReason(event.target.value)}
-                            />
-                        </div>
+                        {rescheduleId === null && (
+                            <div className="mt-6 space-y-1.5">
+                                <label className="text-sm font-medium text-fg" htmlFor="reason">
+                                    Reason for visit
+                                </label>
+                                <textarea
+                                    id="reason"
+                                    className="min-h-24 w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg shadow-xs placeholder:text-fg-subtle"
+                                    placeholder="Briefly describe what you'd like to see the doctor about"
+                                    value={reason}
+                                    onChange={(event) => setReason(event.target.value)}
+                                />
+                            </div>
+                        )}
 
                         <div className="mt-6 flex justify-between">
                             <button
@@ -721,8 +750,8 @@ export default function BookAppointment() {
                             </p>
                         ) : (
                             <p className="rounded-xl border border-primary-line bg-primary-soft p-4 text-sm text-primary-soft-fg">
-                                Review these details before booking. The appointment is reserved
-                                after you confirm.
+                                Review these details before confirming. The appointment is
+                                {rescheduleId !== null ? " moved" : " reserved"} after you confirm.
                             </p>
                         )}
 
@@ -786,7 +815,14 @@ export default function BookAppointment() {
                                     onClick={() => void submitBooking()}
                                     className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-primary-hover disabled:pointer-events-none disabled:opacity-50"
                                 >
-                                    {booking ? "Booking…" : "Book appointment"} <Arrow />
+                                    {booking
+                                        ? rescheduleId !== null
+                                            ? "Rescheduling…"
+                                            : "Booking…"
+                                        : rescheduleId !== null
+                                          ? "Reschedule appointment"
+                                          : "Book appointment"}{" "}
+                                    <Arrow />
                                 </button>
                             ) : (
                                 <Link

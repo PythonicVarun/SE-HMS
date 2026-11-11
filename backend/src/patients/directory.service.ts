@@ -193,6 +193,7 @@ export const getPatientProfile = async (
                 starts_at: true,
                 ends_at: true,
                 status: true,
+                doctor_id: true,
                 doctors: { select: { users: { select: { name: true } } } },
             },
         }),
@@ -334,6 +335,7 @@ export const getPatientProfile = async (
             starts_at: appointment.starts_at.toISOString(),
             ends_at: appointment.ends_at.toISOString(),
             status: appointment.status,
+            doctor_id: appointment.doctor_id,
             doctor_name: appointment.doctors.users.name,
         })),
         consultations: consultations.map((consultation) => ({

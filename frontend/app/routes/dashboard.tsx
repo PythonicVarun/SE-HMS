@@ -3,7 +3,7 @@ import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { SiteFooter } from "../components/site-footer";
 import { SiteHeader } from "../components/site-header";
-import { checkInAppointment } from "../lib/appointments";
+import { cancelAppointment, checkInAppointment } from "../lib/appointments";
 import { getSession, refreshSession, roleLabels, type Session } from "../lib/auth";
 import { fetchRoleDashboard } from "../lib/dashboard";
 import { formatDate, formatDateTime, formatMinorCurrencyString, initials } from "../lib/format";
@@ -288,9 +288,49 @@ export function DashboardErrorState({ message }: { message: string }): JSX.Eleme
 }
 
 function PatientAppointments({ profile }: { profile: PatientProfileResponse }): JSX.Element {
+    const [appointments, setAppointments] = useState(profile.appointments);
+    const [busyId, setBusyId] = useState<number | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const navigate = useNavigate();
+
+    const cancel = async (appointmentId: number): Promise<void> => {
+        const reason = window.prompt("Why are you cancelling this appointment?");
+        if (reason === null) return;
+        if (reason.trim().length === 0) {
+            setError("Enter a cancellation reason.");
+            return;
+        }
+        if (!window.confirm("Cancel this appointment? This cannot be undone.")) return;
+
+        setBusyId(appointmentId);
+        setError(null);
+        try {
+            await cancelAppointment(appointmentId, reason);
+            setAppointments((current) =>
+                current.map((appointment) =>
+                    appointment.id === appointmentId
+                        ? { ...appointment, status: "CANCELLED" }
+                        : appointment,
+                ),
+            );
+        } catch (caught: unknown) {
+            setError(caught instanceof Error ? caught.message : "Unable to cancel appointment.");
+        } finally {
+            setBusyId(null);
+        }
+    };
+
     return (
         <DashboardSection title="My appointments">
-            {profile.appointments.length === 0 ? (
+            {error !== null && (
+                <p
+                    className="mb-4 rounded-lg bg-danger-soft p-3 text-sm text-danger-soft-fg"
+                    role="alert"
+                >
+                    {error}
+                </p>
+            )}
+            {appointments.length === 0 ? (
                 <EmptyState>No appointments recorded.</EmptyState>
             ) : (
                 <div className="overflow-x-auto rounded-lg border border-line">
@@ -300,10 +340,11 @@ function PatientAppointments({ profile }: { profile: PatientProfileResponse }): 
                                 <th className="px-4 py-3">Date and time</th>
                                 <th className="px-4 py-3">Doctor</th>
                                 <th className="px-4 py-3">Status</th>
+                                <th className="px-4 py-3 text-right">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {profile.appointments.map((appointment) => (
+                            {appointments.map((appointment) => (
                                 <tr key={appointment.id} className="border-t border-line">
                                     <td className="whitespace-nowrap px-4 py-3">
                                         {formatDateTime(appointment.starts_at)}
@@ -311,6 +352,38 @@ function PatientAppointments({ profile }: { profile: PatientProfileResponse }): 
                                     <td className="px-4 py-3">{appointment.doctor_name}</td>
                                     <td className="px-4 py-3 capitalize">
                                         {appointment.status.toLowerCase().replaceAll("_", " ")}
+                                    </td>
+                                    <td className="px-4 py-3 text-right">
+                                        {appointment.status === "BOOKED" ? (
+                                            <span className="inline-flex flex-wrap justify-end gap-2">
+                                                <button
+                                                    type="button"
+                                                    disabled={busyId !== null}
+                                                    onClick={() =>
+                                                        navigate(
+                                                            `/book-appointment?doctor=${appointment.doctor_id}&reschedule=${appointment.id}`,
+                                                        )
+                                                    }
+                                                    className="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-fg hover:bg-surface-hover disabled:opacity-60"
+                                                >
+                                                    Reschedule
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busyId !== null}
+                                                    onClick={() => void cancel(appointment.id)}
+                                                    className="rounded-lg border border-danger-line px-3 py-1.5 text-xs font-medium text-danger-soft-fg hover:bg-danger-soft disabled:opacity-60"
+                                                >
+                                                    {busyId === appointment.id
+                                                        ? "Cancelling…"
+                                                        : "Cancel"}
+                                                </button>
+                                            </span>
+                                        ) : (
+                                            <span className="text-xs text-fg-subtle">
+                                                No actions
+                                            </span>
+                                        )}
                                     </td>
                                 </tr>
                             ))}
