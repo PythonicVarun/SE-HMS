@@ -37,7 +37,7 @@ export function SiteFooter() {
                     </a>
                 </nav>
 
-                <p className="text-xs text-fg-subtle">© 2026 HMS. Synthetic demo environment.</p>
+                <p className="text-xs text-fg-subtle">© 2026 HMS.</p>
             </div>
         </footer>
     );
