@@ -26,6 +26,7 @@ const profile = (overrides: Partial<PatientProfileResponse> = {}): PatientProfil
             starts_at: "2099-01-15T10:00:00.000Z",
             ends_at: "2099-01-15T10:30:00.000Z",
             status: "BOOKED",
+            doctor_id: 7,
             doctor_name: "Dr. Synthetic",
         },
     ],
