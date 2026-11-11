@@ -367,7 +367,7 @@ export const getPatientProfile = async (
                 value: order.status === "VERIFIED" ? item.value : null,
                 unit: order.status === "VERIFIED" ? item.unit : null,
                 reference_range: item.reference_range,
-                abnormal_flag: order.status === "VERIFIED" && item.abnormal_flag,
+                abnormal_flag: order.status === "VERIFIED" ? item.abnormal_flag : false,
                 report_file_url: order.status === "VERIFIED" ? item.report_file_url : null,
             })),
         })),

@@ -31,6 +31,7 @@ export const listUnverifiedLabOrders = async (
                     lab_test_id: true,
                     value: true,
                     unit: true,
+                    abnormal_flag: true,
                     reference_range: true,
                     report_file_url: true,
                     lab_tests: { select: { code: true, name: true } },
@@ -56,6 +57,7 @@ export const listUnverifiedLabOrders = async (
                 reference_range: item.reference_range,
                 value: item.value,
                 unit: item.unit,
+                abnormal_flag: item.abnormal_flag,
                 report_file_url: item.report_file_url,
             })),
         })),
@@ -362,5 +364,90 @@ export const getVerifiedLabOrder = async (
                 report_file_url: item.report_file_url,
             };
         }),
+    };
+};
+
+export const listLabOrders = async (
+    prisma: PrismaClient,
+    userId: number,
+    role: "PATIENT" | "DOCTOR" | "LAB_TECHNICIAN",
+): Promise<LabOrderQueueResponse> => {
+    const doctor =
+        role === "DOCTOR"
+            ? await prisma.doctors.findUnique({ where: { user_id: userId }, select: { id: true } })
+            : null;
+    const patient =
+        role === "PATIENT"
+            ? await prisma.patients.findUnique({ where: { user_id: userId }, select: { id: true } })
+            : null;
+
+    if (role === "DOCTOR" && doctor === null) {
+        throw new HttpError(403, "FORBIDDEN", "Your account is not linked to a doctor profile");
+    }
+    if (role === "PATIENT" && patient === null) {
+        throw new HttpError(404, "NOT_FOUND", "Patient record not found");
+    }
+
+    const orders = await prisma.lab_orders.findMany({
+        where: {
+            ...(doctor === null ? {} : { ordered_by_doctor_id: doctor.id }),
+            ...(patient === null ? {} : { patient_id: patient.id }),
+            ...(role === "PATIENT" ? { status: "VERIFIED" } : {}),
+        },
+        orderBy: { ordered_at: "desc" },
+        take: 100,
+        select: {
+            id: true,
+            consultation_id: true,
+            patient_id: true,
+            ordered_by_doctor_id: true,
+            status: true,
+            ordered_at: true,
+            patients: { select: { name: true } },
+            doctors: { select: { users: { select: { name: true } } } },
+            lab_order_items: {
+                orderBy: { id: "asc" },
+                select: {
+                    id: true,
+                    lab_test_id: true,
+                    value: true,
+                    unit: true,
+                    reference_range: true,
+                    abnormal_flag: true,
+                    report_file_url: true,
+                    lab_tests: { select: { code: true, name: true } },
+                },
+            },
+        },
+    });
+
+    return {
+        orders: orders.map((order) => ({
+            id: order.id,
+            consultation_id: order.consultation_id,
+            patient_id: order.patient_id,
+            ordered_by_doctor_id: order.ordered_by_doctor_id,
+            status: order.status,
+            ordered_at: order.ordered_at.toISOString(),
+            patient_name: order.patients.name,
+            doctor_name: order.doctors.users.name,
+            items: order.lab_order_items.map((item) => ({
+                id: item.id,
+                lab_test_id: item.lab_test_id,
+                test_code: item.lab_tests.code,
+                test_name: item.lab_tests.name,
+                reference_range: item.reference_range,
+                value: role === "LAB_TECHNICIAN" || order.status === "VERIFIED" ? item.value : null,
+                unit: role === "LAB_TECHNICIAN" || order.status === "VERIFIED" ? item.unit : null,
+                abnormal_flag:
+                    role === "LAB_TECHNICIAN" || order.status === "VERIFIED"
+                        ? item.abnormal_flag
+                        : null,
+                report_file_url:
+                    role === "LAB_TECHNICIAN" || order.status === "VERIFIED"
+                        ? item.report_file_url
+                        : null,
+            })),
+        })),
     };
 };

@@ -63,7 +63,7 @@ export const ROLE_PERMISSIONS: PermissionMatrix = {
     },
     lab_order: { read: [DOCTOR], write: [DOCTOR] },
     lab_results: {
-        read: [PATIENT, DOCTOR],
+        read: [PATIENT, DOCTOR, "LAB_TECHNICIAN"],
         write: [ADMIN, SUPER_ADMIN, "LAB_TECHNICIAN"],
     },
 };
