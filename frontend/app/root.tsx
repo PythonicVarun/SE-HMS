@@ -58,6 +58,10 @@ export default function App() {
     const path = location.pathname;
     const isPublic =
         path === "/" ||
+        path === "/about" ||
+        path === "/contact" ||
+        path === "/doctors" ||
+        path.startsWith("/doctors/") ||
         [
             "/login",
             "/register",
