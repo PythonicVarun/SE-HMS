@@ -102,9 +102,7 @@ function PatientDashboard({ profile }: { profile: PatientProfileResponse | null 
             </DashboardSection>
             <DashboardSection title="Recent prescriptions">
                 {recentPrescriptions.length === 0 ? (
-                    <EmptyState>
-                        No prescriptions recorded.
-                    </EmptyState>
+                    <EmptyState>No prescriptions recorded.</EmptyState>
                 ) : (
                     <ul className="divide-y divide-line">
                         {recentPrescriptions.map((consultation) => (
