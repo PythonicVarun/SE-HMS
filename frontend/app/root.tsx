@@ -62,12 +62,7 @@ export default function App() {
         path === "/contact" ||
         path === "/doctors" ||
         path.startsWith("/doctors/") ||
-        [
-            "/login",
-            "/register",
-            "/forgot-password",
-            "/reset-password",
-        ].includes(path);
+        ["/login", "/register", "/forgot-password", "/reset-password"].includes(path);
     const isAuthPage = path === "/login" || path === "/register";
 
     useEffect(() => {
