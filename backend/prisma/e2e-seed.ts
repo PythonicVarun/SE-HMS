@@ -1,5 +1,6 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "../src/auth/password.js";
+import { hashRefreshToken } from "../src/auth/tokens.js";
 import { PrismaClient } from "../src/generated/prisma/client.js";
 
 const roles = [
@@ -170,6 +171,39 @@ try {
                     }
                 }
             }
+            const pharmacist = await tx.users.findFirstOrThrow({
+                where: {
+                    email: { equals: "hms-e2e-pharmacist@example.invalid", mode: "insensitive" },
+                },
+                select: { id: true },
+            });
+            const activeResetToken = "e2e-playwright-active-reset-token";
+            const expiredResetToken = "e2e-playwright-expired-reset-token";
+            await tx.password_reset_tokens.deleteMany({
+                where: {
+                    token_hash: {
+                        in: [
+                            hashRefreshToken(activeResetToken),
+                            hashRefreshToken(expiredResetToken),
+                        ],
+                    },
+                },
+            });
+            await tx.password_reset_tokens.createMany({
+                data: [
+                    {
+                        user_id: pharmacist.id,
+                        token_hash: hashRefreshToken(activeResetToken),
+                        expires_at: new Date(Date.now() + 15 * 60_000),
+                    },
+                    {
+                        user_id: pharmacist.id,
+                        token_hash: hashRefreshToken(expiredResetToken),
+                        created_at: new Date(Date.now() - 120_000),
+                        expires_at: new Date(Date.now() - 60_000),
+                    },
+                ],
+            });
         },
         { maxWait: 10_000, timeout: 60_000 },
     );

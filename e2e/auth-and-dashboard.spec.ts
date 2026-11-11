@@ -524,3 +524,31 @@ for (const role of Object.keys(roleLabels) as Role[]) {
         }
     });
 }
+
+test("password reset tokens expire and can be used only once", async ({ page }) => {
+    test.setTimeout(60_000);
+    await gotoHydratedPage(page, "/reset-password?token=e2e-playwright-active-reset-token");
+    await page.getByLabel("New password").fill("PlaywrightReset2026!");
+    await page.getByLabel("Confirm password").fill("PlaywrightReset2026!");
+    await page.getByRole("button", { name: "Update password" }).click();
+    await expect(page.getByRole("heading", { name: "Password updated" })).toBeVisible();
+
+    await gotoHydratedPage(page, "/reset-password?token=e2e-playwright-active-reset-token");
+    await page.getByLabel("New password").fill("PlaywrightReset2026!");
+    await page.getByLabel("Confirm password").fill("PlaywrightReset2026!");
+    await page.getByRole("button", { name: "Update password" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Reset link is invalid or expired");
+
+    await gotoHydratedPage(page, "/reset-password?token=e2e-playwright-expired-reset-token");
+    await page.getByLabel("New password").fill("PlaywrightReset2026!");
+    await page.getByLabel("Confirm password").fill("PlaywrightReset2026!");
+    await page.getByRole("button", { name: "Update password" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Reset link is invalid or expired");
+
+    await gotoHydratedPage(page, "/login");
+    await page.getByLabel("Email address").fill(roleUsers.PHARMACIST.email);
+    await page.getByLabel("Password", { exact: true }).fill("PlaywrightReset2026!");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByText("Signed in as Pharmacist")).toBeVisible();
+});
