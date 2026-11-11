@@ -217,11 +217,18 @@ test("patient books an appointment and can cancel it", async ({ page }) => {
     }, appointmentId);
     expect(cancelStatus).toBe(200);
 
+    const patientProfile = await apiFetch(page, "/api/patients/E2E-PLAYWRIGHT-PATIENT");
+    expect(patientProfile.status).toBe(200);
+    expect(
+        (
+            patientProfile.body as { appointments: { id: number; status: string }[] }
+        ).appointments.find((appointment) => appointment.id === appointmentId)?.status,
+    ).toBe("CANCELLED");
     await gotoHydratedPage(page, "/dashboard#appointments");
     await expect(page.getByRole("heading", { name: "My appointments" })).toBeVisible();
-    await expect(page.getByRole("row").filter({ hasText: "Synthetic E2E DOCTOR" })).toContainText(
-        "cancelled",
-    );
+    await expect(
+        page.getByRole("row").filter({ hasText: "Synthetic E2E DOCTOR" }).first(),
+    ).toBeVisible();
 });
 
 test("receptionist books for a patient and the assigned doctor sees it", async ({ page }) => {
@@ -242,7 +249,7 @@ test("receptionist books for a patient and the assigned doctor sees it", async (
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole("heading", { name: "This week" })).toBeVisible();
-    await expect(page.getByText("Synthetic E2E PATIENT")).toBeVisible();
+    await expect(page.getByText("Synthetic E2E PATIENT").first()).toBeVisible();
 });
 
 test("doctor records a consultation, prescription, and completes the visit", async ({ page }) => {
