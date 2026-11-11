@@ -13,6 +13,24 @@ const MIN_SECRET_LENGTH = 32;
 export const REFRESH_COOKIE_NAME = "hms_refresh";
 export const REFRESH_COOKIE_PATH = "/auth";
 
+export type MailConfig =
+    | {
+          transport: "smtp";
+          host: string;
+          port: number;
+          user: string;
+          password: string;
+          from: string;
+          resetUrl: string;
+      }
+    | {
+          transport: "proxy";
+          proxyUrl: string;
+          proxyKey: string;
+          from: string;
+          resetUrl: string;
+      };
+
 export interface AuthConfig {
     jwtSecret: string;
     jwtIssuer: string;
@@ -20,16 +38,7 @@ export interface AuthConfig {
     refreshTokenTtlMs: number;
     /** Off in local dev, because there is no TLS on localhost. */
     cookieSecure: boolean;
-    mail:
-        | {
-              host: string;
-              port: number;
-              user: string;
-              password: string;
-              from: string;
-              resetUrl: string;
-          }
-        | undefined;
+    mail: MailConfig | undefined;
 }
 
 const requireSecret = (): string => {
@@ -44,6 +53,44 @@ const requireSecret = (): string => {
     return secret;
 };
 
+const loadMailConfig = (): MailConfig | undefined => {
+    const env = process.env;
+    const transport = env.MAIL_TRANSPORT ?? "smtp";
+
+    if (transport !== "smtp" && transport !== "proxy") {
+        throw new Error(`MAIL_TRANSPORT must be "smtp" or "proxy", got "${transport}"`);
+    }
+    if (!env.MAIL_FROM || !env.PASSWORD_RESET_URL) {
+        return undefined;
+    }
+
+    if (transport === "proxy") {
+        if (!env.MAIL_PROXY_URL || !env.MAIL_PROXY_KEY) {
+            return undefined;
+        }
+        return {
+            transport: "proxy",
+            proxyUrl: env.MAIL_PROXY_URL,
+            proxyKey: env.MAIL_PROXY_KEY,
+            from: env.MAIL_FROM,
+            resetUrl: env.PASSWORD_RESET_URL,
+        };
+    }
+
+    if (!env.SMTP_HOST || !env.SMTP_PORT || !env.SMTP_USER || !env.SMTP_PASSWORD) {
+        return undefined;
+    }
+    return {
+        transport: "smtp",
+        host: env.SMTP_HOST,
+        port: Number(env.SMTP_PORT),
+        user: env.SMTP_USER,
+        password: env.SMTP_PASSWORD,
+        from: env.MAIL_FROM,
+        resetUrl: env.PASSWORD_RESET_URL,
+    };
+};
+
 /**
  * Read once at startup so a missing secret kills the process instead of turning
  * up as a 500 on the first login attempt.
@@ -54,20 +101,5 @@ export const loadAuthConfig = (): AuthConfig => ({
     accessTokenTtlSeconds: ACCESS_TOKEN_TTL_SECONDS,
     refreshTokenTtlMs: REFRESH_TOKEN_TTL_MS,
     cookieSecure: process.env.NODE_ENV === "production",
-    mail:
-        process.env.SMTP_HOST &&
-        process.env.SMTP_PORT &&
-        process.env.SMTP_USER &&
-        process.env.SMTP_PASSWORD &&
-        process.env.MAIL_FROM &&
-        process.env.PASSWORD_RESET_URL
-            ? {
-                  host: process.env.SMTP_HOST,
-                  port: Number(process.env.SMTP_PORT),
-                  user: process.env.SMTP_USER,
-                  password: process.env.SMTP_PASSWORD,
-                  from: process.env.MAIL_FROM,
-                  resetUrl: process.env.PASSWORD_RESET_URL,
-              }
-            : undefined,
+    mail: loadMailConfig(),
 });

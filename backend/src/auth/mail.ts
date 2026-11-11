@@ -1,5 +1,5 @@
 import { createTransport } from "nodemailer";
-import type { AuthConfig } from "./config.js";
+import type { MailConfig } from "./config.js";
 
 export interface OutgoingMail {
     to: string;
@@ -7,10 +7,6 @@ export interface OutgoingMail {
     text?: string;
     html?: string;
 }
-
-export type MailConfig =
-    | { transport: "smtp"; host: string; port: number; user: string; password: string; from: string; resetUrl: string }
-    | { transport: "proxy"; proxyUrl: string; proxyKey: string; from: string; resetUrl: string };
 
 const parseFrom = (from: string): { name: string | undefined; email: string } => {
     const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
