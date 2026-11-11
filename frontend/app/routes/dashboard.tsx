@@ -704,22 +704,24 @@ function RoleDashboard({ role }: { role: Session["role"] }): JSX.Element {
                           "Collect samples and enter or verify results.",
                       ],
                   ]
-                : [
-                      ["Staff and users", "/admin/users", "Manage staff accounts and roles."],
-                      [
-                          "Doctor directory",
-                          "/admin/doctors",
-                          "Maintain doctor profiles and schedules.",
-                      ],
-                      [
-                          "Lab test catalogue",
-                          "/admin/lab-tests",
-                          "Manage tests and catalogue prices.",
-                      ],
-                      ["Lab orders", "/admin/lab-orders", "Review and release test results."],
-                      ["Ward occupancy", "/wards", "Manage wards, beds and admissions."],
-                      ["Audit log", "/admin/audit-logs", "Review recorded system activity."],
-                  ];
+                : role === "ADMIN" || role === "SUPER_ADMIN"
+                  ? [
+                        ["Staff and users", "/admin/users", "Manage staff accounts and roles."],
+                        [
+                            "Doctor directory",
+                            "/admin/doctors",
+                            "Maintain doctor profiles and schedules.",
+                        ],
+                        [
+                            "Lab test catalogue",
+                            "/admin/lab-tests",
+                            "Manage tests and catalogue prices.",
+                        ],
+                        ["Lab orders", "/admin/lab-orders", "Review and release test results."],
+                        ["Ward occupancy", "/wards", "Manage wards, beds and admissions."],
+                        ["Audit log", "/admin/audit-logs", "Review recorded system activity."],
+                    ]
+                  : [];
 
     const metrics =
         dashboard === null ? null : dashboard.role === "DOCTOR" ? (
