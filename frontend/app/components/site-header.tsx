@@ -46,6 +46,8 @@ const adminLinks = [
     ["Appointments", "/dashboard#appointments"],
     ["Patients", "/patients"],
     ["Doctors", "/admin/doctors"],
+    ["Lab test catalogue", "/admin/lab-tests"],
+    ["Lab work queue", "/admin/lab-orders"],
     ["Audit log", "/admin/audit-logs"],
     ["Staff / Users", "/dashboard#staff"],
     ["Beds / Rooms", "/wards"],
@@ -53,6 +55,10 @@ const adminLinks = [
     ["Reports / Analytics", "/dashboard#reports"],
     ["Settings", "/dashboard#settings"],
 ] as const;
+
+const staffLinks: Partial<Record<Session["role"], readonly (readonly [string, string])[]>> = {
+    LAB_TECHNICIAN: [["Lab work queue", "/admin/lab-orders"]],
+};
 
 function ProfileIcon() {
     return (
@@ -169,16 +175,18 @@ export function ProfileDrawer({ onClose }: { onClose: () => void }) {
                                 <ProfileIcon />
                                 Profile overview
                             </Link>
-                            {patientLinks.map(([label, section]) => (
-                                <Link
-                                    key={section}
-                                    to={`/dashboard#${section}`}
-                                    onClick={onClose}
-                                    className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
-                                >
-                                    {label}
-                                </Link>
-                            ))}
+                            {(staffLinks[session?.role ?? "PATIENT"] ?? patientLinks).map(
+                                ([label, href]) => (
+                                    <Link
+                                        key={href}
+                                        to={href.startsWith("/") ? href : `/dashboard#${href}`}
+                                        onClick={onClose}
+                                        className="flex items-center rounded-lg px-3 py-3 text-sm text-fg-muted transition-colors hover:bg-surface-hover hover:text-fg"
+                                    >
+                                        {label}
+                                    </Link>
+                                ),
+                            )}
                         </>
                     )}
                 </nav>

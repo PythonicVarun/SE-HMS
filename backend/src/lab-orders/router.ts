@@ -1,6 +1,7 @@
 import {
     createLabOrderRequestSchema,
     enterLabResultsRequestSchema,
+    labOrderQueueResponseSchema,
     labOrderResponseSchema,
     verifiedLabOrderResponseSchema,
 } from "@hms/shared";
@@ -13,6 +14,7 @@ import {
     collectLabSample,
     enterLabResults,
     getVerifiedLabOrder,
+    listLabOrders,
     verifyLabResults,
 } from "./results.service.js";
 import { createLabOrder } from "./service.js";
@@ -47,6 +49,23 @@ export const createLabOrderRouter = (prisma: PrismaClient, authConfig: AuthConfi
                 req.ip,
             );
             res.status(201).json(labOrderResponseSchema.parse(order));
+        },
+    );
+
+    router.get(
+        "/",
+        requirePermission("lab_results", "read"),
+        async (_req: Request, res: Response): Promise<void> => {
+            const user = res.locals.authenticatedUser;
+            if (
+                user.role !== "PATIENT" &&
+                user.role !== "DOCTOR" &&
+                user.role !== "LAB_TECHNICIAN"
+            ) {
+                throw new HttpError(403, "FORBIDDEN", "This role cannot view lab results");
+            }
+            const orders = await listLabOrders(prisma, user.userId, user.role);
+            res.json(labOrderQueueResponseSchema.parse(orders));
         },
     );
 
