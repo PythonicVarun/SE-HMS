@@ -21,6 +21,8 @@ import { invalidateCachedUser } from "../auth/user-cache.js";
 import type { Prisma, PrismaClient } from "../generated/prisma/client.js";
 import { HttpError } from "../http/errors.js";
 
+const ASSIGNABLE_ROLES = new Set(["PATIENT", "DOCTOR", "RECEPTIONIST", "ADMIN", "LAB_TECHNICIAN"]);
+
 export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig): Router => {
     const router = Router();
 
@@ -158,13 +160,8 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
             if (!parsed.success || !Number.isInteger(id) || id <= 0) {
                 throw new HttpError(400, "VALIDATION_FAILED", "Invalid role update request");
             }
-
-            if (!["DOCTOR", "RECEPTIONIST", "ADMIN"].includes(parsed.data.role)) {
-                throw new HttpError(
-                    400,
-                    "INVALID_ROLE",
-                    "Admins can assign Doctor, Receptionist, or Admin roles",
-                );
+            if (!ASSIGNABLE_ROLES.has(parsed.data.role)) {
+                throw new HttpError(400, "INVALID_ROLE", "This role cannot be assigned here");
             }
 
             const updated = await prisma.$transaction(async (tx) => {
@@ -173,6 +170,7 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                     select: {
                         id: true,
                         role: true,
+                        patients: { select: { id: true } },
                         doctors: { select: { id: true } },
                         admins: { select: { id: true } },
                     },
@@ -186,6 +184,13 @@ export const createAdminRouter = (prisma: PrismaClient, authConfig: AuthConfig):
                 }
                 if (user.role === parsed.data.role) {
                     return user;
+                }
+                if (parsed.data.role === "PATIENT" && user.patients === null) {
+                    throw new HttpError(
+                        409,
+                        "PATIENT_PROFILE_REQUIRED",
+                        "A patient profile is required before assigning the Patient role",
+                    );
                 }
                 if (parsed.data.role === "DOCTOR" && user.doctors === null) {
                     if (parsed.data.doctor_profile === undefined) {

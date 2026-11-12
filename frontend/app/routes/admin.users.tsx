@@ -16,7 +16,7 @@ const roleLabels: Record<UserRole, string> = {
     SUPER_ADMIN: "Super Admin",
 };
 
-const managedRoles = ["DOCTOR", "RECEPTIONIST", "ADMIN"] as const;
+const managedRoles = ["PATIENT", "DOCTOR", "RECEPTIONIST", "ADMIN", "LAB_TECHNICIAN"] as const;
 export const isAdmin = (role: string): boolean => role === "ADMIN" || role === "SUPER_ADMIN";
 
 export function meta() {
@@ -152,11 +152,17 @@ export default function AdminUsers(): JSX.Element {
                                                     }}
                                                 >
                                                     <option value="">Select role</option>
-                                                    {managedRoles.map((role) => (
-                                                        <option key={role} value={role}>
-                                                            {roleLabels[role]}
-                                                        </option>
-                                                    ))}
+                                                    {managedRoles
+                                                        .filter(
+                                                            (role) =>
+                                                                role !== "PATIENT" ||
+                                                                user.has_patient_profile,
+                                                        )
+                                                        .map((role) => (
+                                                            <option key={role} value={role}>
+                                                                {roleLabels[role]}
+                                                            </option>
+                                                        ))}
                                                 </select>
                                             </td>
                                         </tr>

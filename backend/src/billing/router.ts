@@ -3,6 +3,7 @@ import {
     postChargeRequestSchema,
     postSourceChargeRequestSchema,
     recordPaymentRequestSchema,
+    unbilledLabChargesResponseSchema,
 } from "@hms/shared";
 import { type Request, type Response, Router } from "express";
 import type { AuthConfig } from "../auth/config.js";
@@ -13,6 +14,7 @@ import {
     cancelInvoice,
     getOrCreateEncounterInvoice,
     issueInvoice,
+    listUnbilledLabCharges,
     postBedCharge,
     postConsultationCharge,
     postLabCharge,
@@ -24,6 +26,10 @@ export const createBillingRouter = (prisma: PrismaClient, authConfig: AuthConfig
     const router = Router();
     router.use(requireAuthentication(prisma, authConfig));
     router.use(requirePermission("billing", "write"));
+
+    router.get("/lab-charges/unbilled", async (_req: Request, res: Response): Promise<void> => {
+        res.json(unbilledLabChargesResponseSchema.parse(await listUnbilledLabCharges(prisma)));
+    });
 
     router.post("/invoices", async (req: Request, res: Response): Promise<void> => {
         const parsed = postChargeRequestSchema.safeParse(req.body);

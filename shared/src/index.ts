@@ -731,6 +731,22 @@ export const invoiceResponseSchema = z.object({
 
 export type InvoiceResponse = z.infer<typeof invoiceResponseSchema>;
 
+export const unbilledLabChargesResponseSchema = z.object({
+    charges: z.array(
+        z.object({
+            source_id: z.number().int().positive(),
+            encounter_id: z.number().int().positive(),
+            order_id: z.number().int().positive(),
+            order_status: z.string().min(1),
+            patient_name: z.string().min(1),
+            test_name: z.string().min(1),
+            price_minor: z.string().regex(/^\d+$/),
+        }),
+    ),
+});
+
+export type UnbilledLabChargesResponse = z.infer<typeof unbilledLabChargesResponseSchema>;
+
 export const postChargeRequestSchema = z.object({
     encounter_id: z.number().int().positive(),
 });

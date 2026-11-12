@@ -43,6 +43,7 @@ const adminLinks = [
     ["Dashboard", "/dashboard"],
     ["Appointments", "/dashboard#appointments"],
     ["Patients", "/patients"],
+    ["Billing", "/billing"],
     ["Doctors", "/admin/doctors"],
     ["Lab test catalogue", "/admin/lab-tests"],
     ["Lab work queue", "/admin/lab-orders"],
@@ -56,6 +57,7 @@ const roleLinks: Partial<Record<Session["role"], readonly (readonly [string, str
     RECEPTIONIST: [
         ["Book appointment", "/book-appointment"],
         ["Patients", "/patients"],
+        ["Billing", "/billing"],
         ["Beds / Rooms", "/wards"],
     ],
     LAB_TECHNICIAN: [["Lab orders", "/admin/lab-orders"]],

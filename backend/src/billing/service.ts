@@ -45,6 +45,70 @@ export const validateEncounterAccess = async (
     }
 };
 
+export const listUnbilledLabCharges = async (prisma: PrismaClient) => {
+    const [postedItems, items] = await Promise.all([
+        prisma.invoice_line_items.findMany({
+            where: { source_type: "LAB_TEST" },
+            select: { source_id: true },
+        }),
+        prisma.lab_order_items.findMany({
+            where: {
+                lab_orders: {
+                    consultations: {
+                        appointments: {
+                            status: { not: "CANCELLED" },
+                            patients: { deleted_at: null },
+                        },
+                    },
+                },
+            },
+            orderBy: { id: "asc" },
+            select: {
+                id: true,
+                lab_orders: {
+                    select: {
+                        id: true,
+                        status: true,
+                        consultations: {
+                            select: {
+                                appointments: {
+                                    select: {
+                                        id: true,
+                                        patients: { select: { name: true } },
+                                        invoices: { select: { status: true } },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+                lab_tests: { select: { name: true, price_minor: true } },
+            },
+        }),
+    ]);
+    const postedIds = new Set(postedItems.map((item) => item.source_id));
+    return {
+        charges: items.flatMap((item) => {
+            const appointment = item.lab_orders.consultations.appointments;
+            const invoice = appointment.invoices;
+            if (postedIds.has(item.id) || (invoice !== null && invoice.status !== "DRAFT")) {
+                return [];
+            }
+            return [
+                {
+                    source_id: item.id,
+                    encounter_id: appointment.id,
+                    order_id: item.lab_orders.id,
+                    order_status: item.lab_orders.status,
+                    patient_name: appointment.patients.name,
+                    test_name: item.lab_tests.name,
+                    price_minor: item.lab_tests.price_minor.toString(),
+                },
+            ];
+        }),
+    };
+};
+
 export const calculateLineAmount = (unitPriceMinor: bigint, quantity: number): bigint => {
     if (unitPriceMinor < 0n || !Number.isSafeInteger(quantity) || quantity <= 0) {
         throw new HttpError(400, "INVALID_AMOUNT", "Charge amounts must be positive integer paise");
