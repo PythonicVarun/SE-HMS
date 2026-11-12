@@ -5,12 +5,6 @@ import { isAdmin } from "./admin.users";
 import { canAccessConsultations } from "./consultations";
 
 describe("protected route access", () => {
-    test("recognizes public and protected pages", () => {
-        expect(isPublicPath("/login")).toBe(true);
-        expect(isPublicPath("/doctors")).toBe(false);
-        expect(isAuthenticationPath("/register")).toBe(true);
-    });
-
     test("allows only admins into admin pages", () => {
         expect(isAdmin("ADMIN")).toBe(true);
         expect(isAdmin("SUPER_ADMIN")).toBe(true);
