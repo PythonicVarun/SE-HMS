@@ -362,9 +362,9 @@ be green.
 
 | Member          | Roll no. | Primary                           | Secondary         |
 | --------------- | -------- | --------------------------------- | ----------------- |
-| Shravan Shetty  | 424175   | Frontend, testing & QA            | Backend (support) |
-| Sujay Nunna     | 424181   | Documentation & database          | Frontend          |
-| Varun Agnihotri | 424187   | Backend, team lead / Scrum master | Database          |
+| [Shravan Shetty](https://github.com/Shravanshetty456)  | 424175   | Frontend, testing & QA            | Backend (support) |
+| [Sujay Nunna](https://github.com/sujaynunna)     | 424181   | Documentation & database          | Frontend          |
+| [Varun Agnihotri](https://github.com/PythonicVarun) | 424187   | Backend, team lead / Scrum master | Database          |
 
 ## A note on data
 
